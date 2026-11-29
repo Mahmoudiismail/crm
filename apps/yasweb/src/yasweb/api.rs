@@ -584,7 +584,7 @@ impl ApiClient {
                     })
                     .collect::<Vec<_>>()
                     .join(","),
-                Value::String(value) => value.replace("\\'", "").replace("\'", "").replace("\",\\\"", ","),
+                Value::String(value) => value.replace('\'', "").replace('"', ""),
                 value => value.to_string(),
             };
 
