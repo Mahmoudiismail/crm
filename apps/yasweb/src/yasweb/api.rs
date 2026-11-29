@@ -524,6 +524,104 @@ impl ApiClient {
         })
     }
 
+    async fn load_related_filter_options(
+        &self,
+        filters: &mut [Value],
+        session: &ApiSession,
+    ) -> Result<()> {
+        let related = filters
+            .iter()
+            .enumerate()
+            .filter_map(|(index, filter)| {
+                let relation_id = filter
+                    .get("relationParamId")
+                    .and_then(value_as_i64)
+                    .filter(|value| *value > 0)?;
+                let child_id = filter
+                    .get("genReportListParamsId")
+                    .and_then(value_as_i64)?;
+                let relation_field = filter
+                    .get("relationParamField")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                Some((index, relation_id, child_id, relation_field))
+            })
+            .collect::<Vec<_>>();
+
+        for (index, relation_id, child_id, relation_field) in related {
+            let parent_value = filters
+                .iter()
+                .find(|candidate| {
+                    candidate
+                        .get("genReportListParamsId")
+                        .and_then(value_as_i64)
+                        == Some(relation_id)
+                        && candidate
+                            .get("keyField")
+                            .and_then(Value::as_str)
+                            .is_some_and(|field| {
+                                normalize_key(field) == normalize_key(&relation_field)
+                            })
+                })
+                .and_then(|parent| parent.get("storedValue"))
+                .filter(|value| !is_empty_value(Some(value)))
+                .cloned();
+
+            let Some(parent_value) = parent_value else {
+                filters[index]["parameterSelectionData"] = json!([]);
+                filters[index]["filteredParameterSelectionData"] = json!([]);
+                continue;
+            };
+            let key_value = match parent_value {
+                Value::Array(values) => values
+                    .iter()
+                    .map(|value| {
+                        value
+                            .as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| value.to_string())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(","),
+                Value::String(value) => value,
+                value => value.to_string(),
+            };
+
+            let relation_url = api_url(&self.endpoints.mis, "MISManager/GetMisRelationData")?;
+            let relation_data = self
+                .request_api(
+                    Method::POST,
+                    relation_url,
+                    Some(json!({
+                        "hospitalId": session.hospital_id.to_string(),
+                        "loginHospitalId": session.hospital_id,
+                        "empId": session.employee_id,
+                        "keyValue": key_value,
+                        "relationGenReportListParamsId": child_id
+                    })),
+                    "MISManager/GetMisRelationData",
+                )
+                .await?;
+            let options = relation_data
+                .get("getReportFilter")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|filter| {
+                    filter
+                        .get("parameterSelectionData")
+                        .and_then(Value::as_array)
+                })
+                .flatten()
+                .cloned()
+                .collect::<Vec<_>>();
+            filters[index]["parameterSelectionData"] = Value::Array(options.clone());
+            filters[index]["filteredParameterSelectionData"] = Value::Array(options);
+        }
+        Ok(())
+    }
+
     pub async fn execute_report(
         &self,
         report_name: &str,
@@ -614,8 +712,10 @@ impl ApiClient {
                 .unwrap_or("Yasweb rejected report filter metadata");
             bail!("{}", message);
         }
+        let _ = apply_filter_values(&mut report_filters, configured_filters, &session, false)?;
+        self.load_related_filter_options(&mut report_filters, &session).await?;
         let discovered_filters =
-            apply_filter_values(&mut report_filters, configured_filters, &session)?;
+            apply_filter_values(&mut report_filters, configured_filters, &session, true)?;
 
         let columns_url = api_url(&self.endpoints.mis, "MISManager/GetreportColumns")?;
         let columns_data = self
@@ -934,10 +1034,42 @@ fn map_filter_option(
     Some((stored, display))
 }
 
+fn map_filter_value(
+    filter: &Value,
+    raw_value: &str,
+    control_type: i64,
+) -> Option<(String, String)> {
+    if matches!(control_type, 2 | 10) {
+        let selections = raw_value
+            .split(',')
+            .map(|value| value.trim().trim_matches('\'').trim_matches('"'))
+            .filter(|value| !value.is_empty())
+            .map(|value| map_filter_option(filter, value))
+            .collect::<Option<Vec<_>>>()?;
+        if selections.is_empty() {
+            return None;
+        }
+        let stored = selections
+            .iter()
+            .map(|(value, _)| format!("'{}'", value))
+            .collect::<Vec<_>>()
+            .join(",");
+        let display = selections
+            .into_iter()
+            .map(|(_, label)| label)
+            .collect::<Vec<_>>()
+            .join(",");
+        Some((stored, display))
+    } else {
+        map_filter_option(filter, raw_value)
+    }
+}
+
 fn apply_filter_values(
     filters: &mut [Value],
     configured: &HashMap<String, String>,
     session: &ApiSession,
+    validate_required: bool,
 ) -> Result<DiscoveredReportFilters> {
     let mut consumed = HashSet::new();
     let mut discovered = DiscoveredReportFilters::default();
@@ -1002,10 +1134,22 @@ fn apply_filter_values(
                 stored_value = Value::String(date.clone());
                 stored_text = Value::String(date);
             } else if let Some((mapped_value, mapped_text)) =
-                map_filter_option(&snapshot, configured_value)
+                map_filter_value(&snapshot, configured_value, control_type)
             {
                 stored_value = Value::String(mapped_value);
                 stored_text = Value::String(mapped_text);
+            } else if is_hospital_filter(&snapshot)
+                && normalize_key(configured_value) == normalize_key(&session.site_name)
+            {
+                stored_value = Value::String(session.hospital_id.to_string());
+                stored_text = Value::String(session.site_name.clone());
+            } else if matches!(control_type, 2 | 3 | 7 | 8 | 10)
+                && configured_value.parse::<i64>().is_err()
+            {
+                bail!(
+                    "Could not map dropdown value for Yasweb API filter '{}'; its option data was not returned by the MIS API",
+                    label
+                );
             } else {
                 stored_value = Value::String(configured_value.to_string());
                 stored_text = Value::String(configured_value.to_string());
@@ -1052,7 +1196,7 @@ fn apply_filter_values(
             }
         }
 
-        if mandatory && is_empty_value(Some(&stored_value)) {
+        if validate_required && mandatory && is_empty_value(Some(&stored_value)) {
             bail!(
                 "Required Yasweb API filter '{}' has no configured or default value",
                 label
