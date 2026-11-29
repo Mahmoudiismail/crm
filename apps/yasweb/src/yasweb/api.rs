@@ -1,0 +1,1356 @@
+use aes::cipher::{BlockEncrypt, KeyInit};
+use aes::Aes128;
+use anyhow::{bail, Context, Result};
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
+use reqwest::{header::HeaderMap, Method, StatusCode, Url};
+use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_FIXED};
+use rust_xlsxwriter::Workbook;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::time::Duration;
+use tokio::sync::Mutex;
+use tracing::{info, warn};
+
+use crate::yasweb::config::{DiscoveredReportFilters, YaswebConfig};
+
+const AUTH_PORT: u16 = 8036;
+const MIS_PORT: u16 = 8078;
+const AES_KEY: &[u8; 16] = b"+y.a.s.a.i.i+yar";
+const MAX_SAFE_EXCEL_INTEGER: u64 = 9_007_199_254_740_991;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ApiEndpoints {
+    portal: Url,
+    auth: Url,
+    mis: Url,
+}
+
+fn derive_endpoints(portal_url: &str) -> Result<ApiEndpoints> {
+    let mut portal = Url::parse(portal_url.trim())
+        .with_context(|| format!("Invalid Yasweb portal URL: {}", portal_url))?;
+    if !matches!(portal.scheme(), "http" | "https") {
+        bail!("Yasweb API mode requires an HTTP or HTTPS portal URL");
+    }
+    portal.set_path("/");
+    portal.set_query(None);
+    portal.set_fragment(None);
+
+    let mut auth = portal.clone();
+    auth.set_port(Some(AUTH_PORT))
+        .map_err(|_| anyhow::anyhow!("Could not set Yasweb authentication API port"))?;
+    auth.set_path("/api/v1");
+
+    let mut mis = portal.clone();
+    mis.set_port(Some(MIS_PORT))
+        .map_err(|_| anyhow::anyhow!("Could not set Yasweb MIS API port"))?;
+    mis.set_path("/api/v1");
+
+    Ok(ApiEndpoints { portal, auth, mis })
+}
+
+fn api_url(base: &Url, relative_path: &str) -> Result<Url> {
+    let mut url = base.clone();
+    let path = format!(
+        "{}/{}",
+        base.path().trim_end_matches('/'),
+        relative_path.trim_start_matches('/')
+    );
+    url.set_path(&path);
+    Ok(url)
+}
+
+fn encrypt_signin_payload(payload: &Value) -> Result<String> {
+    let plaintext = serde_json::to_vec(payload).context("Could not serialize Yasweb login payload")?;
+    let cipher = Aes128::new_from_slice(AES_KEY)
+        .map_err(|_| anyhow::anyhow!("Invalid Yasweb login encryption key"))?;
+
+    let padding_len = 16 - (plaintext.len() % 16);
+    let mut padded = plaintext;
+    padded.extend(std::iter::repeat_n(padding_len as u8, padding_len));
+
+    let mut previous_block = *AES_KEY;
+    for chunk in padded.chunks_exact_mut(16) {
+        for (byte, previous) in chunk.iter_mut().zip(previous_block.iter()) {
+            *byte ^= previous;
+        }
+        let mut block = aes::cipher::Block::<Aes128>::default();
+        block.copy_from_slice(chunk);
+        cipher.encrypt_block(&mut block);
+        chunk.copy_from_slice(&block);
+        previous_block.copy_from_slice(chunk);
+    }
+
+    Ok(BASE64.encode(padded))
+}
+
+fn read_der_length(bytes: &[u8], cursor: &mut usize) -> Result<usize> {
+    let first = *bytes
+        .get(*cursor)
+        .context("Malformed Yasweb public key: missing DER length")?;
+    *cursor += 1;
+    if first & 0x80 == 0 {
+        return Ok(first as usize);
+    }
+
+    let length_bytes = (first & 0x7f) as usize;
+    if length_bytes == 0 || length_bytes > std::mem::size_of::<usize>() {
+        bail!("Malformed Yasweb public key: unsupported DER length");
+    }
+    let mut length = 0usize;
+    for _ in 0..length_bytes {
+        let byte = *bytes
+            .get(*cursor)
+            .context("Malformed Yasweb public key: truncated DER length")?;
+        *cursor += 1;
+        length = length
+            .checked_mul(256)
+            .and_then(|value| value.checked_add(byte as usize))
+            .context("Malformed Yasweb public key: DER length overflow")?;
+    }
+    Ok(length)
+}
+
+fn read_der_value<'a>(bytes: &'a [u8], cursor: &mut usize, expected_tag: u8) -> Result<&'a [u8]> {
+    let tag = *bytes
+        .get(*cursor)
+        .context("Malformed Yasweb public key: missing DER tag")?;
+    if tag != expected_tag {
+        bail!("Malformed Yasweb public key: unexpected DER tag");
+    }
+    *cursor += 1;
+    let length = read_der_length(bytes, cursor)?;
+    let end = cursor
+        .checked_add(length)
+        .context("Malformed Yasweb public key: DER offset overflow")?;
+    let value = bytes
+        .get(*cursor..end)
+        .context("Malformed Yasweb public key: truncated DER value")?;
+    *cursor = end;
+    Ok(value)
+}
+
+fn extract_p256_public_point(spki_der: &[u8]) -> Result<Vec<u8>> {
+    let mut outer_cursor = 0;
+    let sequence = read_der_value(spki_der, &mut outer_cursor, 0x30)?;
+    let mut sequence_cursor = 0;
+    let _algorithm = read_der_value(sequence, &mut sequence_cursor, 0x30)?;
+    let bit_string = read_der_value(sequence, &mut sequence_cursor, 0x03)?;
+    if bit_string.len() != 66 || bit_string[0] != 0 || bit_string[1] != 0x04 {
+        bail!("Yasweb public key is not an uncompressed P-256 SPKI key");
+    }
+    Ok(bit_string[1..].to_vec())
+}
+
+fn verify_es256_response(public_key_der: &[u8], body: &[u8], signature_b64: &str) -> Result<()> {
+    let public_point = extract_p256_public_point(public_key_der)?;
+    let signature = BASE64
+        .decode(signature_b64)
+        .context("Yasweb response signature is not valid Base64")?;
+    if signature.len() != 64 {
+        bail!("Yasweb ES256 response signature has an unexpected length");
+    }
+    UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, public_point)
+        .verify(body, &signature)
+        .map_err(|_| anyhow::anyhow!("Yasweb login response signature verification failed"))
+}
+
+#[derive(Debug, Clone)]
+struct ApiSession {
+    employee_id: String,
+    gen_user_id: String,
+    site_id: i64,
+    site_name: String,
+    hospital_id: i64,
+    generation: u64,
+}
+
+struct ApiHttpResponse {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Vec<u8>,
+}
+
+pub struct ApiClient {
+    http: reqwest::Client,
+    endpoints: ApiEndpoints,
+    tenant_id: String,
+    employee_id: String,
+    password: String,
+    session: Mutex<ApiSession>,
+    public_key: Mutex<Option<Vec<u8>>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ApiReportResult {
+    pub columns: Vec<Value>,
+    pub rows: Vec<Value>,
+    pub discovered_filters: DiscoveredReportFilters,
+}
+
+impl ApiClient {
+    pub async fn connect(config: &YaswebConfig) -> Result<Self> {
+        let password = config
+            .password
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .context("Yasweb API mode requires a non-empty password in yasweb_config.json")?
+            .to_string();
+        if config.username.trim().is_empty() {
+            bail!("Yasweb API mode requires username to contain the employee ID");
+        }
+
+        let endpoints = derive_endpoints(&config.url)?;
+        let timeout_seconds = config.timeout_minutes.saturating_mul(60).max(30);
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(timeout_seconds))
+            .build()
+            .context("Could not create Yasweb API HTTP client")?;
+
+        let settings_url = endpoints
+            .portal
+            .join("configuration/app-settings.config.json")
+            .context("Could not build Yasweb app-settings URL")?;
+        let settings_response = http
+            .get(settings_url)
+            .send()
+            .await
+            .context("Could not load Yasweb app-settings configuration")?;
+        if !settings_response.status().is_success() {
+            bail!(
+                "Yasweb app-settings request failed with HTTP {}",
+                settings_response.status()
+            );
+        }
+        let settings: Value = settings_response
+            .json()
+            .await
+            .context("Yasweb app-settings response was not valid JSON")?;
+        let tenant_id = settings
+            .get("TENANT_ID")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .context("Yasweb app-settings did not contain TENANT_ID")?
+            .to_string();
+
+        let mut client = Self {
+            http,
+            endpoints,
+            tenant_id,
+            employee_id: config.username.trim().to_string(),
+            password,
+            session: Mutex::new(ApiSession {
+                employee_id: String::new(),
+                gen_user_id: String::new(),
+                site_id: 0,
+                site_name: String::new(),
+                hospital_id: 0,
+                generation: 0,
+            }),
+            public_key: Mutex::new(None),
+        };
+        let session = client.login_inner().await?;
+        *client.session.lock().await = session;
+        info!("YASWEB API authentication completed successfully");
+        Ok(client)
+    }
+
+    async fn request_once(
+        &self,
+        method: Method,
+        url: Url,
+        payload: Option<Value>,
+        encrypted_body: bool,
+    ) -> Result<ApiHttpResponse> {
+        let mut request = self
+            .http
+            .request(method, url)
+            .header("x-tenant-id", &self.tenant_id);
+
+        if let Some(payload) = payload {
+            if encrypted_body {
+                let encrypted = encrypt_signin_payload(&payload)?;
+                request = request
+                    .header(reqwest::header::CONTENT_TYPE, "text/plain")
+                    .body(encrypted);
+            } else {
+                request = request.json(&payload);
+            }
+        }
+
+        let response = request
+            .send()
+            .await
+            .context("Yasweb API HTTP request failed")?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response
+            .bytes()
+            .await
+            .context("Could not read Yasweb API response body")?
+            .to_vec();
+        Ok(ApiHttpResponse {
+            status,
+            headers,
+            body,
+        })
+    }
+
+    async fn public_key(&self) -> Result<Vec<u8>> {
+        if let Some(key) = self.public_key.lock().await.clone() {
+            return Ok(key);
+        }
+
+        let key_url = self
+            .endpoints
+            .portal
+            .join("assets/security/public.key")
+            .context("Could not build Yasweb response-signature public-key URL")?;
+        let response = self
+            .http
+            .get(key_url)
+            .send()
+            .await
+            .context("Could not download Yasweb response-signature public key")?;
+        if !response.status().is_success() {
+            bail!(
+                "Yasweb public-key request failed with HTTP {}",
+                response.status()
+            );
+        }
+        let key = response
+            .bytes()
+            .await
+            .context("Could not read Yasweb response-signature public key")?
+            .to_vec();
+        extract_p256_public_point(&key)?;
+
+        let mut cached = self.public_key.lock().await;
+        if cached.is_none() {
+            *cached = Some(key.clone());
+        }
+        Ok(cached.clone().unwrap_or(key))
+    }
+
+    async fn response_data(&self, response: ApiHttpResponse, endpoint: &str) -> Result<Value> {
+        if let Some(signature) = response
+            .headers
+            .get("x-response-signature")
+            .and_then(|value| value.to_str().ok())
+        {
+            let algorithm = response
+                .headers
+                .get("x-signature-algorithm")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default();
+            if algorithm != "ES256" {
+                bail!(
+                    "Yasweb endpoint {} returned unsupported signature algorithm",
+                    endpoint
+                );
+            }
+            let key = self.public_key().await?;
+            verify_es256_response(&key, &response.body, signature)?;
+        }
+
+        if !response.status.is_success() {
+            let message = serde_json::from_slice::<Value>(&response.body)
+                .ok()
+                .and_then(|value| value.get("message").and_then(Value::as_str).map(str::to_string))
+                .unwrap_or_else(|| "no response message".to_string());
+            bail!(
+                "Yasweb endpoint {} returned HTTP {}: {}",
+                endpoint,
+                response.status,
+                message
+            );
+        }
+
+        let envelope: Value = serde_json::from_slice(&response.body)
+            .with_context(|| format!("Yasweb endpoint {} returned invalid JSON", endpoint))?;
+        let api_status = envelope.get("status").and_then(Value::as_i64).unwrap_or(200);
+        if api_status != 200 {
+            let message = envelope
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown API error");
+            bail!(
+                "Yasweb endpoint {} returned API status {}: {}",
+                endpoint,
+                api_status,
+                message
+            );
+        }
+        envelope
+            .get("data")
+            .filter(|value| !value.is_null())
+            .cloned()
+            .with_context(|| format!("Yasweb endpoint {} returned no data", endpoint))
+    }
+
+    fn is_auth_failure(response: &ApiHttpResponse) -> bool {
+        if matches!(
+            response.status,
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+        ) {
+            return true;
+        }
+        serde_json::from_slice::<Value>(&response.body)
+            .ok()
+            .and_then(|value| value.get("status").and_then(Value::as_i64))
+            .is_some_and(|status| {
+                status == StatusCode::UNAUTHORIZED.as_u16() as i64
+                    || status == StatusCode::FORBIDDEN.as_u16() as i64
+            })
+    }
+
+    async fn request_api(
+        &self,
+        method: Method,
+        url: Url,
+        payload: Option<Value>,
+        endpoint: &str,
+    ) -> Result<Value> {
+        let generation = self.session.lock().await.generation;
+        let response = self
+            .request_once(method.clone(), url.clone(), payload.clone(), false)
+            .await?;
+
+        let response = if Self::is_auth_failure(&response) {
+            let mut session = self.session.lock().await;
+            if session.generation == generation {
+                let mut renewed = self.login_inner().await?;
+                renewed.generation = generation.saturating_add(1);
+                *session = renewed;
+                info!("YASWEB API session expired; login was repeated once");
+            } else {
+                info!("YASWEB API session was renewed by another report task");
+            }
+            drop(session);
+            self.request_once(method, url, payload, false).await?
+        } else {
+            response
+        };
+
+        self.response_data(response, endpoint).await
+    }
+
+    async fn auth_data(
+        &self,
+        method: Method,
+        url: Url,
+        payload: Option<Value>,
+        encrypted_body: bool,
+        endpoint: &str,
+    ) -> Result<Value> {
+        let response = self
+            .request_once(method, url, payload, encrypted_body)
+            .await?;
+        self.response_data(response, endpoint).await
+    }
+
+    async fn login_inner(&self) -> Result<ApiSession> {
+        let login_mode_url = api_url(
+            &self.endpoints.auth,
+            &format!("User/LoginMode/{}", self.employee_id),
+        )?;
+        let _login_mode = self
+            .auth_data(
+                Method::GET,
+                login_mode_url,
+                None,
+                false,
+                "User/LoginMode",
+            )
+            .await?;
+
+        let mut sites_url = api_url(&self.endpoints.auth, "Authentication/Sites/ByUser")?;
+        sites_url
+            .query_pairs_mut()
+            .append_pair("userId", &self.employee_id);
+        let sites_data = self
+            .auth_data(
+                Method::GET,
+                sites_url,
+                None,
+                false,
+                "Authentication/Sites/ByUser",
+            )
+            .await?;
+        let sites = sites_data
+            .as_array()
+            .context("Yasweb Sites/ByUser response was not a list")?;
+        let default_site = select_default_site(sites)?;
+        let site_id = value_as_i64(default_site.get("siteId"))
+            .context("Yasweb default site did not contain a numeric siteId")?;
+        let site_name = default_site
+            .get("siteName")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+
+        let login_payload = json!({
+            "userId": self.employee_id,
+            "password": self.password,
+            "isvalid": 0,
+            "windowsLogin": "",
+            "SessionId": "",
+            "siteId": site_id
+        });
+        let login_url = api_url(&self.endpoints.auth, "Authentication/SignIn")?;
+        let login_data = self
+            .auth_data(
+                Method::POST,
+                login_url,
+                Some(login_payload),
+                true,
+                "Authentication/SignIn",
+            )
+            .await?;
+
+        let token = login_data
+            .get("tokenData")
+            .and_then(|value| value.get("accessToken"))
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .context("Yasweb SignIn response did not contain a valid access token")?;
+        let _ = token;
+        let hospital_id = login_data
+            .get("hospitalId")
+            .and_then(value_as_i64)
+            .unwrap_or(site_id);
+        let gen_user_id = login_data
+            .get("genUserId")
+            .and_then(Value::as_str)
+            .unwrap_or(&self.employee_id)
+            .to_string();
+
+        Ok(ApiSession {
+            employee_id: self.employee_id.clone(),
+            gen_user_id,
+            site_id,
+            site_name,
+            hospital_id,
+            generation: 0,
+        })
+    }
+
+    pub async fn execute_report(
+        &self,
+        report_name: &str,
+        report_type: &str,
+        configured_filters: &HashMap<String, String>,
+    ) -> Result<ApiReportResult> {
+        let session = self.session.lock().await.clone();
+        let report_mode = report_mode(report_type)?;
+        let report_list_url = api_url(&self.endpoints.mis, "MISManager/GetMISReportList")?;
+        let report_list_payload = json!({
+            "genReportListId": 0,
+            "hospitalId": session.hospital_id.to_string(),
+            "isAll": false,
+            "empId": session.employee_id,
+            "reportMode": report_mode
+        });
+        let report_list_data = self
+            .request_api(
+                Method::POST,
+                report_list_url,
+                Some(report_list_payload),
+                "MISManager/GetMISReportList",
+            )
+            .await?;
+        let report_list = report_list_data
+            .as_array()
+            .context("Yasweb GetMISReportList response was not a list")?;
+        let report = find_report(report_list, report_name)?.clone();
+        let report_id = report
+            .get("genReportListId")
+            .and_then(value_as_i64)
+            .context("Selected Yasweb report did not contain genReportListId")?;
+
+        let associated_url =
+            api_url(&self.endpoints.mis, "MISManager/GetAssociatedMisReportList")?;
+        let associated_data = self
+            .request_api(
+                Method::POST,
+                associated_url,
+                Some(json!({
+                    "genReportListId": report_id,
+                    "hospitalId": session.hospital_id.to_string()
+                })),
+                "MISManager/GetAssociatedMisReportList",
+            )
+            .await?;
+        let associated_list = associated_data
+            .as_array()
+            .context("Yasweb GetAssociatedMisReportList response was not a list")?;
+        let associated = select_associated_report(associated_list)?;
+        let associated_id = associated
+            .get("genReportListReportsId")
+            .and_then(value_as_i64)
+            .context("Selected associated report did not contain genReportListReportsId")?;
+        let selected_report_id = associated
+            .get("subReportId")
+            .and_then(value_as_i64)
+            .filter(|value| *value > 0)
+            .unwrap_or(report_id);
+
+        let filters_url = api_url(&self.endpoints.mis, "MISManager/GetSearchFilters")?;
+        let filters_data = self
+            .request_api(
+                Method::POST,
+                filters_url,
+                Some(json!({
+                    "genReportListId": selected_report_id,
+                    "hospitalId": session.hospital_id.to_string(),
+                    "empId": session.employee_id,
+                    "loginHospitalId": session.hospital_id
+                })),
+                "MISManager/GetSearchFilters",
+            )
+            .await?;
+        let mut report_filters = filters_data
+            .get("getReportFilter")
+            .and_then(Value::as_array)
+            .cloned()
+            .context("Yasweb GetSearchFilters response did not contain getReportFilter")?;
+        if filters_data
+            .get("validationResponse")
+            .and_then(|value| value.get("messageType"))
+            .and_then(Value::as_i64)
+            == Some(3)
+        {
+            let message = filters_data["validationResponse"]["message"]
+                .as_str()
+                .unwrap_or("Yasweb rejected report filter metadata");
+            bail!("{}", message);
+        }
+        let discovered_filters =
+            apply_filter_values(&mut report_filters, configured_filters, &session)?;
+
+        let columns_url = api_url(&self.endpoints.mis, "MISManager/GetreportColumns")?;
+        let columns_data = self
+            .request_api(
+                Method::POST,
+                columns_url,
+                Some(json!({
+                    "genReportListId": selected_report_id,
+                    "hospitalId": session.hospital_id,
+                    "genReportListReportsId": associated_id
+                })),
+                "MISManager/GetreportColumns",
+            )
+            .await?;
+        let mut columns = columns_data
+            .as_array()
+            .cloned()
+            .context("Yasweb GetreportColumns response was not a list")?;
+        columns.sort_by_key(|column| {
+            column
+                .get("displayOrder")
+                .and_then(Value::as_i64)
+                .unwrap_or(i64::MAX)
+        });
+        if columns.is_empty() {
+            bail!("Yasweb returned no column definitions for report '{}'", report_name);
+        }
+
+        let mut report_payload = report;
+        let report_object = report_payload
+            .as_object_mut()
+            .context("Yasweb report metadata was not a JSON object")?;
+        report_object.insert("queryString".to_string(), Value::Null);
+        report_object.insert("rptPrivilegeName".to_string(), Value::Null);
+        report_object.insert("spName".to_string(), Value::Null);
+        report_object.insert(
+            "hospitalId".to_string(),
+            Value::Number(session.hospital_id.into()),
+        );
+        report_object.insert(
+            "genReportListReportsId".to_string(),
+            Value::Number(associated_id.into()),
+        );
+        report_object.insert(
+            "loginUserId".to_string(),
+            Value::String(session.employee_id.clone()),
+        );
+        if let Some(unique_id) = associated.get("reportUniqueId") {
+            report_object.insert("reportUniqueId".to_string(), unique_id.clone());
+        }
+        let filters_for_request = report_filters
+            .into_iter()
+            .map(|mut filter| {
+                if let Some(object) = filter.as_object_mut() {
+                    object.insert("parameterSelectionData".to_string(), Value::Null);
+                    object.insert("filteredParameterSelectionData".to_string(), Value::Null);
+                }
+                filter
+            })
+            .collect::<Vec<_>>();
+        report_object.insert(
+            "getReportFilters".to_string(),
+            Value::Array(filters_for_request),
+        );
+
+        let report_data_url = api_url(&self.endpoints.mis, "MISManager/GetReportData")?;
+        let report_data = self
+            .request_api(
+                Method::POST,
+                report_data_url,
+                Some(report_payload),
+                "MISManager/GetReportData",
+            )
+            .await?;
+        if report_data
+            .get("validationResponse")
+            .and_then(|value| value.get("messageType"))
+            .and_then(Value::as_i64)
+            == Some(3)
+        {
+            let message = report_data["validationResponse"]["message"]
+                .as_str()
+                .unwrap_or("Yasweb report validation failed");
+            bail!("Yasweb report '{}' validation failed: {}", report_name, message);
+        }
+        let rows = report_data
+            .get("reportData")
+            .and_then(Value::as_array)
+            .cloned()
+            .context("Yasweb GetReportData response did not contain reportData")?;
+        if rows.is_empty() {
+            bail!("Yasweb report '{}' returned no data for the selected filters", report_name);
+        }
+
+        info!(
+            "YASWEB API report completed: report='{}' rows={} columns={}",
+            report_name,
+            rows.len(),
+            columns.len()
+        );
+        Ok(ApiReportResult {
+            columns,
+            rows,
+            discovered_filters,
+        })
+    }
+}
+
+fn value_as_i64(value: &Value) -> Option<i64> {
+    value
+        .as_i64()
+        .or_else(|| value.as_str().and_then(|text| text.parse::<i64>().ok()))
+}
+
+fn select_default_site(sites: &[Value]) -> Result<&Value> {
+    let defaults = sites
+        .iter()
+        .filter(|site| {
+            site.get("isDefaultSite")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        })
+        .collect::<Vec<_>>();
+    match defaults.as_slice() {
+        [site] => Ok(*site),
+        [] => bail!(
+            "Yasweb returned {} sites but none is marked as the default site",
+            sites.len()
+        ),
+        _ => bail!(
+            "Yasweb returned {} default sites; configure exactly one default site for this employee",
+            defaults.len()
+        ),
+    }
+}
+
+fn report_mode(report_type: &str) -> Result<i64> {
+    match report_type.trim().to_ascii_lowercase().as_str() {
+        "standard report" | "standard" => Ok(1),
+        "report manager" | "reportmanger" | "report manager report" => Ok(3),
+        other => bail!(
+            "Yasweb API mode does not support report type '{}'; expected Standard Report or Report Manager",
+            other
+        ),
+    }
+}
+
+fn normalize_key(value: &str) -> String {
+    value
+        .replace(['_', '-'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+}
+
+fn find_report<'a>(reports: &'a [Value], report_name: &str) -> Result<&'a Value> {
+    let wanted = normalize_key(report_name);
+    let matches = reports
+        .iter()
+        .filter(|report| {
+            report
+                .get("reportName")
+                .and_then(Value::as_str)
+                .is_some_and(|name| normalize_key(name) == wanted)
+        })
+        .collect::<Vec<_>>();
+    match matches.as_slice() {
+        [report] => Ok(*report),
+        [] => bail!(
+            "Yasweb API could not find report '{}' in the selected report mode",
+            report_name
+        ),
+        _ => bail!(
+            "Yasweb API found multiple reports named '{}'; refusing an ambiguous match",
+            report_name
+        ),
+    }
+}
+
+fn select_associated_report(reports: &[Value]) -> Result<&Value> {
+    if reports.is_empty() {
+        bail!("Yasweb report has no associated report definition");
+    }
+    let defaults = reports
+        .iter()
+        .filter(|report| report.get("isDefault").and_then(value_as_i64) == Some(1))
+        .collect::<Vec<_>>();
+    match defaults.as_slice() {
+        [report] => Ok(*report),
+        [] if reports.len() == 1 => Ok(&reports[0]),
+        [] => bail!(
+            "Yasweb report has {} associated definitions but none is marked as default",
+            reports.len()
+        ),
+        _ => bail!(
+            "Yasweb report has multiple default associated definitions; refusing an ambiguous selection"
+        ),
+    }
+}
+
+fn is_mandatory(filter: &Value) -> bool {
+    filter
+        .get("isMandatory")
+        .and_then(Value::as_bool)
+        .or_else(|| filter.get("isMandatory").and_then(Value::as_i64).map(|value| value != 0))
+        .unwrap_or(false)
+}
+
+fn is_empty_value(value: Option<&Value>) -> bool {
+    value.is_none_or(|value| {
+        value.is_null() || value.as_str().is_some_and(|text| text.trim().is_empty())
+    })
+}
+
+fn is_hospital_filter(filter: &Value) -> bool {
+    let label = filter
+        .get("labelName")
+        .and_then(Value::as_str)
+        .map(normalize_key)
+        .unwrap_or_default();
+    let parameter = filter
+        .get("spParamsName")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    label.contains("hospital") || parameter == "SITE" || parameter == "HOSPITAL_ID"
+}
+
+fn is_end_date_filter(label: &str) -> bool {
+    let normalized = normalize_key(label);
+    normalized.split_whitespace().any(|word| {
+        matches!(word, "to" | "end" | "enddate" | "todate")
+    }) || normalized.contains("to date")
+}
+
+fn normalize_api_date(label: &str, value: &str) -> String {
+    if let Ok(parsed) = DateTime::parse_from_rfc3339(value) {
+        return parsed
+            .with_timezone(&Utc)
+            .to_rfc3339_opts(SecondsFormat::Millis, true);
+    }
+    for format in [
+        "%d-%b-%Y %H:%M",
+        "%d-%b-%Y %H:%M:%S",
+        "%d-%m-%Y %H:%M",
+        "%d-%m-%Y %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+    ] {
+        if let Ok(parsed) = NaiveDateTime::parse_from_str(value, format) {
+            return parsed
+                .and_utc()
+                .to_rfc3339_opts(SecondsFormat::Millis, true);
+        }
+    }
+
+    let date = NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .ok()
+        .or_else(|| NaiveDate::parse_from_str(value, "%d-%b-%Y").ok())
+        .or_else(|| NaiveDate::parse_from_str(value, "%d-%m-%Y").ok())
+        .or_else(|| crm_tool::utils::parse_flexible_date(value));
+    if let Some(date) = date {
+        let (hour, minute, second, millis) = if is_end_date_filter(label) {
+            (23, 59, 59, 999)
+        } else {
+            (0, 0, 0, 0)
+        };
+        if let Some(parsed) = date.and_hms_milli_opt(hour, minute, second, millis) {
+            return parsed
+                .and_utc()
+                .to_rfc3339_opts(SecondsFormat::Millis, true);
+        }
+    }
+    value.to_string()
+}
+
+fn option_value<'a>(option: &'a Value, field: Option<&str>) -> Option<&'a Value> {
+    let field = field?;
+    option
+        .as_object()?
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(field))
+        .map(|(_, value)| value)
+}
+
+fn map_filter_option(
+    filter: &Value,
+    raw_value: &str,
+) -> Option<(String, String)> {
+    let options = filter.get("parameterSelectionData")?.as_array()?;
+    if options.is_empty() {
+        return None;
+    }
+    let key_field = filter.get("keyField").and_then(Value::as_str);
+    let value_field = filter.get("valueField").and_then(Value::as_str);
+    let wanted = normalize_key(raw_value);
+    let selected = options.iter().find(|option| {
+        option_value(option, key_field)
+            .or_else(|| option_value(option, value_field))
+            .is_some_and(|value| {
+                value.as_str().map(normalize_key).unwrap_or_else(|| value.to_string()) == wanted
+            })
+            || option_value(option, value_field).is_some_and(|value| {
+                value.as_str().map(normalize_key).unwrap_or_else(|| value.to_string()) == wanted
+            })
+    })?;
+    let stored = option_value(selected, key_field)?.to_string();
+    let display = option_value(selected, value_field)
+        .or_else(|| option_value(selected, key_field))?
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| option_value(selected, value_field).unwrap().to_string());
+    Some((stored.trim_matches('"').to_string(), display))
+}
+
+fn apply_filter_values(
+    filters: &mut [Value],
+    configured: &HashMap<String, String>,
+    session: &ApiSession,
+) -> Result<DiscoveredReportFilters> {
+    let mut consumed = HashSet::new();
+    let mut discovered = DiscoveredReportFilters::default();
+    let now = Utc::now();
+
+    for filter in filters.iter_mut() {
+        let object = filter
+            .as_object_mut()
+            .context("Yasweb filter definition was not a JSON object")?;
+        let label = object
+            .get("labelName")
+            .and_then(Value::as_str)
+            .unwrap_or("Unnamed filter")
+            .to_string();
+        let parameter = object
+            .get("spParamsName")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let key_field = object
+            .get("keyField")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let normalized_names = [
+            normalize_key(&label),
+            normalize_key(&parameter),
+            normalize_key(&key_field),
+        ];
+        let matches = configured
+            .iter()
+            .filter(|(key, _)| normalized_names.contains(&normalize_key(key)))
+            .collect::<Vec<_>>();
+        if matches.len() > 1 {
+            bail!(
+                "Multiple configured Yasweb filters map to API parameter '{}'",
+                label
+            );
+        }
+
+        let control_type = object
+            .get("controlTypeId")
+            .and_then(Value::as_i64)
+            .unwrap_or_default();
+        let mandatory = is_mandatory(filter);
+        let mut stored_value = object.get("storedValue").cloned().unwrap_or(Value::Null);
+        let mut stored_text = object
+            .get("storedValueText")
+            .cloned()
+            .unwrap_or(Value::Null);
+
+        if let Some((configured_key, configured_value)) = matches.first() {
+            consumed.insert((*configured_key).clone());
+            let configured_value = configured_value.trim();
+            if configured_value.is_empty() {
+                stored_value = Value::Null;
+                stored_text = Value::Null;
+            } else if matches!(control_type, 0 | 4) {
+                let date = normalize_api_date(&label, configured_value);
+                stored_value = Value::String(date.clone());
+                stored_text = Value::String(date);
+            } else if let Some((mapped_value, mapped_text)) =
+                map_filter_option(filter, configured_value)
+            {
+                stored_value = Value::String(mapped_value);
+                stored_text = Value::String(mapped_text);
+            } else {
+                stored_value = Value::String(configured_value.to_string());
+                stored_text = Value::String(configured_value.to_string());
+            }
+        } else if is_hospital_filter(filter) && is_empty_value(Some(&stored_value)) {
+            stored_value = Value::String(session.hospital_id.to_string());
+            stored_text = Value::String(session.site_name.clone());
+        } else if mandatory && matches!(control_type, 0 | 4) && is_empty_value(Some(&stored_value)) {
+            let date = if control_type == 4 {
+                let end = is_end_date_filter(&label);
+                let (hour, minute, second, millis) =
+                    if end { (23, 59, 59, 999) } else { (0, 0, 0, 0) };
+                now.date_naive()
+                    .and_hms_milli_opt(hour, minute, second, millis)
+                    .unwrap_or_else(|| now.naive_utc())
+                    .and_utc()
+                    .to_rfc3339_opts(SecondsFormat::Millis, true)
+            } else {
+                now.to_rfc3339_opts(SecondsFormat::Millis, true)
+            };
+            stored_value = Value::String(date.clone());
+            stored_text = Value::String(date);
+        } else if mandatory && control_type == 3 && is_empty_value(Some(&stored_value)) {
+            if let Some(options) = object
+                .get("parameterSelectionData")
+                .and_then(Value::as_array)
+                .filter(|options| options.len() == 1)
+            {
+                if let Some(value) = option_value(
+                    &options[0],
+                    object.get("keyField").and_then(Value::as_str),
+                ) {
+                    stored_value = value.clone();
+                    stored_text = option_value(
+                        &options[0],
+                        object.get("valueField").and_then(Value::as_str),
+                    )
+                    .cloned()
+                    .unwrap_or_else(|| value.clone());
+            }
+        }
+
+        if mandatory && is_empty_value(Some(&stored_value)) {
+            bail!(
+                "Required Yasweb API filter '{}' has no configured or default value",
+                label
+            );
+        }
+        object.insert("storedValue".to_string(), stored_value);
+        object.insert("storedValueText".to_string(), stored_text);
+
+        if !label.trim().is_empty() {
+            discovered.names.push(label.clone());
+        }
+        if let Some(options) = object
+            .get("parameterSelectionData")
+            .and_then(Value::as_array)
+        {
+            let value_field = object.get("valueField").and_then(Value::as_str);
+            let option_values = options
+                .iter()
+                .filter_map(|option| option_value(option, value_field))
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| value.to_string())
+                })
+                .filter(|value| !value.trim().is_empty())
+                .collect::<Vec<_>>();
+            if !option_values.is_empty() {
+                discovered.options.insert(label, option_values);
+            }
+        }
+    }
+
+    let unknown = configured
+        .keys()
+        .filter(|key| !consumed.contains(*key))
+        .cloned()
+        .collect::<Vec<_>>();
+    if !unknown.is_empty() {
+        bail!(
+            "Configured Yasweb filters were not found in API metadata: {}",
+            unknown.join(", ")
+        );
+    }
+    Ok(discovered)
+}
+
+fn write_cell(
+    worksheet: &mut rust_xlsxwriter::Worksheet,
+    row: u32,
+    column: u16,
+    value: Option<&Value>,
+    fallback: Option<String>,
+) -> Result<()> {
+    match value {
+        Some(Value::Null) | None => {
+            if let Some(value) = fallback {
+                worksheet.write_string(row, column, value)?;
+            }
+        }
+        Some(Value::String(value)) => {
+            worksheet.write_string(row, column, value)?;
+        }
+        Some(Value::Bool(value)) => {
+            worksheet.write_boolean(row, column, *value)?;
+        }
+        Some(Value::Number(number)) => {
+            if let Some(value) = number.as_i64() {
+                if value.unsigned_abs() <= MAX_SAFE_EXCEL_INTEGER {
+                    worksheet.write_number(row, column, value as f64)?;
+                } else {
+                    worksheet.write_string(row, column, value.to_string())?;
+                }
+            } else if let Some(value) = number.as_u64() {
+                if value <= MAX_SAFE_EXCEL_INTEGER {
+                    worksheet.write_number(row, column, value as f64)?;
+                } else {
+                    worksheet.write_string(row, column, value.to_string())?;
+                }
+            } else if let Some(value) = number.as_f64() {
+                worksheet.write_number(row, column, value)?;
+            } else {
+                worksheet.write_string(row, column, number.to_string())?;
+            }
+        }
+        Some(value @ (Value::Array(_) | Value::Object(_))) => {
+            worksheet.write_string(row, column, serde_json::to_string(value)?)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result<()> {
+    if report.rows.len() > 1_048_575 {
+        bail!("Yasweb report exceeds the maximum number of Excel data rows");
+    }
+
+    let mut columns = report
+        .columns
+        .iter()
+        .filter(|column| {
+            column
+                .get("displayVisibility")
+                .and_then(Value::as_i64)
+                .unwrap_or(1)
+                == 1
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    columns.sort_by_key(|column| {
+        column
+            .get("displayOrder")
+            .and_then(Value::as_i64)
+            .unwrap_or(i64::MAX)
+    });
+    if columns.is_empty() {
+        bail!("Yasweb report has no visible columns to export");
+    }
+
+    let has_serial_column = report.rows.first().is_some_and(|row| {
+        row.as_object()
+            .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO")))
+    });
+    let mut workbook = Workbook::new();
+    let worksheet = workbook.add_worksheet();
+    worksheet.set_name("MIS_Report")?;
+
+    let mut output_column = 0u16;
+    if has_serial_column {
+        worksheet.write_string(0, output_column, "S#")?;
+        output_column += 1;
+    }
+    for column in &columns {
+        let name = column
+            .get("displayName")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .or_else(|| column.get("columnName").and_then(Value::as_str))
+            .context("Yasweb column metadata is missing displayName and columnName")?;
+        worksheet.write_string(0, output_column, name)?;
+        output_column = output_column
+            .checked_add(1)
+            .context("Yasweb report contains too many Excel columns")?;
+    }
+
+    for (row_index, row) in report.rows.iter().enumerate() {
+        let row_number = u32::try_from(row_index + 1)
+            .context("Yasweb report row index exceeds Excel limits")?;
+        let object = row
+            .as_object()
+            .context("Yasweb reportData contained a non-object row")?;
+        let mut column_index = 0u16;
+        if has_serial_column {
+            let serial = object
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case("SLNO"))
+                .map(|(_, value)| value);
+            write_cell(
+                worksheet,
+                row_number,
+                column_index,
+                serial,
+                Some((row_index + 1).to_string()),
+            )?;
+            column_index += 1;
+        }
+
+        for column in &columns {
+            let field = column
+                .get("columnName")
+                .and_then(Value::as_str)
+                .context("Yasweb column metadata is missing columnName")?;
+            let value = object
+                .get(field)
+                .or_else(|| {
+                    object
+                        .iter()
+                        .find(|(key, _)| key.eq_ignore_ascii_case(field))
+                        .map(|(_, value)| value)
+                });
+            write_cell(worksheet, row_number, column_index, value, None)?;
+            column_index = column_index
+                .checked_add(1)
+                .context("Yasweb report contains too many Excel columns")?;
+        }
+    }
+
+    workbook
+        .save(output_path)
+        .with_context(|| format!("Could not write Yasweb XLSX output to {}", output_path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use calamine::{Reader, Xlsx};
+    use std::io::Cursor;
+
+    #[test]
+    fn derives_auth_and_mis_endpoints_from_portal_url() {
+        let endpoints = derive_endpoints("https://yasweb.example.test:8030/").unwrap();
+        assert_eq!(endpoints.auth.as_str(), "https://yasweb.example.test:8036/api/v1");
+        assert_eq!(endpoints.mis.as_str(), "https://yasweb.example.test:8078/api/v1");
+    }
+
+    #[test]
+    fn login_payload_encryption_matches_the_web_client_protocol() {
+        let payload = json!({
+            "userId": "test",
+            "password": "secret",
+            "isvalid": 0,
+            "windowsLogin": "",
+            "SessionId": "",
+            "siteId": 1
+        });
+        assert_eq!(
+            encrypt_signin_payload(&payload).unwrap(),
+            "twaEnmz6GPRVl1yOcxVLaUTjb0WHgPBeQ7vlIM/YFziFgehmdosVLTZC+V+Yeb9R+P83u8cK4t3wfZ8zY71RD6WDxkSrd/W2yT/mQwiOMonSOc6MkgQj1H9mRzPOr0te"
+        );
+    }
+
+    #[test]
+    fn default_site_must_be_unique() {
+        let sites = vec![
+            json!({"siteId": 1, "siteName": "Default", "isDefaultSite": true}),
+            json!({"siteId": 2, "siteName": "Other", "isDefaultSite": false}),
+        ];
+        assert_eq!(value_as_i64(select_default_site(&sites).unwrap().get("siteId").unwrap()), Some(1));
+        let no_default = vec![json!({"siteId": 1, "isDefaultSite": false})];
+        assert!(select_default_site(&no_default).is_err());
+        let two_defaults = vec![
+            json!({"siteId": 1, "isDefaultSite": true}),
+            json!({"siteId": 2, "isDefaultSite": true}),
+        ];
+        assert!(select_default_site(&two_defaults).is_err());
+    }
+
+    #[test]
+    fn report_matching_is_exact_and_rejects_ambiguity() {
+        let reports = vec![
+            json!({"reportName": "OPD Report", "genReportListId": 1}),
+            json!({"reportName": "Other Report", "genReportListId": 2}),
+        ];
+        assert_eq!(
+            find_report(&reports, "opd_report").unwrap()["genReportListId"],
+            1
+        );
+        let ambiguous = vec![
+            json!({"reportName": "OPD Report"}),
+            json!({"reportName": "OPD Report"}),
+        ];
+        assert!(find_report(&ambiguous, "OPD Report").is_err());
+    }
+
+    #[test]
+    fn xlsx_export_preserves_visible_column_order_and_leading_zero_strings() {
+        let report = ApiReportResult {
+            columns: vec![
+                json!({"columnName":"NAME","displayName":"Name","displayOrder":2,"displayVisibility":1}),
+                json!({"columnName":"EMP_ID","displayName":"Employee ID","displayOrder":1,"displayVisibility":1}),
+                json!({"columnName":"HIDDEN","displayName":"Hidden","displayOrder":3,"displayVisibility":0}),
+            ],
+            rows: vec![
+                json!({"SLNO":1,"EMP_ID":"00003245","NAME":"Test","HIDDEN":"do not export"}),
+                json!({"SLNO":2,"EMP_ID":"00003246","NAME":"Another","HIDDEN":"do not export"}),
+            ],
+            discovered_filters: DiscoveredReportFilters::default(),
+        };
+        let mut workbook = Workbook::new();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("report.xlsx");
+        write_report_xlsx(&report, &path).unwrap();
+
+        let mut workbook: Xlsx<Cursor<Vec<u8>>> =
+            Xlsx::new(Cursor::new(std::fs::read(&path).unwrap())).unwrap();
+        let range = workbook.worksheet_range("MIS_Report").unwrap();
+        let rows = range.rows().collect::<Vec<_>>();
+        assert_eq!(rows[0][0].to_string(), "S#");
+        assert_eq!(rows[0][1].to_string(), "Employee ID");
+        assert_eq!(rows[0][2].to_string(), "Name");
+        assert_eq!(rows[1][1].to_string(), "00003245");
+        assert_eq!(rows[1][2].to_string(), "Test");
+        assert_eq!(rows[1].len(), 3);
+    }
+
+    #[test]
+    fn api_date_values_are_normalized_to_iso_utc() {
+        assert_eq!(
+            normalize_api_date("FROM_DATE", "30-Nov-2026"),
+            "2026-11-30T00:00:00.000Z"
+        );
+        assert_eq!(
+            normalize_api_date("TO_DATE", "30-Nov-2026"),
+            "2026-11-30T23:59:59.999Z"
+        );
+    }
+}
