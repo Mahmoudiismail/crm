@@ -29,7 +29,7 @@ CRM is a one-shot CLI worker. It authenticates against the configured CRM servic
 
 ### Yasweb
 
-Yasweb automates configured reports through headless Chrome. Report definitions, selectors, filters, date-key mappings, and browser settings are stored in yasweb_config.json. A shared concurrency limit controls active browser operations in one Yasweb process. Runner owns recurring scheduling and date-period expansion; Yasweb receives dates for each invocation and does not independently split a Runner period into monthly batches.
+Yasweb supports two selectable report engines configured by the top-level `Api` field in yasweb_config.json. `Api: false` (the backward-compatible default) retains the existing headless Chrome/iframe automation; `Api: true` executes the MIS report workflow through the authentication and MIS APIs and generates XLSX files locally from returned report rows and column metadata, without launching Chrome. Both engines share report definitions, filters, date-key mappings, output naming/path rules, and the configured concurrency limit. Runner owns recurring scheduling and date-period expansion; Yasweb receives dates for each invocation and does not independently split a Runner period into monthly batches. The API and browser engines are independent and failures do not trigger automatic cross-engine fallback.
 
 ### Tasker
 
