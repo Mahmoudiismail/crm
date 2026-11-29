@@ -4,7 +4,6 @@ on:
   workflow_run:
     workflows: ["Test"]
     types: [completed]
-    branches: [main]
 
 permissions:
   contents: write
@@ -28,21 +27,21 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
 
-            let candidates = run.pull_requests || [];
-            if (candidates.length === 0 && run.head_branch) {
-              const { data } = await github.rest.pulls.list({
-                owner,
-                repo,
-                state: "open",
-                base: "main",
-                head: `${owner}:${run.head_branch}`,
-                per_page: 100,
-              });
-              candidates = data;
+            if (!run.head_branch) {
+              core.info("The successful Test run has no associated head branch; nothing to merge.");
+              return;
             }
 
+            const { data: candidates } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: "open",
+              base: "main",
+              head: `${owner}:${run.head_branch}`,
+              per_page: 100,
+            });
+
             const pr = candidates.find(candidate =>
-              candidate.state === "open" &&
               candidate.base?.ref === "main" &&
               candidate.head?.repo?.full_name === `${owner}/${repo}` &&
               candidate.user?.login === "dependabot[bot]" &&
