@@ -1454,6 +1454,139 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
 mod tests {
     use super::*;
     use calamine::Reader;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    #[tokio::test]
+    async fn unauthorized_mis_request_relogs_in_and_retries_with_fresh_bearer_token() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let expected = [
+                (
+                    "POST /api/v1/MISManager/GetMISReportList",
+                    Some("Bearer old-token"),
+                    "401 Unauthorized",
+                    r#"{"message":"The access token provided is empty or not valid."}"#,
+                ),
+                (
+                    "GET /api/v1/User/LoginMode/00003245",
+                    None,
+                    "200 OK",
+                    r#"{"status":200,"data":{}}"#,
+                ),
+                (
+                    "GET /api/v1/Authentication/Sites/ByUser?userId=00003245",
+                    None,
+                    "200 OK",
+                    r#"{"status":200,"data":[{"siteId":7,"siteName":"Default","isDefaultSite":true}]}"#,
+                ),
+                (
+                    "POST /api/v1/Authentication/SignIn",
+                    None,
+                    "200 OK",
+                    r#"{"status":200,"data":{"tokenData":{"accessToken":"fresh-token"},"hospitalId":7}}"#,
+                ),
+                (
+                    "POST /api/v1/MISManager/GetMISReportList",
+                    Some("Bearer fresh-token"),
+                    "200 OK",
+                    r#"{"status":200,"data":[{"reportName":"OPD"}]}"#,
+                ),
+            ];
+
+            for (expected_path, expected_auth, status, body) in expected {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut header_end = None;
+                let mut content_length = 0usize;
+                loop {
+                    let mut chunk = [0u8; 4096];
+                    let read = stream.read(&mut chunk).await.unwrap();
+                    assert!(read > 0, "client closed before sending a complete request");
+                    request.extend_from_slice(&chunk[..read]);
+                    if header_end.is_none() {
+                        if let Some(position) =
+                            request.windows(4).position(|window| window == b"\\r\\n\\r\\n")
+                        {
+                            let headers = String::from_utf8_lossy(&request[..position]);
+                            content_length = headers
+                                .lines()
+                                .find_map(|line| {
+                                    let (name, value) = line.split_once(':')?;
+                                    name.eq_ignore_ascii_case("content-length")
+                                        .then(|| value.trim().parse::<usize>().ok())
+                                        .flatten()
+                                })
+                                .unwrap_or(0);
+                            header_end = Some(position + 4);
+                        }
+                    }
+                    if header_end.is_some_and(|end| request.len() >= end + content_length) {
+                        break;
+                    }
+                }
+
+                let header_end = header_end.unwrap();
+                let headers = String::from_utf8_lossy(&request[..header_end]);
+                let request_line = headers.lines().next().unwrap_or_default();
+                assert!(
+                    request_line.starts_with(expected_path),
+                    "unexpected request: {request_line}; expected {expected_path}"
+                );
+                let authorization = headers.lines().find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("authorization")
+                        .then(|| value.trim().to_string())
+                });
+                assert_eq!(authorization.as_deref(), expected_auth);
+
+                let response = format!(
+                    "HTTP/1.1 {status}\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{body}",
+                    body.len()
+                );
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+
+        let base = Url::parse(&format!("http://{address}/api/v1")).unwrap();
+        let client = ApiClient {
+            http: reqwest::Client::new(),
+            endpoints: ApiEndpoints {
+                portal: Url::parse(&format!("http://{address}/")).unwrap(),
+                auth: base.clone(),
+                mis: base,
+            },
+            tenant_id: "tenant".to_string(),
+            employee_id: "00003245".to_string(),
+            password: "test-password".to_string(),
+            session: Mutex::new(ApiSession {
+                employee_id: "00003245".to_string(),
+                site_name: "Default".to_string(),
+                hospital_id: 7,
+                access_token: "old-token".to_string(),
+                generation: 0,
+            }),
+            public_key: Mutex::new(None),
+        };
+
+        let url = api_url(&client.endpoints.mis, "MISManager/GetMISReportList").unwrap();
+        let data = client
+            .request_api(
+                Method::POST,
+                url,
+                Some(json!({"reportMode": 1})),
+                "MISManager/GetMISReportList",
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(data[0]["reportName"], "OPD");
+        assert_eq!(client.session.lock().await.access_token, "fresh-token");
+        server.await.unwrap();
+    }
 
     #[test]
     fn derives_auth_and_mis_endpoints_from_portal_url() {
@@ -1605,6 +1738,7 @@ mod tests {
             employee_id: "00003245".to_string(),
             site_name: "Default Hospital".to_string(),
             hospital_id: 1,
+            access_token: "test-token".to_string(),
             generation: 0,
         };
         let mut filters = vec![json!({
