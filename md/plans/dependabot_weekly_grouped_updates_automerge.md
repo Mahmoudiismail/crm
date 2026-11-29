@@ -12,7 +12,7 @@ Configure Dependabot to check the Rust workspace weekly on Sunday and group all 
 - Document configuration, limitations, and safety gates in `md/DEPENDABOT.md`.
 
 ## Auto-merge safety invariants
-1. Only react to completed runs of the workflow named `Test` on `main`.
+1. Only react to completed runs of the workflow named `Test`; the matching PR must target `main`.
 2. Require the workflow conclusion to be `success`.
 3. Require a matching open PR authored by `dependabot[bot]`.
 4. Require the PR to target `main`, originate from this repository, and have a head SHA exactly matching the tested workflow run.
