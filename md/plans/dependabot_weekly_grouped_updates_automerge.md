@@ -9,6 +9,7 @@ Configure Dependabot to check the Rust workspace weekly on Sunday and group all 
 - Group all Cargo version updates into one group and all Cargo security updates into a separate group.
 - Set Dependabot's supported open-PR limit to 100; Dependabot does not support a literally unlimited value.
 - Add a `workflow_run` workflow that waits for the existing `Test` workflow to complete successfully before merging.
+- Extend `Test` path filters so changes to the Dependabot config and auto-merge workflow run the full affected-package validation.
 - Document configuration, limitations, and safety gates in `md/DEPENDABOT.md`.
 
 ## Auto-merge safety invariants
