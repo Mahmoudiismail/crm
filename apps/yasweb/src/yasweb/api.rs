@@ -1,4 +1,4 @@
-use aes::cipher::{BlockEncrypt, KeyInit};
+use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use aes::Aes128;
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
@@ -234,7 +234,7 @@ impl ApiClient {
             .context("Yasweb app-settings did not contain TENANT_ID")?
             .to_string();
 
-        let mut client = Self {
+        let client = Self {
             http,
             endpoints,
             tenant_id,
@@ -487,7 +487,9 @@ impl ApiClient {
             .as_array()
             .context("Yasweb Sites/ByUser response was not a list")?;
         let default_site = select_default_site(sites)?;
-        let site_id = value_as_i64(default_site.get("siteId"))
+        let site_id = default_site
+            .get("siteId")
+            .and_then(value_as_i64)
             .context("Yasweb default site did not contain a numeric siteId")?;
         let site_name = default_site
             .get("siteName")
