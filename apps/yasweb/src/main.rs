@@ -241,8 +241,8 @@ fn get_manifest(config_path: Option<PathBuf>) -> AppManifest {
 
     AppManifest {
         plugin_api_version: Some(crm_tool::manifest::PROCESS_PLUGIN_API_VERSION),
-        name: "Yasweb Automation Engine".to_string(),
-        description: "Executes headless browser automation for web reporting.".to_string(),
+        name: "Yasweb Report Execution Engine".to_string(),
+        description: "Executes configured Yasweb/MIS reports through browser automation or the direct MIS API.".to_string(),
         arguments,
     }
 }
