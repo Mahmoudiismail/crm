@@ -584,7 +584,7 @@ impl ApiClient {
                     })
                     .collect::<Vec<_>>()
                     .join(","),
-                Value::String(value) => value,
+                Value::String(value) => value.replace("\\'", "").replace("\'", "").replace("\",\\\"", ","),
                 value => value.to_string(),
             };
 
@@ -1144,6 +1144,7 @@ fn apply_filter_values(
                 stored_value = Value::String(session.hospital_id.to_string());
                 stored_text = Value::String(session.site_name.clone());
             } else if matches!(control_type, 2 | 3 | 7 | 8 | 10)
+                && validate_required
                 && configured_value.parse::<i64>().is_err()
             {
                 bail!(
@@ -1455,6 +1456,113 @@ mod tests {
             json!({"reportName": "OPD Report"}),
         ];
         assert!(find_report(&ambiguous, "OPD Report").is_err());
+    }
+
+    #[test]
+    fn report_modes_match_the_mis_portal_contract() {
+        assert_eq!(report_mode("Standard Report").unwrap(), 1);
+        assert_eq!(report_mode("Report Manager").unwrap(), 3);
+        assert!(report_mode("Unknown").is_err());
+    }
+
+    #[test]
+    fn associated_report_selection_requires_a_single_default() {
+        let reports = vec![
+            json!({"genReportListReportsId": 10, "isDefault": 0}),
+            json!({"genReportListReportsId": 11, "isDefault": 1}),
+        ];
+        assert_eq!(
+            value_as_i64(select_associated_report(&reports).unwrap().get("genReportListReportsId").unwrap()),
+            Some(11)
+        );
+        assert!(select_associated_report(&[
+            json!({"genReportListReportsId": 10, "isDefault": 0}),
+            json!({"genReportListReportsId": 11, "isDefault": 0}),
+        ]).is_err());
+    }
+
+    #[test]
+    fn filter_mapping_uses_site_defaults_and_normalizes_date_filters() {
+        let session = ApiSession {
+            employee_id: "00003245".to_string(),
+            site_name: "Default Hospital".to_string(),
+            hospital_id: 1,
+            generation: 0,
+        };
+        let mut filters = vec![
+            json!({
+                "labelName": "Hospital",
+                "spParamsName": "SITE",
+                "keyField": "HOSPITAL_ID",
+                "valueField": "NAME",
+                "controlTypeId": 8,
+                "isMandatory": true,
+                "storedValue": null,
+                "storedValueText": null,
+                "parameterSelectionData": [
+                    {"HOSPITAL_ID": 1, "NAME": "Default Hospital"}
+                ]
+            }),
+            json!({
+                "labelName": "FROM_DATE",
+                "spParamsName": "FROM_DATE",
+                "controlTypeId": 0,
+                "isMandatory": true,
+                "storedValue": null
+            }),
+            json!({
+                "labelName": "TO_DATE",
+                "spParamsName": "TO_DATE",
+                "controlTypeId": 0,
+                "isMandatory": true,
+                "storedValue": null
+            }),
+        ];
+        let configured = HashMap::from([
+            ("FromDate".to_string(), "30-Nov-2026".to_string()),
+            ("ToDate".to_string(), "30-Nov-2026".to_string()),
+        ]);
+        let discovered = apply_filter_values(&mut filters, &configured, &session, true).unwrap();
+        assert_eq!(filters[0]["storedValue"], "1");
+        assert_eq!(filters[0]["storedValueText"], "Default Hospital");
+        assert_eq!(filters[1]["storedValue"], "2026-11-30T00:00:00.000Z");
+        assert_eq!(filters[2]["storedValue"], "2026-11-30T23:59:59.999Z");
+        assert_eq!(discovered.names.len(), 3);
+    }
+
+    #[test]
+    fn mandatory_api_filters_without_values_fail_before_execution() {
+        let session = ApiSession {
+            employee_id: "00003245".to_string(),
+            site_name: "Default Hospital".to_string(),
+            hospital_id: 1,
+            generation: 0,
+        };
+        let mut filters = vec![json!({
+            "labelName": "Department",
+            "spParamsName": "DEPARTMENT",
+            "controlTypeId": 1,
+            "isMandatory": true,
+            "storedValue": null
+        })];
+        assert!(apply_filter_values(&mut filters, &HashMap::new(), &session, true).is_err());
+    }
+
+    #[test]
+    fn multi_select_filter_values_are_mapped_to_api_ids() {
+        let filter = json!({
+            "controlTypeId": 2,
+            "keyField": "ID",
+            "valueField": "NAME",
+            "parameterSelectionData": [
+                {"ID": 7, "NAME": "Cardiology"},
+                {"ID": 8, "NAME": "Neurology"}
+            ]
+        });
+        assert_eq!(
+            map_filter_value(&filter, "Cardiology,Neurology", 2),
+            Some(("'7','8'".to_string(), "Cardiology,Neurology".to_string()))
+        );
     }
 
     #[test]
