@@ -2,7 +2,7 @@ use aes::cipher::{BlockEncrypt, KeyInit};
 use aes::Aes128;
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
-use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone, Utc};
 use reqwest::{header::HeaderMap, Method, StatusCode, Url};
 use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_FIXED};
 use rust_xlsxwriter::Workbook;
@@ -971,6 +971,17 @@ fn is_end_date_filter(label: &str) -> bool {
     normalized == "todate" || normalized.ends_with("todate") || normalized.contains("enddate")
 }
 
+fn local_naive_datetime_to_utc(value: NaiveDateTime) -> String {
+    let local = Local
+        .from_local_datetime(&value)
+        .single()
+        .or_else(|| Local.from_local_datetime(&value).earliest())
+        .unwrap_or_else(|| value.and_utc().with_timezone(&Local));
+    local
+        .with_timezone(&Utc)
+        .to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
 fn normalize_api_date(label: &str, value: &str) -> String {
     if let Ok(parsed) = DateTime::parse_from_rfc3339(value) {
         return parsed
@@ -986,9 +997,7 @@ fn normalize_api_date(label: &str, value: &str) -> String {
         "%Y-%m-%d %H:%M",
     ] {
         if let Ok(parsed) = NaiveDateTime::parse_from_str(value, format) {
-            return parsed
-                .and_utc()
-                .to_rfc3339_opts(SecondsFormat::Millis, true);
+            return local_naive_datetime_to_utc(parsed);
         }
     }
 
@@ -1004,9 +1013,7 @@ fn normalize_api_date(label: &str, value: &str) -> String {
             (0, 0, 0, 0)
         };
         if let Some(parsed) = date.and_hms_milli_opt(hour, minute, second, millis) {
-            return parsed
-                .and_utc()
-                .to_rfc3339_opts(SecondsFormat::Millis, true);
+            return local_naive_datetime_to_utc(parsed);
         }
     }
     value.to_string()
@@ -1188,11 +1195,11 @@ fn apply_filter_values(
                 let end = is_end_date_filter(&label);
                 let (hour, minute, second, millis) =
                     if end { (23, 59, 59, 999) } else { (0, 0, 0, 0) };
-                now.date_naive()
+                Local::now()
+                    .date_naive()
                     .and_hms_milli_opt(hour, minute, second, millis)
-                    .unwrap_or_else(|| now.naive_utc())
-                    .and_utc()
-                    .to_rfc3339_opts(SecondsFormat::Millis, true)
+                    .map(local_naive_datetime_to_utc)
+                    .unwrap_or_else(|| now.to_rfc3339_opts(SecondsFormat::Millis, true))
             } else {
                 now.to_rfc3339_opts(SecondsFormat::Millis, true)
             };
@@ -1636,13 +1643,29 @@ mod tests {
 
     #[test]
     fn api_date_values_are_normalized_to_iso_utc() {
-        assert_eq!(
-            normalize_api_date("FROM_DATE", "30-Nov-2026"),
-            "2026-11-30T00:00:00.000Z"
-        );
-        assert_eq!(
-            normalize_api_date("TO_DATE", "30-Nov-2026"),
-            "2026-11-30T23:59:59.999Z"
-        );
+        let start = Local
+            .from_local_datetime(
+                &NaiveDate::from_ymd_opt(2026, 11, 30)
+                    .unwrap()
+                    .and_hms_milli_opt(0, 0, 0, 0)
+                    .unwrap(),
+            )
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
+            .to_rfc3339_opts(SecondsFormat::Millis, true);
+        let end = Local
+            .from_local_datetime(
+                &NaiveDate::from_ymd_opt(2026, 11, 30)
+                    .unwrap()
+                    .and_hms_milli_opt(23, 59, 59, 999)
+                    .unwrap(),
+            )
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
+            .to_rfc3339_opts(SecondsFormat::Millis, true);
+        assert_eq!(normalize_api_date("FROM_DATE", "30-Nov-2026"), start);
+        assert_eq!(normalize_api_date("TO_DATE", "30-Nov-2026"), end);
     }
 }
