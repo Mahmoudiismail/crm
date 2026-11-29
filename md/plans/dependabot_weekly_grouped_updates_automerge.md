@@ -22,7 +22,7 @@ Configure Dependabot to check the Rust workspace weekly on Sunday and group all 
 
 ## Verification
 - Inspect the created YAML and documentation on the feature branch.
-- Confirm the workflow name and trigger match `.github/workflows/test.yml`.
+- Confirm the workflow name and trigger match `.github/workflows/test.yml` and that Dependabot automation changes trigger it.
 - Confirm Dependabot's Cargo directory is the workspace root.
 - Confirm the PR diff contains only the intended configuration, workflow, plan, and documentation.
 - CI and a live Dependabot run must be observed after merge; neither can be claimed in advance.
