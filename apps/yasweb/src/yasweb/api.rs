@@ -17,6 +17,7 @@ use crate::yasweb::config::{DiscoveredReportFilters, YaswebConfig};
 
 const AUTH_PORT: u16 = 8036;
 const MIS_PORT: u16 = 8078;
+const AUTH_MACHINE_NAME: &str = "YARWEB_UI";
 const AES_KEY: &[u8; 16] = b"+y.a.s.a.i.i+yar";
 const MAX_SAFE_EXCEL_INTEGER: u64 = 9_007_199_254_740_991;
 
@@ -259,11 +260,15 @@ impl ApiClient {
         url: Url,
         payload: Option<Value>,
         encrypted_body: bool,
+        auth_request: bool,
     ) -> Result<ApiHttpResponse> {
         let mut request = self
             .http
             .request(method, url)
             .header("x-tenant-id", &self.tenant_id);
+        if auth_request {
+            request = request.header("machinename", AUTH_MACHINE_NAME);
+        }
 
         if let Some(payload) = payload {
             if encrypted_body {
@@ -419,7 +424,7 @@ impl ApiClient {
     ) -> Result<Value> {
         let generation = self.session.lock().await.generation;
         let response = self
-            .request_once(method.clone(), url.clone(), payload.clone(), false)
+             .request_once(method.clone(), url.clone(), payload.clone(), false, false)
             .await?;
 
         let response = if Self::is_auth_failure(&response) {
@@ -433,7 +438,7 @@ impl ApiClient {
                 info!("YASWEB API session was renewed by another report task");
             }
             drop(session);
-            self.request_once(method, url, payload, false).await?
+            self.request_once(method, url, payload, false, false).await?
         } else {
             response
         };
@@ -450,7 +455,7 @@ impl ApiClient {
         endpoint: &str,
     ) -> Result<Value> {
         let response = self
-            .request_once(method, url, payload, encrypted_body)
+             .request_once(method, url, payload, encrypted_body, true)
             .await?;
         self.response_data(response, endpoint).await
     }
