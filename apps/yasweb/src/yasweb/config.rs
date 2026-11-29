@@ -125,7 +125,7 @@ pub struct YaswebConfig {
     pub save_html_diagnostics: bool,
     #[serde(default = "default_timeout_minutes")]
     pub timeout_minutes: u64,
-    /// Maximum number of browser automation operations running at once.
+    /// Maximum number of report operations running at once across the selected engine.
     #[serde(default = "default_concurrency")]
     pub concurrency: usize,
     #[serde(default)]
