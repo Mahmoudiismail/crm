@@ -107,6 +107,9 @@ impl DiscoveredReportFilters {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct YaswebConfig {
     pub url: String,
+    /// Select the direct MIS API engine instead of browser/iframe automation.
+    #[serde(default, rename = "Api", alias = "api")]
+    pub api: bool,
     pub username: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
@@ -163,6 +166,7 @@ impl Default for YaswebConfig {
     fn default() -> Self {
         Self {
             url: "https://example.com/".to_string(),
+            api: false,
             username: "".to_string(),
             password: None,
             headless: false,
@@ -182,6 +186,7 @@ impl std::fmt::Debug for YaswebConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("YaswebConfig")
             .field("url", &self.url)
+            .field("api", &self.api)
             .field(
                 "username",
                 &if self.username.is_empty() {
@@ -210,6 +215,24 @@ impl std::fmt::Debug for YaswebConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn api_mode_defaults_to_browser_for_legacy_configs_and_accepts_api_key() {
+        assert!(!YaswebConfig::default().api);
+        let legacy: YaswebConfig = serde_json::from_str(
+            r#"{ "url": "https://example.test/", "username": "test", "reports": {} }"#,
+        )
+        .unwrap();
+        assert!(!legacy.api);
+
+        let enabled: YaswebConfig = serde_json::from_str(
+            r#"{ "url": "https://example.test/", "username": "test", "Api": true, "reports": {} }"#,
+        )
+        .unwrap();
+        assert!(enabled.api);
+        let serialized = serde_json::to_value(enabled).unwrap();
+        assert_eq!(serialized["Api"], true);
+    }
 
     #[test]
     fn report_config_accepts_legacy_files_without_filter_options() {
