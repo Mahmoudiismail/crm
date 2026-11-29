@@ -1,0 +1,87 @@
+name: Dependabot Auto-Merge
+
+on:
+  workflow_run:
+    workflows: ["Test"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+jobs:
+  merge-dependabot:
+    name: Merge Dependabot PR after Test
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the exact tested Dependabot PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            if (!run.head_branch) {
+              core.info("The successful Test run has no associated head branch; nothing to merge.");
+              return;
+            }
+
+            const { data: candidates } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: "open",
+              base: "main",
+              head: `${owner}:${run.head_branch}`,
+              per_page: 100,
+            });
+
+            const pr = candidates.find(candidate =>
+              candidate.base?.ref === "main" &&
+              candidate.head?.repo?.full_name === `${owner}/${repo}` &&
+              candidate.user?.login === "dependabot[bot]" &&
+              candidate.head?.sha === run.head_sha
+            );
+
+            if (!pr) {
+              core.info("No open Dependabot PR matches the exact successful Test run; nothing to merge.");
+              return;
+            }
+
+            const { data: current } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: pr.number,
+            });
+
+            if (
+              current.state !== "open" ||
+              current.draft ||
+              current.user?.login !== "dependabot[bot]" ||
+              current.base?.ref !== "main" ||
+              current.head?.repo?.full_name !== `${owner}/${repo}` ||
+              current.head?.sha !== run.head_sha
+            ) {
+              core.info("PR eligibility changed after the Test run; refusing to merge.");
+              return;
+            }
+
+            const result = await github.rest.pulls.merge({
+              owner,
+              repo,
+              pull_number: current.number,
+              merge_method: "squash",
+              sha: run.head_sha,
+            });
+
+            if (!result.data.merged) {
+              core.setFailed(`GitHub did not merge PR #${current.number}: ${result.data.message || "unknown reason"}`);
+              return;
+            }
+
+            core.info(`Successfully squash-merged Dependabot PR #${current.number} after Test passed.`);
