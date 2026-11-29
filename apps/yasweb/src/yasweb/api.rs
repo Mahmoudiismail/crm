@@ -20,7 +20,7 @@ const MIS_PORT: u16 = 8078;
 const AES_KEY: &[u8; 16] = b"+y.a.s.a.i.i+yar";
 const MAX_SAFE_EXCEL_INTEGER: u64 = 9_007_199_254_740_991;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 struct ApiEndpoints {
     portal: Url,
     auth: Url,
@@ -766,8 +766,8 @@ fn report_mode(report_type: &str) -> Result<i64> {
 fn normalize_key(value: &str) -> String {
     value
         .chars()
-        .filter(|character| character.is_ascii_alphanumeric())
-        .map(|character| character.to_ascii_lowercase())
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
         .collect()
 }
 
@@ -920,13 +920,18 @@ fn map_filter_option(
                 value.as_str().map(normalize_key).unwrap_or_else(|| value.to_string()) == wanted
             })
     })?;
-    let stored = option_value(selected, key_field)?.to_string();
-    let display = option_value(selected, value_field)
-        .or_else(|| option_value(selected, key_field))?
+    let stored_value = option_value(selected, key_field)?;
+    let display_value = option_value(selected, value_field)
+        .or_else(|| option_value(selected, key_field))?;
+    let stored = stored_value
         .as_str()
         .map(str::to_string)
-        .unwrap_or_else(|| option_value(selected, value_field).unwrap().to_string());
-    Some((stored.trim_matches('"').to_string(), display))
+        .unwrap_or_else(|| stored_value.to_string());
+    let display = display_value
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| display_value.to_string());
+    Some((stored, display))
 }
 
 fn apply_filter_values(
@@ -1149,6 +1154,10 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         bail!("Yasweb report exceeds the maximum number of Excel data rows");
     }
 
+    let has_serial_column = report.rows.first().is_some_and(|row| {
+        row.as_object()
+            .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO")))
+    });
     let mut columns = report
         .columns
         .iter()
@@ -1156,11 +1165,12 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
             let is_serial = has_serial_column
                 && column.get("columnName").and_then(Value::as_str)
                     .is_some_and(|name| name.eq_ignore_ascii_case("SLNO"));
-            !is_serial && column
-                .get("displayVisibility")
-                .and_then(Value::as_i64)
-                .unwrap_or(1)
-                == 1
+            !is_serial
+                && column
+                    .get("displayVisibility")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(1)
+                    == 1
         })
         .cloned()
         .collect::<Vec<_>>();
@@ -1173,11 +1183,6 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     if columns.is_empty() {
         bail!("Yasweb report has no visible columns to export");
     }
-
-    let has_serial_column = report.rows.first().is_some_and(|row| {
-        row.as_object()
-            .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO")))
-    });
     let mut workbook = Workbook::new();
     let worksheet = workbook.add_worksheet();
     worksheet.set_name("MIS_Report")?;
