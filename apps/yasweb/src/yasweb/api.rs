@@ -1644,12 +1644,8 @@ mod tests {
     #[test]
     fn api_date_values_are_normalized_to_iso_utc() {
         let date = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
-        let start = local_naive_datetime_to_utc(
-            date.and_hms_milli_opt(0, 0, 0, 0).unwrap(),
-        );
-        let end = local_naive_datetime_to_utc(
-            date.and_hms_milli_opt(23, 59, 59, 999).unwrap(),
-        );
+        let start = local_naive_datetime_to_utc(date.and_hms_milli_opt(0, 0, 0, 0).unwrap());
+        let end = local_naive_datetime_to_utc(date.and_hms_milli_opt(23, 59, 59, 999).unwrap());
         assert_eq!(normalize_api_date("FROM_DATE", "30-Nov-2026"), start);
         assert_eq!(normalize_api_date("TO_DATE", "30-Nov-2026"), end);
     }
