@@ -158,11 +158,12 @@ fn verify_es256_response(public_key_der: &[u8], body: &[u8], signature_b64: &str
         .map_err(|_| anyhow::anyhow!("Yasweb login response signature verification failed"))
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct ApiSession {
     employee_id: String,
     site_name: String,
     hospital_id: i64,
+    access_token: String,
     generation: u64,
 }
 
@@ -244,6 +245,7 @@ impl ApiClient {
                 employee_id: String::new(),
                 site_name: String::new(),
                 hospital_id: 0,
+                access_token: String::new(),
                 generation: 0,
             }),
             public_key: Mutex::new(None),
@@ -261,6 +263,7 @@ impl ApiClient {
         payload: Option<Value>,
         encrypted_body: bool,
         auth_request: bool,
+        access_token: Option<&str>,
     ) -> Result<ApiHttpResponse> {
         let mut request = self
             .http
@@ -268,6 +271,9 @@ impl ApiClient {
             .header("x-tenant-id", &self.tenant_id);
         if auth_request {
             request = request.header("machinename", AUTH_MACHINE_NAME);
+        }
+        if let Some(access_token) = access_token {
+            request = request.bearer_auth(access_token);
         }
 
         if let Some(payload) = payload {
@@ -422,23 +428,35 @@ impl ApiClient {
         payload: Option<Value>,
         endpoint: &str,
     ) -> Result<Value> {
-        let generation = self.session.lock().await.generation;
+        let (generation, access_token) = {
+            let session = self.session.lock().await;
+            (session.generation, session.access_token.clone())
+        };
         let response = self
-            .request_once(method.clone(), url.clone(), payload.clone(), false, false)
+            .request_once(
+                method.clone(),
+                url.clone(),
+                payload.clone(),
+                false,
+                false,
+                Some(&access_token),
+            )
             .await?;
 
         let response = if Self::is_auth_failure(&response) {
-            let mut session = self.session.lock().await;
-            if session.generation == generation {
-                let mut renewed = self.login_inner().await?;
-                renewed.generation = generation.saturating_add(1);
-                *session = renewed;
-                info!("YASWEB API session expired; login was repeated once");
-            } else {
-                info!("YASWEB API session was renewed by another report task");
-            }
-            drop(session);
-            self.request_once(method, url, payload, false, false)
+            let access_token = {
+                let mut session = self.session.lock().await;
+                if session.generation == generation {
+                    let mut renewed = self.login_inner().await?;
+                    renewed.generation = generation.saturating_add(1);
+                    *session = renewed;
+                    info!("YASWEB API session expired; login was repeated once");
+                } else {
+                    info!("YASWEB API session was renewed by another report task");
+                }
+                session.access_token.clone()
+            };
+            self.request_once(method, url, payload, false, false, Some(&access_token))
                 .await?
         } else {
             response
@@ -456,7 +474,7 @@ impl ApiClient {
         endpoint: &str,
     ) -> Result<Value> {
         let response = self
-            .request_once(method, url, payload, encrypted_body, true)
+            .request_once(method, url, payload, encrypted_body, true, None)
             .await?;
         self.response_data(response, endpoint).await
     }
@@ -516,11 +534,12 @@ impl ApiClient {
             )
             .await?;
 
-        let _access_token = login_data
+        let access_token = login_data
             .get("tokenData")
             .and_then(|value| value.get("accessToken"))
             .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_string)
             .context("Yasweb SignIn response did not contain a valid access token")?;
         let hospital_id = login_data
             .get("hospitalId")
@@ -530,6 +549,7 @@ impl ApiClient {
             employee_id: self.employee_id.clone(),
             site_name,
             hospital_id,
+            access_token,
             generation: 0,
         })
     }
@@ -1535,6 +1555,7 @@ mod tests {
             employee_id: "00003245".to_string(),
             site_name: "Default Hospital".to_string(),
             hospital_id: 1,
+            access_token: "test-token".to_string(),
             generation: 0,
         };
         let mut filters = vec![
