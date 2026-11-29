@@ -26,7 +26,7 @@ The workflow deliberately does not merge based on a partial job result or on a s
 
 - `.github/dependabot.yml`: update schedule, Cargo grouping, and PR limit.
 - `.github/workflows/dependabot-automerge.yml`: Test-gated merge automation.
-- `.github/workflows/test.yml`: the existing validation workflow; its name is `Test`.
+- `.github/workflows/test.yml`: the existing validation workflow; its name is `Test`. Its path filters include both Dependabot configuration files so changes to this automation are validated by the same workflow.
 
 ## Operational verification
 
