@@ -424,7 +424,7 @@ impl ApiClient {
     ) -> Result<Value> {
         let generation = self.session.lock().await.generation;
         let response = self
-             .request_once(method.clone(), url.clone(), payload.clone(), false, false)
+            .request_once(method.clone(), url.clone(), payload.clone(), false, false)
             .await?;
 
         let response = if Self::is_auth_failure(&response) {
@@ -438,7 +438,8 @@ impl ApiClient {
                 info!("YASWEB API session was renewed by another report task");
             }
             drop(session);
-            self.request_once(method, url, payload, false, false).await?
+            self.request_once(method, url, payload, false, false)
+                .await?
         } else {
             response
         };
@@ -455,7 +456,7 @@ impl ApiClient {
         endpoint: &str,
     ) -> Result<Value> {
         let response = self
-             .request_once(method, url, payload, encrypted_body, true)
+            .request_once(method, url, payload, encrypted_body, true)
             .await?;
         self.response_data(response, endpoint).await
     }
