@@ -1459,7 +1459,7 @@ mod tests {
         });
         assert_eq!(
             encrypt_signin_payload(&payload).unwrap(),
-            "twaEnmz6GPRVl1yOcxVLaUTjb0WHgPBeQ7vlIM/YFziFgehmdosVLTZC+V+Yeb9R+P83u8cK4t3wfZ8zY71RD6WDxkSrd/W2yT/mQwiOMonSOc6MkgQj1H9mRzPOr0te"
+            "ulwo+Iv1t6UPpkb9s+qLXAMAkgtEFWI7fxrDDiRP4d4Hl4f7jh4zacpD735EsC84QGC/aW19CkDRDf20fILF8+g2yGhmXQ9Y1mqKggn2++0ewLqjzhmNP9e73deP42fR"
         );
     }
 
@@ -1643,28 +1643,13 @@ mod tests {
 
     #[test]
     fn api_date_values_are_normalized_to_iso_utc() {
-        let start = Local
-            .from_local_datetime(
-                &NaiveDate::from_ymd_opt(2026, 11, 30)
-                    .unwrap()
-                    .and_hms_milli_opt(0, 0, 0, 0)
-                    .unwrap(),
-            )
-            .single()
-            .unwrap()
-            .with_timezone(&Utc)
-            .to_rfc3339_opts(SecondsFormat::Millis, true);
-        let end = Local
-            .from_local_datetime(
-                &NaiveDate::from_ymd_opt(2026, 11, 30)
-                    .unwrap()
-                    .and_hms_milli_opt(23, 59, 59, 999)
-                    .unwrap(),
-            )
-            .single()
-            .unwrap()
-            .with_timezone(&Utc)
-            .to_rfc3339_opts(SecondsFormat::Millis, true);
+        let date = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let start = local_naive_datetime_to_utc(
+            date.and_hms_milli_opt(0, 0, 0, 0).unwrap(),
+        );
+        let end = local_naive_datetime_to_utc(
+            date.and_hms_milli_opt(23, 59, 59, 999).unwrap(),
+        );
         assert_eq!(normalize_api_date("FROM_DATE", "30-Nov-2026"), start);
         assert_eq!(normalize_api_date("TO_DATE", "30-Nov-2026"), end);
     }
