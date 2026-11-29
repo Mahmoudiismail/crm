@@ -231,7 +231,7 @@ mod tests {
         .unwrap();
         assert!(enabled.api);
         let serialized = serde_json::to_value(enabled).unwrap();
-        assert_eq!(serialized["Api"], true);
+        assert!(serialized["Api"].as_bool().unwrap());
     }
 
     #[test]
