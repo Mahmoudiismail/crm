@@ -1255,8 +1255,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
-    use calamine::{Reader, Xlsx};
-    use std::io::Cursor;
+    use calamine::Reader;
 
     #[test]
     fn derives_auth_and_mis_endpoints_from_portal_url() {
@@ -1332,9 +1331,8 @@ mod tests {
         let path = dir.path().join("report.xlsx");
         write_report_xlsx(&report, &path).unwrap();
 
-        let mut workbook: Xlsx<Cursor<Vec<u8>>> =
-            Xlsx::new(Cursor::new(std::fs::read(&path).unwrap())).unwrap();
-        let range = workbook.worksheet_range("MIS_Report").unwrap();
+        let mut workbook = calamine::open_workbook_auto(&path).unwrap();
+        let range = workbook.worksheet_range_at(0).unwrap().unwrap();
         let rows = range.rows().collect::<Vec<_>>();
         assert_eq!(rows[0][0].to_string(), "S#");
         assert_eq!(rows[0][1].to_string(), "Employee ID");
