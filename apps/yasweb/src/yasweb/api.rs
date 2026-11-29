@@ -1509,7 +1509,7 @@ mod tests {
                     request.extend_from_slice(&chunk[..read]);
                     if header_end.is_none() {
                         if let Some(position) =
-                            request.windows(4).position(|window| window == b"\\r\\n\\r\\n")
+                            request.windows(4).position(|window| window == b"\r\n\r\n")
                         {
                             let headers = String::from_utf8_lossy(&request[..position]);
                             content_length = headers
@@ -1544,7 +1544,7 @@ mod tests {
                 assert_eq!(authorization.as_deref(), expected_auth);
 
                 let response = format!(
-                    "HTTP/1.1 {status}\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{body}",
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 stream.write_all(response.as_bytes()).await.unwrap();
