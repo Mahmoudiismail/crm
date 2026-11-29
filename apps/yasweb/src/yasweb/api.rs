@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 use tokio::sync::Mutex;
-use tracing::{info, warn};
+use tracing::info;
 
 use crate::yasweb::config::{DiscoveredReportFilters, YaswebConfig};
 
@@ -68,7 +68,7 @@ fn encrypt_signin_payload(payload: &Value) -> Result<String> {
 
     let padding_len = 16 - (plaintext.len() % 16);
     let mut padded = plaintext;
-    padded.extend(std::iter::repeat_n(padding_len as u8, padding_len));
+    padded.extend(std::iter::repeat(padding_len as u8).take(padding_len));
 
     let mut previous_block = *AES_KEY;
     for chunk in padded.chunks_exact_mut(16) {
@@ -121,7 +121,7 @@ fn read_der_value<'a>(bytes: &'a [u8], cursor: &mut usize, expected_tag: u8) -> 
     }
     *cursor += 1;
     let length = read_der_length(bytes, cursor)?;
-    let end = cursor
+    let end = (*cursor)
         .checked_add(length)
         .context("Malformed Yasweb public key: DER offset overflow")?;
     let value = bytes
@@ -159,8 +159,6 @@ fn verify_es256_response(public_key_der: &[u8], body: &[u8], signature_b64: &str
 #[derive(Debug, Clone)]
 struct ApiSession {
     employee_id: String,
-    gen_user_id: String,
-    site_id: i64,
     site_name: String,
     hospital_id: i64,
     generation: u64,
@@ -242,8 +240,6 @@ impl ApiClient {
             password,
             session: Mutex::new(ApiSession {
                 employee_id: String::new(),
-                gen_user_id: String::new(),
-                site_id: 0,
                 site_name: String::new(),
                 hospital_id: 0,
                 generation: 0,
@@ -520,16 +516,8 @@ impl ApiClient {
             .get("hospitalId")
             .and_then(value_as_i64)
             .unwrap_or(site_id);
-        let gen_user_id = login_data
-            .get("genUserId")
-            .and_then(Value::as_str)
-            .unwrap_or(&self.employee_id)
-            .to_string();
-
         Ok(ApiSession {
             employee_id: self.employee_id.clone(),
-            gen_user_id,
-            site_id,
             site_name,
             hospital_id,
             generation: 0,
@@ -777,11 +765,10 @@ fn report_mode(report_type: &str) -> Result<i64> {
 
 fn normalize_key(value: &str) -> String {
     value
-        .replace(['_', '-'], " ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase()
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .map(|character| character.to_ascii_lowercase())
+        .collect()
 }
 
 fn find_report<'a>(reports: &'a [Value], report_name: &str) -> Result<&'a Value> {
@@ -838,7 +825,7 @@ fn is_mandatory(filter: &Value) -> bool {
 }
 
 fn is_empty_value(value: Option<&Value>) -> bool {
-    value.is_none_or(|value| {
+    value.map_or(true, |value| {
         value.is_null() || value.as_str().is_some_and(|text| text.trim().is_empty())
     })
 }
@@ -859,9 +846,7 @@ fn is_hospital_filter(filter: &Value) -> bool {
 
 fn is_end_date_filter(label: &str) -> bool {
     let normalized = normalize_key(label);
-    normalized.split_whitespace().any(|word| {
-        matches!(word, "to" | "end" | "enddate" | "todate")
-    }) || normalized.contains("to date")
+    normalized == "todate" || normalized.ends_with("todate") || normalized.contains("enddate")
 }
 
 fn normalize_api_date(label: &str, value: &str) -> String {
@@ -954,20 +939,18 @@ fn apply_filter_values(
     let now = Utc::now();
 
     for filter in filters.iter_mut() {
-        let object = filter
-            .as_object_mut()
-            .context("Yasweb filter definition was not a JSON object")?;
-        let label = object
+        let snapshot = filter.clone();
+        let label = snapshot
             .get("labelName")
             .and_then(Value::as_str)
             .unwrap_or("Unnamed filter")
             .to_string();
-        let parameter = object
+        let parameter = snapshot
             .get("spParamsName")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        let key_field = object
+        let key_field = snapshot
             .get("keyField")
             .and_then(Value::as_str)
             .unwrap_or_default()
@@ -988,13 +971,17 @@ fn apply_filter_values(
             );
         }
 
-        let control_type = object
+        let control_type = snapshot
             .get("controlTypeId")
             .and_then(Value::as_i64)
             .unwrap_or_default();
-        let mandatory = is_mandatory(filter);
-        let mut stored_value = object.get("storedValue").cloned().unwrap_or(Value::Null);
-        let mut stored_text = object
+        let mandatory = is_mandatory(&snapshot);
+        let hospital_filter = is_hospital_filter(&snapshot);
+        let mut stored_value = snapshot
+            .get("storedValue")
+            .cloned()
+            .unwrap_or(Value::Null);
+        let mut stored_text = snapshot
             .get("storedValueText")
             .cloned()
             .unwrap_or(Value::Null);
@@ -1010,7 +997,7 @@ fn apply_filter_values(
                 stored_value = Value::String(date.clone());
                 stored_text = Value::String(date);
             } else if let Some((mapped_value, mapped_text)) =
-                map_filter_option(filter, configured_value)
+                map_filter_option(&snapshot, configured_value)
             {
                 stored_value = Value::String(mapped_value);
                 stored_text = Value::String(mapped_text);
@@ -1018,10 +1005,13 @@ fn apply_filter_values(
                 stored_value = Value::String(configured_value.to_string());
                 stored_text = Value::String(configured_value.to_string());
             }
-        } else if is_hospital_filter(filter) && is_empty_value(Some(&stored_value)) {
+        } else if hospital_filter && is_empty_value(Some(&stored_value)) {
             stored_value = Value::String(session.hospital_id.to_string());
             stored_text = Value::String(session.site_name.clone());
-        } else if mandatory && matches!(control_type, 0 | 4) && is_empty_value(Some(&stored_value)) {
+        } else if mandatory
+            && matches!(control_type, 0 | 4)
+            && is_empty_value(Some(&stored_value))
+        {
             let date = if control_type == 4 {
                 let end = is_end_date_filter(&label);
                 let (hour, minute, second, millis) =
@@ -1037,22 +1027,23 @@ fn apply_filter_values(
             stored_value = Value::String(date.clone());
             stored_text = Value::String(date);
         } else if mandatory && control_type == 3 && is_empty_value(Some(&stored_value)) {
-            if let Some(options) = object
+            if let Some(options) = snapshot
                 .get("parameterSelectionData")
                 .and_then(Value::as_array)
                 .filter(|options| options.len() == 1)
             {
                 if let Some(value) = option_value(
                     &options[0],
-                    object.get("keyField").and_then(Value::as_str),
+                    snapshot.get("keyField").and_then(Value::as_str),
                 ) {
                     stored_value = value.clone();
                     stored_text = option_value(
                         &options[0],
-                        object.get("valueField").and_then(Value::as_str),
+                        snapshot.get("valueField").and_then(Value::as_str),
                     )
                     .cloned()
                     .unwrap_or_else(|| value.clone());
+                }
             }
         }
 
@@ -1062,17 +1053,21 @@ fn apply_filter_values(
                 label
             );
         }
+
+        let object = filter
+            .as_object_mut()
+            .context("Yasweb filter definition was not a JSON object")?;
         object.insert("storedValue".to_string(), stored_value);
         object.insert("storedValueText".to_string(), stored_text);
 
         if !label.trim().is_empty() {
             discovered.names.push(label.clone());
         }
-        if let Some(options) = object
+        if let Some(options) = snapshot
             .get("parameterSelectionData")
             .and_then(Value::as_array)
         {
-            let value_field = object.get("valueField").and_then(Value::as_str);
+            let value_field = snapshot.get("valueField").and_then(Value::as_str);
             let option_values = options
                 .iter()
                 .filter_map(|option| option_value(option, value_field))
@@ -1158,7 +1153,10 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         .columns
         .iter()
         .filter(|column| {
-            column
+            let is_serial = has_serial_column
+                && column.get("columnName").and_then(Value::as_str)
+                    .is_some_and(|name| name.eq_ignore_ascii_case("SLNO"));
+            !is_serial && column
                 .get("displayVisibility")
                 .and_then(Value::as_i64)
                 .unwrap_or(1)
@@ -1325,7 +1323,6 @@ mod tests {
             ],
             discovered_filters: DiscoveredReportFilters::default(),
         };
-        let mut workbook = Workbook::new();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("report.xlsx");
         write_report_xlsx(&report, &path).unwrap();
