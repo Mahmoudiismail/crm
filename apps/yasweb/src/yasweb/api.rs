@@ -62,7 +62,8 @@ fn api_url(base: &Url, relative_path: &str) -> Result<Url> {
 }
 
 fn encrypt_signin_payload(payload: &Value) -> Result<String> {
-    let plaintext = serde_json::to_vec(payload).context("Could not serialize Yasweb login payload")?;
+    let plaintext =
+        serde_json::to_vec(payload).context("Could not serialize Yasweb login payload")?;
     let cipher = Aes128::new_from_slice(AES_KEY)
         .map_err(|_| anyhow::anyhow!("Invalid Yasweb login encryption key"))?;
 
@@ -353,7 +354,12 @@ impl ApiClient {
         if !response.status.is_success() {
             let message = serde_json::from_slice::<Value>(&response.body)
                 .ok()
-                .and_then(|value| value.get("message").and_then(Value::as_str).map(str::to_string))
+                .and_then(|value| {
+                    value
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                })
                 .unwrap_or_else(|| "no response message".to_string());
             bail!(
                 "Yasweb endpoint {} returned HTTP {}: {}",
@@ -365,7 +371,10 @@ impl ApiClient {
 
         let envelope: Value = serde_json::from_slice(&response.body)
             .with_context(|| format!("Yasweb endpoint {} returned invalid JSON", endpoint))?;
-        let api_status = envelope.get("status").and_then(Value::as_i64).unwrap_or(200);
+        let api_status = envelope
+            .get("status")
+            .and_then(Value::as_i64)
+            .unwrap_or(200);
         if api_status != 200 {
             let message = envelope
                 .get("message")
@@ -452,13 +461,7 @@ impl ApiClient {
             &format!("User/LoginMode/{}", self.employee_id),
         )?;
         let _login_mode = self
-            .auth_data(
-                Method::GET,
-                login_mode_url,
-                None,
-                false,
-                "User/LoginMode",
-            )
+            .auth_data(Method::GET, login_mode_url, None, false, "User/LoginMode")
             .await?;
 
         let mut sites_url = api_url(&self.endpoints.auth, "Authentication/Sites/ByUser")?;
@@ -537,9 +540,7 @@ impl ApiClient {
                     .get("relationParamId")
                     .and_then(value_as_i64)
                     .filter(|value| *value > 0)?;
-                let child_id = filter
-                    .get("genReportListParamsId")
-                    .and_then(value_as_i64)?;
+                let child_id = filter.get("genReportListParamsId").and_then(value_as_i64)?;
                 let relation_field = filter
                     .get("relationParamField")
                     .and_then(Value::as_str)
@@ -655,8 +656,7 @@ impl ApiClient {
             .and_then(value_as_i64)
             .context("Selected Yasweb report did not contain genReportListId")?;
 
-        let associated_url =
-            api_url(&self.endpoints.mis, "MISManager/GetAssociatedMisReportList")?;
+        let associated_url = api_url(&self.endpoints.mis, "MISManager/GetAssociatedMisReportList")?;
         let associated_data = self
             .request_api(
                 Method::POST,
@@ -713,7 +713,8 @@ impl ApiClient {
             bail!("{}", message);
         }
         let _ = apply_filter_values(&mut report_filters, configured_filters, &session, false)?;
-        self.load_related_filter_options(&mut report_filters, &session).await?;
+        self.load_related_filter_options(&mut report_filters, &session)
+            .await?;
         let discovered_filters =
             apply_filter_values(&mut report_filters, configured_filters, &session, true)?;
 
@@ -741,7 +742,10 @@ impl ApiClient {
                 .unwrap_or(i64::MAX)
         });
         if columns.is_empty() {
-            bail!("Yasweb returned no column definitions for report '{}'", report_name);
+            bail!(
+                "Yasweb returned no column definitions for report '{}'",
+                report_name
+            );
         }
 
         let mut report_payload = report;
@@ -799,7 +803,11 @@ impl ApiClient {
             let message = report_data["validationResponse"]["message"]
                 .as_str()
                 .unwrap_or("Yasweb report validation failed");
-            bail!("Yasweb report '{}' validation failed: {}", report_name, message);
+            bail!(
+                "Yasweb report '{}' validation failed: {}",
+                report_name,
+                message
+            );
         }
         let rows = report_data
             .get("reportData")
@@ -807,7 +815,10 @@ impl ApiClient {
             .cloned()
             .context("Yasweb GetReportData response did not contain reportData")?;
         if rows.is_empty() {
-            bail!("Yasweb report '{}' returned no data for the selected filters", report_name);
+            bail!(
+                "Yasweb report '{}' returned no data for the selected filters",
+                report_name
+            );
         }
 
         info!(
@@ -920,7 +931,12 @@ fn is_mandatory(filter: &Value) -> bool {
     filter
         .get("isMandatory")
         .and_then(Value::as_bool)
-        .or_else(|| filter.get("isMandatory").and_then(Value::as_i64).map(|value| value != 0))
+        .or_else(|| {
+            filter
+                .get("isMandatory")
+                .and_then(Value::as_i64)
+                .map(|value| value != 0)
+        })
         .unwrap_or(false)
 }
 
@@ -999,10 +1015,7 @@ fn option_value<'a>(option: &'a Value, field: Option<&str>) -> Option<&'a Value>
         .map(|(_, value)| value)
 }
 
-fn map_filter_option(
-    filter: &Value,
-    raw_value: &str,
-) -> Option<(String, String)> {
+fn map_filter_option(filter: &Value, raw_value: &str) -> Option<(String, String)> {
     let options = filter.get("parameterSelectionData")?.as_array()?;
     if options.is_empty() {
         return None;
@@ -1014,15 +1027,23 @@ fn map_filter_option(
         option_value(option, key_field)
             .or_else(|| option_value(option, value_field))
             .is_some_and(|value| {
-                value.as_str().map(normalize_key).unwrap_or_else(|| value.to_string()) == wanted
+                value
+                    .as_str()
+                    .map(normalize_key)
+                    .unwrap_or_else(|| value.to_string())
+                    == wanted
             })
             || option_value(option, value_field).is_some_and(|value| {
-                value.as_str().map(normalize_key).unwrap_or_else(|| value.to_string()) == wanted
+                value
+                    .as_str()
+                    .map(normalize_key)
+                    .unwrap_or_else(|| value.to_string())
+                    == wanted
             })
     })?;
     let stored_value = option_value(selected, key_field)?;
-    let display_value = option_value(selected, value_field)
-        .or_else(|| option_value(selected, key_field))?;
+    let display_value =
+        option_value(selected, value_field).or_else(|| option_value(selected, key_field))?;
     let stored = stored_value
         .as_str()
         .map(str::to_string)
@@ -1114,10 +1135,7 @@ fn apply_filter_values(
             .unwrap_or_default();
         let mandatory = is_mandatory(&snapshot);
         let hospital_filter = is_hospital_filter(&snapshot);
-        let mut stored_value = snapshot
-            .get("storedValue")
-            .cloned()
-            .unwrap_or(Value::Null);
+        let mut stored_value = snapshot.get("storedValue").cloned().unwrap_or(Value::Null);
         let mut stored_text = snapshot
             .get("storedValueText")
             .cloned()
@@ -1158,9 +1176,7 @@ fn apply_filter_values(
         } else if hospital_filter && is_empty_value(Some(&stored_value)) {
             stored_value = Value::String(session.hospital_id.to_string());
             stored_text = Value::String(session.site_name.clone());
-        } else if mandatory
-            && matches!(control_type, 0 | 4)
-            && is_empty_value(Some(&stored_value))
+        } else if mandatory && matches!(control_type, 0 | 4) && is_empty_value(Some(&stored_value))
         {
             let date = if control_type == 4 {
                 let end = is_end_date_filter(&label);
@@ -1308,7 +1324,9 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         .iter()
         .filter(|column| {
             let is_serial = has_serial_column
-                && column.get("columnName").and_then(Value::as_str)
+                && column
+                    .get("columnName")
+                    .and_then(Value::as_str)
                     .is_some_and(|name| name.eq_ignore_ascii_case("SLNO"));
             !is_serial
                 && column
@@ -1351,8 +1369,8 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     }
 
     for (row_index, row) in report.rows.iter().enumerate() {
-        let row_number = u32::try_from(row_index + 1)
-            .context("Yasweb report row index exceeds Excel limits")?;
+        let row_number =
+            u32::try_from(row_index + 1).context("Yasweb report row index exceeds Excel limits")?;
         let object = row
             .as_object()
             .context("Yasweb reportData contained a non-object row")?;
@@ -1377,14 +1395,12 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
                 .get("columnName")
                 .and_then(Value::as_str)
                 .context("Yasweb column metadata is missing columnName")?;
-            let value = object
-                .get(field)
-                .or_else(|| {
-                    object
-                        .iter()
-                        .find(|(key, _)| key.eq_ignore_ascii_case(field))
-                        .map(|(_, value)| value)
-                });
+            let value = object.get(field).or_else(|| {
+                object
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case(field))
+                    .map(|(_, value)| value)
+            });
             write_cell(worksheet, row_number, column_index, value, None)?;
             column_index = column_index
                 .checked_add(1)
@@ -1392,9 +1408,12 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         }
     }
 
-    workbook
-        .save(output_path)
-        .with_context(|| format!("Could not write Yasweb XLSX output to {}", output_path.display()))
+    workbook.save(output_path).with_context(|| {
+        format!(
+            "Could not write Yasweb XLSX output to {}",
+            output_path.display()
+        )
+    })
 }
 
 #[cfg(test)]
@@ -1405,8 +1424,14 @@ mod tests {
     #[test]
     fn derives_auth_and_mis_endpoints_from_portal_url() {
         let endpoints = derive_endpoints("https://yasweb.example.test:8030/").unwrap();
-        assert_eq!(endpoints.auth.as_str(), "https://yasweb.example.test:8036/api/v1");
-        assert_eq!(endpoints.mis.as_str(), "https://yasweb.example.test:8078/api/v1");
+        assert_eq!(
+            endpoints.auth.as_str(),
+            "https://yasweb.example.test:8036/api/v1"
+        );
+        assert_eq!(
+            endpoints.mis.as_str(),
+            "https://yasweb.example.test:8078/api/v1"
+        );
     }
 
     #[test]
@@ -1431,7 +1456,10 @@ mod tests {
             json!({"siteId": 1, "siteName": "Default", "isDefaultSite": true}),
             json!({"siteId": 2, "siteName": "Other", "isDefaultSite": false}),
         ];
-        assert_eq!(value_as_i64(select_default_site(&sites).unwrap().get("siteId").unwrap()), Some(1));
+        assert_eq!(
+            value_as_i64(select_default_site(&sites).unwrap().get("siteId").unwrap()),
+            Some(1)
+        );
         let no_default = vec![json!({"siteId": 1, "isDefaultSite": false})];
         assert!(select_default_site(&no_default).is_err());
         let two_defaults = vec![
@@ -1472,13 +1500,19 @@ mod tests {
             json!({"genReportListReportsId": 11, "isDefault": 1}),
         ];
         assert_eq!(
-            value_as_i64(select_associated_report(&reports).unwrap().get("genReportListReportsId").unwrap()),
+            value_as_i64(
+                select_associated_report(&reports)
+                    .unwrap()
+                    .get("genReportListReportsId")
+                    .unwrap()
+            ),
             Some(11)
         );
         assert!(select_associated_report(&[
             json!({"genReportListReportsId": 10, "isDefault": 0}),
             json!({"genReportListReportsId": 11, "isDefault": 0}),
-        ]).is_err());
+        ])
+        .is_err());
     }
 
     #[test]
