@@ -514,13 +514,12 @@ impl ApiClient {
             )
             .await?;
 
-        let token = login_data
+        let _access_token = login_data
             .get("tokenData")
             .and_then(|value| value.get("accessToken"))
             .and_then(Value::as_str)
             .filter(|value| !value.is_empty())
             .context("Yasweb SignIn response did not contain a valid access token")?;
-        let _ = token;
         let hospital_id = login_data
             .get("hospitalId")
             .and_then(value_as_i64)
