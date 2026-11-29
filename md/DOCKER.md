@@ -31,6 +31,8 @@ cargo check --workspace
 cargo test --workspace
 ```
 
+The Yasweb direct MIS API engine is compiled as part of the `yasweb` Cargo package and uses the package's normal Cargo-resolved dependencies. No additional container service is required; API mode contacts the configured Yasweb authentication and MIS endpoints at runtime.
+
 ## One-shot Windows Build
 
 ```bash
