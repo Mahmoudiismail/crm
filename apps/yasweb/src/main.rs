@@ -13,6 +13,7 @@ use crm_tool::utils::{
 };
 use tokio::fs;
 use tracing::{error, info};
+use yasweb_app::yasweb::api::{write_report_xlsx, ApiClient};
 use yasweb_app::yasweb::browser::run_browser_tab;
 use yasweb_app::yasweb::config::{DiscoveredReportFilters, ReportConfig, YaswebConfig};
 
@@ -664,11 +665,15 @@ async fn main() -> Result<()> {
         parse_log_level(&config.log_stdout_level)?,
         parse_log_level(&config.log_file_level)?,
     )?;
-    yasweb_app::yasweb::browser::debug::set_html_diagnostics_enabled(config.save_html_diagnostics);
-    info!(
-        "YASWEB authenticated HTML diagnostics persistence: {}",
-        config.save_html_diagnostics
-    );
+    if !config.api {
+        yasweb_app::yasweb::browser::debug::set_html_diagnostics_enabled(
+            config.save_html_diagnostics,
+        );
+        info!(
+            "YASWEB authenticated HTML diagnostics persistence: {}",
+            config.save_html_diagnostics
+        );
+    }
 
     let config_updated = config.finalize_runtime_fields();
 
@@ -836,6 +841,14 @@ async fn main() -> Result<()> {
         info!("YASWEB operation concurrency limit: {}", config.concurrency);
     }
 
+    let api_client = if config.api {
+        info!("YASWEB execution mode: direct MIS API (Chrome will not be launched)");
+        Some(Arc::new(ApiClient::connect(&config).await?))
+    } else {
+        info!("YASWEB execution mode: existing browser/iframe automation");
+        None
+    };
+
     for active_report_name in active_report_names {
         let active_report_type = active_report_type_global.clone();
         let active_filters = active_filters_global.clone();
@@ -846,6 +859,7 @@ async fn main() -> Result<()> {
         let config = config.clone();
         let config_path_clone = config_path.clone();
         let operation_limit = operation_limit.clone();
+        let api_client = api_client.clone();
 
         let active_report_name_clone_for_future = active_report_name.clone();
 
@@ -983,6 +997,115 @@ async fn main() -> Result<()> {
                             "{}_{}_{}.xlsx",
                             active_report_name, date_suffix, time_suffix
                         );
+                    }
+
+                    if config.api {
+                        let operation_permit = if let Some(operation_limit) = &operation_limit {
+                            tracing::trace!(
+                                "Waiting for API-operation permit: report={}",
+                                active_report_name
+                            );
+                            Some(
+                                operation_limit
+                                    .clone()
+                                    .acquire_owned()
+                                    .await
+                                    .context("Failed to acquire YASWEB API concurrency permit")?,
+                            )
+                        } else {
+                            None
+                        };
+                        let _operation_permit = operation_permit;
+                        let client = api_client
+                            .as_ref()
+                            .context("Yasweb API mode was selected without an API client")?;
+                        let report_result = client
+                            .execute_report(
+                                &active_report_name,
+                                &active_report_type,
+                                &run_filters,
+                            )
+                            .await?;
+                        let discovered_filters = report_result.discovered_filters.clone();
+
+                        let safe_report_name = sanitize_filename_component(&active_report_name);
+                        let safe_date_suffix = sanitize_filename_component(&date_suffix);
+                        let temp_dl_dir = executable_dir()?.join(format!(
+                            "yasweb_api_downloads_tmp_{}_{}_{}",
+                            safe_report_name, safe_date_suffix, run_id
+                        ));
+                        fs::create_dir_all(&temp_dl_dir).await.with_context(|| {
+                            format!(
+                                "Failed to create temporary API export directory {:?}",
+                                temp_dl_dir
+                            )
+                        })?;
+                        let xlsx_path = temp_dl_dir.join("api-report.xlsx");
+                        tokio::task::spawn_blocking(move || {
+                            write_report_xlsx(&report_result, &xlsx_path)
+                        })
+                        .await
+                        .context("Yasweb API XLSX generation task failed to join")??;
+
+                        let final_out_dir = if let Some(ref path) = cli_download_path_clone {
+                            PathBuf::from(path)
+                        } else if let Some(report) =
+                            config_clone.reports.get(&active_report_name_clone)
+                        {
+                            if let Some(ref path) = report.download_path {
+                                PathBuf::from(path)
+                            } else if let Some(ref path) = config_clone.download_path {
+                                PathBuf::from(path)
+                            } else {
+                                executable_dir()?.join("downloads")
+                            }
+                        } else if let Some(ref path) = config_clone.download_path {
+                            PathBuf::from(path)
+                        } else {
+                            executable_dir()?.join("downloads")
+                        };
+                        let temp_dl_dir_for_finalize = temp_dl_dir.clone();
+                        let final_filename_for_finalize = final_filename.clone();
+                        tokio::task::spawn_blocking(move || {
+                            finalize_download(
+                                &temp_dl_dir_for_finalize,
+                                &final_out_dir,
+                                &final_filename_for_finalize,
+                            )
+                        })
+                        .await
+                        .context("Yasweb API export finalization task failed to join")??;
+
+                        if !discovered_filters.names.is_empty()
+                            || !discovered_filters.options.is_empty()
+                        {
+                            let persist_path = config_path_clone.clone();
+                            let persist_report = active_report_name_clone.clone();
+                            let persist_result = tokio::task::spawn_blocking(move || {
+                                persist_discovered_filters(
+                                    &persist_path,
+                                    &persist_report,
+                                    discovered_filters,
+                                )
+                            })
+                            .await
+                            .context("Failed to join API discovered-filter persistence task")
+                            .and_then(|result| result);
+                            if let Err(error) = persist_result {
+                                tracing::warn!(
+                                    "Could not persist API-discovered filters for '{}': {:#}",
+                                    active_report_name_clone,
+                                    error
+                                );
+                            }
+                        }
+
+                        info!(
+                            "YASWEB API export completed: report='{}' file='{}'",
+                            active_report_name_clone,
+                            final_filename
+                        );
+                        return Ok::<(), anyhow::Error>(());
                     }
 
                     let active_report_name_for_dir = active_report_name.clone();
