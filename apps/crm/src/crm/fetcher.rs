@@ -1850,8 +1850,7 @@ mod tests {
         std::fs::write(&other_csv, "dummy").unwrap();
         std::fs::write(&other_txt, "dummy").unwrap();
 
-        let old_time =
-            SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 60 * 60); // 3 days ago
+        let old_time = SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 60 * 60); // 3 days ago
         for file in [
             &old_ticket,
             &old_lead,
@@ -1860,11 +1859,7 @@ mod tests {
             &other_csv,
             &other_txt,
         ] {
-            std::fs::set_times(
-                file,
-                std::fs::FileTimes::new().set_modified(old_time),
-            )
-            .unwrap();
+            std::fs::set_times(file, std::fs::FileTimes::new().set_modified(old_time)).unwrap();
         }
 
         // Run cleanup with retention 0 (should do nothing)
