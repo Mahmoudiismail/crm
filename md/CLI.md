@@ -32,6 +32,7 @@ yasweb.exe --name <REPORT[,REPORT...]> [OPTIONS]
 - --name selects one or more configured report names.
 - --type selects the report type when applicable.
 - --config selects the config file; default is yasweb_config.json.
+- The top-level `Api` config field selects direct MIS API execution when `true`; `false` or an omitted field keeps the existing browser/iframe engine.
 - --filters supplies filter values in the configured CLI format.
 - --start-date and --end-date supply date boundaries mapped through each report's start_date_key and end_date_key. Missing date-key mappings mean the corresponding date filter is skipped.
 - --download-path overrides the output directory.
