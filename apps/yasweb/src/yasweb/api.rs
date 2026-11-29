@@ -70,10 +70,10 @@ fn encrypt_signin_payload(payload: &Value) -> Result<String> {
 
     let padding_len = 16 - (plaintext.len() % 16);
     let mut padded = plaintext;
-    padded.extend(std::iter::repeat(padding_len as u8).take(padding_len));
+    padded.extend(std::iter::repeat_n(padding_len as u8, padding_len));
 
     let mut previous_block = *AES_KEY;
-    for chunk in padded.chunks_exact_mut(16) {
+    for chunk in padded.as_chunks_mut::<16>().0 {
         for (byte, previous) in chunk.iter_mut().zip(previous_block.iter()) {
             *byte ^= previous;
         }
@@ -592,7 +592,7 @@ impl ApiClient {
                     })
                     .collect::<Vec<_>>()
                     .join(","),
-                Value::String(value) => value.replace('\'', "").replace('"', ""),
+                Value::String(value) => value.replace(['\'', '"'], ""),
                 value => value.to_string(),
             };
 
@@ -948,7 +948,7 @@ fn is_mandatory(filter: &Value) -> bool {
 }
 
 fn is_empty_value(value: Option<&Value>) -> bool {
-    value.map_or(true, |value| {
+    value.is_none_or(|value| {
         value.is_null() || value.as_str().is_some_and(|text| text.trim().is_empty())
     })
 }
