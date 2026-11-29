@@ -21,6 +21,8 @@ cargo build --release -p runner --locked
 
 Replace runner with crm, yasweb, tasker, crm_updater, or wxcc_handler as needed. The shared crm_tool package is compiled only as a dependency of the selected application.
 
+Yasweb's direct MIS API mode is part of the `yasweb` package. Its HTTP, protocol-compatibility cryptography, and XLSX dependencies are resolved through Cargo; no separate runtime executable or browser installation is required when `Api` is `true`. Browser mode continues to require the existing Chrome runtime.
+
 ## Pull request CI selection
 
 The Test workflow determines which app packages are affected by the changed paths:

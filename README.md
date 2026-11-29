@@ -8,7 +8,7 @@ A Rust-based automation suite for CRM data retrieval, browser-based reporting, s
 |---|---|
 | runner | Windows system-tray scheduler, local HTTP GUI, task pipelines, process lifecycle and application concurrency |
 | crm | Authenticated CRM API access and report downloads (tickets, calls, leads, users) |
-| yasweb | Headless Chrome automation for configured Yasweb/MIS reports |
+| yasweb | Browser or direct API execution for configured Yasweb/MIS reports |
 | tasker | CSV enrichment/reporting, Excel automation, Outlook email workflows and other configured operational tasks |
 | crm_updater | Local diagnostics collection and staged application update workflow |
 

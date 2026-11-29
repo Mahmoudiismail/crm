@@ -114,3 +114,28 @@ Completed spreadsheet downloads are also opened and structurally checked before
 Yasweb reports success: XLSX/XLS workbooks must expose a readable worksheet,
 and CSV exports must parse as records. This detects truncated or corrupt files;
 it does not establish that every server-side matching record was exported.
+
+
+## Direct MIS API execution mode
+
+Yasweb has two independent execution engines selected by the top-level `Api` field in `yasweb_config.json`:
+
+- `"Api": false` or an omitted field selects the existing Chrome/iframe engine. This is the compatibility default.
+- `"Api": true` selects the direct MIS API engine. The API path branches before temporary browser profiles or Chrome processes are created.
+- There is no automatic fallback. An API failure remains an API failure so the selected transport is observable.
+
+The API client derives the service host from the configured portal URL and uses the authentication service on port 8036 and MIS service on port 8078 in the captured deployment. It reads `TENANT_ID` from `configuration/app-settings.config.json` and sends it as `x-tenant-id`. Login uses the configured employee ID and password, loads the employee's sites, requires exactly one `isDefaultSite`, and signs in to that site. The web client's encrypted SignIn request format is reproduced; signed ES256 responses are verified against the portal's published P-256 public key when signature headers are present. Passwords and tokens must never be written to logs or persisted by the API client.
+
+The captured MIS report request flow is:
+
+1. `GetMISReportList` using report mode 1 for Standard Report or 3 for Report Manager; report names must resolve to exactly one entry.
+2. `GetAssociatedMisReportList`; select the unique default associated report, or the only result when exactly one exists.
+3. `GetSearchFilters`; map configured values to API filter metadata and reject missing mandatory parameters or unknown configured filter names.
+4. `GetreportColumns`; preserve server display order and visibility.
+5. `GetReportData`; reject API validation failures and empty result sets.
+
+The captured MIS requests use `x-tenant-id` and contain no Cookie or Authorization header. Do not add a guessed bearer-token header unless a newer HAR proves the deployed API contract has changed. The login response still supplies the employee/site context required in report request bodies. HTTP 401/403 responses trigger one serialized re-login and one retry; parallel report tasks share the same API session and concurrency semaphore.
+
+API mode creates XLSX files locally from `reportData` and `reportColumns`; it does not depend on the API's `excelFile` field or the browser's export button. The workbook includes visible columns in API display order and preserves string identifiers such as values with leading zeros. Output path precedence, filename collision handling, optional time suffixes, and filter-cache persistence remain shared with browser mode. The configured `timeout_minutes` bounds API HTTP requests as well as the existing browser waits.
+
+For API-mode diagnostics, inspect the endpoint name, HTTP/API status, report name, row count, and column count. Never log full request bodies, authentication payloads, tokens, or report rows. A missing or ambiguous default site, report, or associated report is a configuration/metadata error and is not silently guessed.

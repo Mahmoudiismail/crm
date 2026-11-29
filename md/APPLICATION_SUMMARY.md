@@ -16,7 +16,7 @@ The CRM Tool repository is one Rust package with five executable targets: runner
 |---|---|---|
 | runner | Scheduler, local GUI, system tray and task pipelines | runner_config.json |
 | crm | CRM API fetcher and report downloader | config.json |
-| yasweb | Browser-based report extraction | yasweb_config.json |
+| yasweb | Browser/API report extraction with local XLSX export | yasweb_config.json |
 | tasker | CSV, Excel and email task processing | tasker_config.json |
 | crm_updater | Local collection and executable replacement | updater_config.json |
 
