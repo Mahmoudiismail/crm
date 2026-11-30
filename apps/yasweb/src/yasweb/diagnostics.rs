@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn redacts_credentials_inside_browser_post_data_strings() {
         let event = json!({
-            "postData": r#"{\"userId\":\"employee-1\",\"password\":\"plain-secret\"}"#,
+            "postData": r#"{"userId":"employee-1","password":"plain-secret"}"#,
             "headersText": "Authorization: Bearer plain-secret"
         });
         let actual = redact_json(&event);
