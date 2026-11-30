@@ -277,6 +277,11 @@ mod tests {
         let session_url =
             reqwest::Url::parse("https://example.test/report#session=private-session").unwrap();
         assert!(!redact_url(&session_url).contains("private-session"));
+
+        let event = json!({
+            "url": "https://example.test/report?session=private-session"
+        });
+        assert!(!redact_json(&event).to_string().contains("private-session"));
     }
 }
 
