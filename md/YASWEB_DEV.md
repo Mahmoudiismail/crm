@@ -209,9 +209,12 @@ Each report keeps its current filter values in `filters`, its cached dropdown ch
 }
 ```
 
-`Mandatory` defaults to `false` for ordinary filters. A legacy report's
-configured date keys are migrated as mandatory to preserve the previous
-start/end-date requirement. `Default` is optional; a non-empty runtime/CLI
+`Mandatory` is a nullable boolean during migration: `true` and `false` are
+explicit settings, while `null` preserves engine metadata behavior (API mode)
+and is treated as optional by the shared Browser-side preflight. Legacy report
+date keys are migrated as explicitly mandatory to preserve the previous
+start/end-date requirement. Set `Mandatory` to `false` to override an API
+metadata mandatory flag. `Default` is optional; a non-empty runtime/CLI
 value takes precedence, followed by the saved current filter value, then the
 non-empty Default. Mandatory validation runs for every selected report before
 API authentication or browser startup. A mandatory filter with no resolved
