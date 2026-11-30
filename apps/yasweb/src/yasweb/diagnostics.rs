@@ -36,7 +36,7 @@ fn is_sensitive_key(key: &str) -> bool {
 pub fn redact_json(value: &Value) -> Value {
     match value {
         Value::Object(object) => {
-            let mut redacted = Map::with_capacity(object.len());
+            let mut redacted = Map::new();
             for (key, value) in object {
                 let normalized_key = key
                     .chars()
@@ -71,7 +71,7 @@ pub fn redact_json(value: &Value) -> Value {
 
 /// Converts headers to a JSON object, preserving names while redacting credential values.
 pub fn redact_headers(headers: &HeaderMap) -> Value {
-    let mut values = Map::with_capacity(headers.len());
+    let mut values = Map::new();
     for (name, value) in headers {
         let key = name.as_str().to_string();
         let safe_value = if is_sensitive_key(&key) {
