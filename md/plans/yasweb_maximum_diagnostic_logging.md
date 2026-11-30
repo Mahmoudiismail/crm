@@ -23,7 +23,7 @@ Implement maximum-detail diagnostic logging for Yasweb. Do **not** generate a Ru
    - log loading failures and relevant browser validation/workflow events.
 3. Add explicit workflow TRACE events for login stages, report discovery/selection, filter mapping/validation, column retrieval, report-data retrieval, export, and failures.
 4. Apply centralized redaction before writing logs. Never record passwords, access/refresh tokens, authorization values, cookies, or other credential-like fields. Preserve header names and indicate redacted values. Keep detailed business/report payload logging available while documenting that logs may contain sensitive operational or patient data and must remain local.
-5. Add PowerShell scripts under `apps/yasweb/scripts/` for starting a diagnostic run, collecting the executable logs and browser HTML diagnostics, creating a ZIP bundle, and summarizing TRACE/ERROR entries. Keep scripts standalone and easy to edit.
+5. Add an operator-facing PowerShell utility under `apps/yasweb/src/yasweb/scripts/`, embed it with `include_str!`, and install it beside the executable under `scripts/yasweb/` through `ScriptManager`. It starts a diagnostic run, collects executable logs and browser HTML diagnostics, creates a ZIP bundle, and summarizes TRACE/ERROR entries. Keep the installed script standalone and editable; preserve manual edits through ScriptManager versioning.
 6. Update Yasweb operational documentation and this plan with exact paths, usage, capture limits, and security guidance.
 
 ## Verification
