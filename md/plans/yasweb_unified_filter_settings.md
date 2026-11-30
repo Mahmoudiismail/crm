@@ -11,8 +11,9 @@
 
 ## Configuration model
 - Keep `ReportConfig.filters` as the current-value map for compatibility.
-- Add a separate `filter_settings` map keyed by filter name. Each setting contains `mandatory: bool` and optional `default: string`.
-- Missing settings in legacy JSON deserialize as `mandatory = false`, `default = None`.
+- Add a separate `filter_settings` map keyed by filter name. Each setting contains nullable `mandatory: bool` and optional `default: string`.
+- An unset `mandatory` preserves API metadata behavior and is optional in the Browser preflight; explicit `true`/`false` overrides that behavior.
+- Legacy date keys migrate to explicit `mandatory = true`; other legacy filters migrate with `mandatory = None`.
 - During startup migration, ensure every existing filter has a settings entry and persist the migrated configuration atomically only when changed.
 - Preserve report type, current values, cached options, date-key settings, download paths, and unknown report-level fields supported by the current serde model.
 
