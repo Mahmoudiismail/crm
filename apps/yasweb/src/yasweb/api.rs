@@ -1686,6 +1686,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     let mut output_column = 0u16;
     if add_synthetic_serial {
         worksheet.write_string_with_format(header_row, output_column, "S#", &header_format)?;
+        worksheet.set_column_width(output_column, 10.0)?;
         output_column += 1;
     }
 
@@ -1705,8 +1706,20 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
                 .context("Yasweb column metadata is missing displayName and columnName")?
         };
         worksheet.write_string_with_format(header_row, output_column, name, &header_format)?;
-        let data_width = report.rows.iter().filter_map(|row| row.as_object()).filter_map(|object| object.iter().find(|(key, _)| key.eq_ignore_ascii_case(field)).map(|(_, value)| value.to_string().chars().count())).max().unwrap_or_default();
-        let width = ((name.chars().count().max(data_width) as f64) * 0.8 + 2.0).clamp(10.0, 50.0);
+        let data_width = report
+            .rows
+            .iter()
+            .filter_map(|row| row.as_object())
+            .filter_map(|object| {
+                object
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case(field))
+                    .map(|(_, value)| value.to_string().chars().count())
+            })
+            .max()
+            .unwrap_or_default();
+        let width = ((name.chars().count().max(data_width) as f64) * 0.8 + 2.0)
+            .clamp(10.0, 50.0);
         worksheet.set_column_width(output_column, width)?;
         output_column = output_column
             .checked_add(1)
@@ -1715,7 +1728,10 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
 
     for (row_index, row) in report.rows.iter().enumerate() {
         let row_number = first_data_row
-            .checked_add(u32::try_from(row_index).context("Yasweb report row index exceeds Excel limits")?)
+            .checked_add(
+                u32::try_from(row_index)
+                    .context("Yasweb report row index exceeds Excel limits")?,
+            )
             .context("Yasweb report row index exceeds Excel limits")?;
         let object = row
             .as_object()
@@ -2209,6 +2225,9 @@ mod tests {
         let range = workbook.worksheet_range_at(0).unwrap().unwrap();
         let rows = range.rows().collect::<Vec<_>>();
         let headers = rows.get(4).context("Browser-compatible header row is missing").unwrap();
+        assert_eq!(rows[0][0].to_string(), "Dr. Soliman Fakeeh Hospital- Jeddah");
+        assert_eq!(rows[1][0].to_string(), "OPD- Average Patients seen No of Schedule");
+        assert_eq!(rows[2][0].to_string(), "FROM_DATE: 01-Dec-2026, TO_DATE: 01-Dec-2026");
         assert_eq!(headers[0].to_string(), "Name");
         assert_eq!(headers[1].to_string(), "S#");
         assert_eq!(headers[2].to_string(), "Employee ID");
@@ -2219,6 +2238,9 @@ mod tests {
         assert_eq!(rows[5][3].to_string(), "7");
         assert_eq!(headers.len(), 4);
         assert!(headers.iter().any(|header| header.to_string() == "Slots Booked"));
+        assert!(rows.last().is_some_and(|row| {
+            row.first().is_some_and(|cell| cell.to_string().contains("00003245"))
+        }));
     }
 
     #[test]
