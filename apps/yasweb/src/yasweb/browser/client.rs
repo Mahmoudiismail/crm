@@ -206,7 +206,7 @@ pub fn enable_network_logging(
                         request_id: request_id.clone(),
                     }) {
                         Ok(response_body) => {
-                            let bytes = if response_body.base64_encoded {
+                            let bytes = if response_body.base_64_encoded {
                                 match base64::engine::general_purpose::STANDARD
                                     .decode(&response_body.body)
                                 {
