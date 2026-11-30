@@ -66,9 +66,7 @@ fn validate_report_date_range(
             .get(&date_key.key)
             .and_then(|settings| settings.mandatory)
             .unwrap_or(false);
-        let value = start_date
-            .map(str::trim)
-            .filter(|value| !value.is_empty());
+        let value = start_date.map(str::trim).filter(|value| !value.is_empty());
         if mandatory && value.is_none() {
             anyhow::bail!(
                 "Report '{}' cannot start: mandatory filter '{}' requires a value or Default.",
@@ -93,9 +91,7 @@ fn validate_report_date_range(
             .get(&date_key.key)
             .and_then(|settings| settings.mandatory)
             .unwrap_or(true);
-        let value = end_date
-            .map(str::trim)
-            .filter(|value| !value.is_empty());
+        let value = end_date.map(str::trim).filter(|value| !value.is_empty());
         if mandatory && value.is_none() {
             anyhow::bail!(
                 "Report '{}' cannot start: mandatory filter '{}' requires a value or Default.",
@@ -184,7 +180,9 @@ fn get_manifest(config_path: Option<PathBuf>) -> AppManifest {
                             .or_default()
                             .push(name.clone());
 
-                        let default_value = report.filter_settings.get(filter_key)
+                        let default_value = report
+                            .filter_settings
+                            .get(filter_key)
                             .and_then(|settings| settings.default.as_deref())
                             .filter(|value| !value.trim().is_empty());
                         let autofill_value = if filter_val.trim().is_empty() {
@@ -807,7 +805,15 @@ async fn main() -> Result<()> {
                     existing.filter_settings.clone(),
                 )
             } else {
-                (String::new(), HashMap::new(), None, None, None, HashMap::new(), HashMap::new())
+                (
+                    String::new(),
+                    HashMap::new(),
+                    None,
+                    None,
+                    None,
+                    HashMap::new(),
+                    HashMap::new(),
+                )
             };
             existing_filters.extend(active_filters_global.clone());
             for filter_key in existing_filters.keys() {
@@ -1521,7 +1527,7 @@ mod tests_yasweb_finalization {
                         "Hospital".to_string(),
                         vec!["Fakeeh".to_string(), "Neom".to_string()],
                     )]),
-                filter_settings: HashMap::new(),
+                    filter_settings: HashMap::new(),
                     start_date_key: None,
                     end_date_key: None,
                     download_path: None,
@@ -1553,7 +1559,7 @@ mod tests_yasweb_finalization {
             report_type: "Report Manager".to_string(),
             filters: HashMap::from([("Hospital".to_string(), String::new())]),
             filter_options: HashMap::from([("Hospital".to_string(), options)]),
-                filter_settings: HashMap::new(),
+            filter_settings: HashMap::new(),
             start_date_key: None,
             end_date_key: None,
             download_path: None,
@@ -1610,7 +1616,7 @@ mod tests_yasweb_finalization {
                             "Hospital".to_string(),
                             vec!["Fakeeh".to_string(), "Neom".to_string()],
                         )]),
-                filter_settings: HashMap::new(),
+                        filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1622,7 +1628,7 @@ mod tests_yasweb_finalization {
                         report_type: "Report Manager".to_string(),
                         filters: HashMap::from([("Hospital".to_string(), String::new())]),
                         filter_options: HashMap::new(),
-                filter_settings: HashMap::new(),
+                        filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1712,7 +1718,7 @@ mod tests_yasweb_finalization {
                         report_type: "Standard Report".to_string(),
                         filters: HashMap::from([("HOSPITAL".to_string(), String::new())]),
                         filter_options: std::collections::HashMap::new(),
-                filter_settings: HashMap::new(),
+                        filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1724,7 +1730,7 @@ mod tests_yasweb_finalization {
                         report_type: "Standard Report".to_string(),
                         filters: std::collections::HashMap::new(),
                         filter_options: std::collections::HashMap::new(),
-                filter_settings: HashMap::new(),
+                        filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1765,7 +1771,9 @@ mod tests_yasweb_finalization {
         let saved: YaswebConfig =
             serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
         assert!(saved.reports["first"].filters.contains_key("filter_a"));
-        assert!(saved.reports["first"].filter_settings.contains_key("filter_a"));
+        assert!(saved.reports["first"]
+            .filter_settings
+            .contains_key("filter_a"));
         assert!(saved.reports["first"].filters.contains_key("HOSPITAL"));
         assert!(!saved.reports["first"].filters.contains_key("Hospital"));
         assert_eq!(
@@ -1773,7 +1781,9 @@ mod tests_yasweb_finalization {
             vec!["Fakeeh".to_string(), "Neom".to_string()]
         );
         assert!(saved.reports["second"].filters.contains_key("filter_b"));
-        assert!(saved.reports["second"].filter_settings.contains_key("filter_b"));
+        assert!(saved.reports["second"]
+            .filter_settings
+            .contains_key("filter_b"));
     }
 
     #[test]
@@ -1801,7 +1811,7 @@ mod tests_yasweb_finalization {
             report_type: "Report Manager".to_string(),
             filters: HashMap::new(),
             filter_options: HashMap::new(),
-                filter_settings: HashMap::new(),
+            filter_settings: HashMap::new(),
             start_date_key: Some(yasweb_app::yasweb::config::DateKeyConfig {
                 key: "From Date".to_string(),
                 format: "%d-%b-%Y".to_string(),
@@ -1830,17 +1840,26 @@ mod tests_yasweb_finalization {
 
         let optional_dates = ReportConfig {
             filter_settings: HashMap::from([
-                ("From Date".to_string(), FilterSettings { mandatory: Some(false), default: None }),
-                ("To Date".to_string(), FilterSettings { mandatory: Some(false), default: None }),
+                (
+                    "From Date".to_string(),
+                    FilterSettings {
+                        mandatory: Some(false),
+                        default: None,
+                    },
+                ),
+                (
+                    "To Date".to_string(),
+                    FilterSettings {
+                        mandatory: Some(false),
+                        default: None,
+                    },
+                ),
             ]),
             ..report.clone()
         };
-        assert!(validate_report_date_range(
-            "Appointments",
-            Some(&optional_dates),
-            None,
-            None
-        ).is_ok());
+        assert!(
+            validate_report_date_range("Appointments", Some(&optional_dates), None, None).is_ok()
+        );
     }
 
     #[test]
@@ -1849,7 +1868,7 @@ mod tests_yasweb_finalization {
             report_type: "Report Manager".to_string(),
             filters: HashMap::new(),
             filter_options: HashMap::new(),
-                filter_settings: HashMap::new(),
+            filter_settings: HashMap::new(),
             start_date_key: Some(yasweb_app::yasweb::config::DateKeyConfig {
                 key: "From Date".to_string(),
                 format: "%d-%b-%Y".to_string(),

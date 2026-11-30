@@ -938,14 +938,13 @@ impl ApiClient {
         )?;
         self.load_related_filter_options(&mut report_filters, &session)
             .await?;
-        let discovered_filters =
-            apply_filter_values(
-                &mut report_filters,
-                configured_filters,
-                filter_settings,
-                &session,
-                true,
-            )?;
+        let discovered_filters = apply_filter_values(
+            &mut report_filters,
+            configured_filters,
+            filter_settings,
+            &session,
+            true,
+        )?;
         trace!(
             target: "yasweb::workflow",
             event = "report_filters_validated",
@@ -1967,14 +1966,9 @@ mod tests {
             ("FromDate".to_string(), "30-Nov-2026".to_string()),
             ("ToDate".to_string(), "30-Nov-2026".to_string()),
         ]);
-        let discovered = apply_filter_values(
-            &mut filters,
-            &configured,
-            &HashMap::new(),
-            &session,
-            true,
-        )
-        .unwrap();
+        let discovered =
+            apply_filter_values(&mut filters, &configured, &HashMap::new(), &session, true)
+                .unwrap();
         assert_eq!(filters[0]["storedValue"], "1");
         assert_eq!(filters[0]["storedValueText"], "Default Hospital");
         assert_eq!(filters[1]["storedValue"], "2026-11-30T00:00:00.000Z");
@@ -2050,7 +2044,14 @@ mod tests {
             "isMandatory": true,
             "storedValue": null
         })];
-        assert!(apply_filter_values(&mut filters, &HashMap::new(), &HashMap::new(), &session, true).is_err());
+        assert!(apply_filter_values(
+            &mut filters,
+            &HashMap::new(),
+            &HashMap::new(),
+            &session,
+            true
+        )
+        .is_err());
     }
 
     #[test]
@@ -2076,13 +2077,9 @@ mod tests {
                 default: None,
             },
         )]);
-        assert!(apply_filter_values(
-            &mut filters,
-            &HashMap::new(),
-            &settings,
-            &session,
-            true
-        ).is_ok());
+        assert!(
+            apply_filter_values(&mut filters, &HashMap::new(), &settings, &session, true).is_ok()
+        );
     }
 
     #[test]

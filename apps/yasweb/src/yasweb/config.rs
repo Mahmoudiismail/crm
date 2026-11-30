@@ -169,7 +169,10 @@ pub fn resolve_report_filters(
             .find(|candidate| normalized(candidate) == normalized(key))
             .cloned()
             .unwrap_or_else(|| key.clone());
-        let current = resolved.get(&actual_key).map(String::as_str).unwrap_or_default();
+        let current = resolved
+            .get(&actual_key)
+            .map(String::as_str)
+            .unwrap_or_default();
         if current.trim().is_empty() {
             if let Some(default) = settings
                 .default
@@ -180,7 +183,9 @@ pub fn resolve_report_filters(
             }
         }
         if settings.mandatory.unwrap_or(false)
-            && resolved.get(&actual_key).map_or(true, |value| value.trim().is_empty())
+            && resolved
+                .get(&actual_key)
+                .map_or(true, |value| value.trim().is_empty())
         {
             anyhow::bail!(
                 "Yasweb report '{}' cannot start: mandatory filter '{}' has no value and no non-empty Default.",
@@ -487,7 +492,7 @@ mod tests {
         assert!(restored.filters.contains_key("Hospital"));
         assert_eq!(restored.filters["Hospital"], "");
     }
- 
+
     #[test]
     fn legacy_filter_settings_migrate_idempotently_without_changing_values_or_options() {
         let mut config: YaswebConfig = serde_json::from_str(
@@ -521,7 +526,8 @@ mod tests {
         let value = serde_json::to_value(FilterSettings {
             mandatory: Some(true),
             default: Some("Fakeeh".to_string()),
-        }).unwrap();
+        })
+        .unwrap();
         assert_eq!(value["Mandatory"], true);
         assert_eq!(value["Default"], "Fakeeh");
     }
@@ -554,9 +560,12 @@ mod tests {
         };
         let resolved = resolve_report_filters("OPD", &report, &HashMap::new()).unwrap();
         assert_eq!(resolved["Hospital"], "Fakeeh");
-        let explicit = resolve_report_filters("OPD", &report, &HashMap::from([
-            ("Hospital".to_string(), "Neom".to_string())
-        ])).unwrap();
+        let explicit = resolve_report_filters(
+            "OPD",
+            &report,
+            &HashMap::from([("Hospital".to_string(), "Neom".to_string())]),
+        )
+        .unwrap();
         assert_eq!(explicit["Hospital"], "Neom");
     }
 
@@ -585,7 +594,10 @@ mod tests {
             filter_settings: HashMap::from([("Region".to_string(), FilterSettings::default())]),
             ..mandatory
         };
-        assert_eq!(resolve_report_filters("OPD", &optional, &HashMap::new()).unwrap()["Region"], "");
+        assert_eq!(
+            resolve_report_filters("OPD", &optional, &HashMap::new()).unwrap()["Region"],
+            ""
+        );
     }
 
     #[test]
