@@ -1510,7 +1510,7 @@ fn apply_filter_values(
     let unknown = configured
         .iter()
         .filter(|(key, value)| !consumed.contains(*key) && !value.trim().is_empty())
-        .map(|(key, _)| key.clone())
+        .map(|(key, _)| key.to_string())
         .collect::<Vec<_>>();
     if !unknown.is_empty() {
         bail!(
