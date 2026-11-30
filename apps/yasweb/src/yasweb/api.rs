@@ -1085,13 +1085,8 @@ impl ApiClient {
             rows.len(),
             columns.len()
         );
-        let date_value = |wanted: &str| {
-            configured_filters
-                .iter()
-                .find(|(key, value)| normalize_key(key) == wanted && !value.trim().is_empty())
-                .map(|(_, value)| value.as_str())
-                .unwrap_or("")
-        };
+        let from_date = configured_date_filter_value(configured_filters, "fromdate");
+        let to_date = configured_date_filter_value(configured_filters, "todate");
         Ok(ApiReportResult {
             columns,
             rows,
@@ -1100,8 +1095,8 @@ impl ApiClient {
             report_name: report_name.to_string(),
             date_range: format!(
                 "FROM_DATE: {}, TO_DATE: {}",
-                date_value("fromdate"),
-                date_value("todate")
+                from_date,
+                to_date
             ),
             employee_id: session.employee_id,
         })
@@ -1145,6 +1140,17 @@ fn report_mode(report_type: &str) -> Result<i64> {
             other
         ),
     }
+}
+
+fn configured_date_filter_value<'a>(
+    filters: &'a HashMap<String, String>,
+    wanted: &str,
+) -> &'a str {
+    filters
+        .iter()
+        .find(|(key, value)| normalize_key(key) == wanted && !value.trim().is_empty())
+        .map(|(_, value)| value.as_str())
+        .unwrap_or("")
 }
 
 fn normalize_key(value: &str) -> String {
@@ -2179,14 +2185,19 @@ mod tests {
         let report = ApiReportResult {
             columns: vec![
                 json!({"columnName":"NAME","displayName":"Name","displayOrder":2,"displayVisibility":1}),
+                json!({"columnName":"SLNO","displayName":"Serial","displayOrder":3,"displayVisibility":1}),
                 json!({"columnName":"EMP_ID","displayName":"Employee ID","displayOrder":1,"displayVisibility":1}),
-                json!({"columnName":"HIDDEN","displayName":"Hidden","displayOrder":3,"displayVisibility":0}),
+                json!({"columnName":"HIDDEN","displayName":"Hidden","displayOrder":4,"displayVisibility":0}),
             ],
             rows: vec![
                 json!({"SLNO":1,"EMP_ID":"00003245","NAME":"Test","HIDDEN":"do not export"}),
                 json!({"SLNO":2,"EMP_ID":"00003246","NAME":"Another","HIDDEN":"do not export"}),
             ],
             discovered_filters: DiscoveredReportFilters::default(),
+            hospital_name: "Dr. Soliman Fakeeh Hospital- Jeddah".to_string(),
+            report_name: "OPD- Average Patients seen No of Schedule".to_string(),
+            date_range: "FROM_DATE: 01-Dec-2026, TO_DATE: 01-Dec-2026".to_string(),
+            employee_id: "00003245".to_string(),
         };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("report.xlsx");
@@ -2195,12 +2206,15 @@ mod tests {
         let mut workbook = calamine::open_workbook_auto(&path).unwrap();
         let range = workbook.worksheet_range_at(0).unwrap().unwrap();
         let rows = range.rows().collect::<Vec<_>>();
-        assert_eq!(rows[0][0].to_string(), "S#");
-        assert_eq!(rows[0][1].to_string(), "Employee ID");
-        assert_eq!(rows[0][2].to_string(), "Name");
-        assert_eq!(rows[1][1].to_string(), "00003245");
-        assert_eq!(rows[1][2].to_string(), "Test");
-        assert_eq!(rows[1].len(), 3);
+        let headers = rows.get(4).context("Browser-compatible header row is missing").unwrap();
+        assert_eq!(headers[0].to_string(), "Name");
+        assert_eq!(headers[1].to_string(), "S#");
+        assert_eq!(headers[2].to_string(), "Employee ID");
+        assert_eq!(rows[5][0].to_string(), "Test");
+        assert_eq!(rows[5][1].to_string(), "1");
+        assert_eq!(rows[5][2].to_string(), "00003245");
+        assert_eq!(headers.len(), 3);
+        assert!(headers.iter().any(|header| header.to_string() == "Slots Booked") == false);
     }
 
     #[test]
