@@ -182,7 +182,7 @@ pub fn redact_url(url: &reqwest::Url) -> String {
 mod tests {
     use super::{format_body, redact_headers, redact_json, redact_url};
     use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, COOKIE};
-    use serde_json::json;
+    use serde_json::{json, Value};
 
     #[test]
     fn recursively_redacts_credentials_but_preserves_diagnostic_payload() {
