@@ -5,7 +5,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone, Utc};
 use reqwest::{header::HeaderMap, Method, StatusCode, Url};
 use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_FIXED};
-use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder, Workbook};
+use rust_xlsxwriter::{Color, Format, FormatAlign, Workbook};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -1648,32 +1648,32 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     worksheet.set_name("MIS_Report")?;
 
     let title_format = Format::new()
-        .set_bold()
-        .set_font_size(14)
-        .set_align(FormatAlign::Center)
-        .set_vertical_align(rust_xlsxwriter::FormatVerticalAlignment::Center);
+        .set_font_name("Segoe UI Light")
+        .set_font_size(22.0)
+        .set_align(FormatAlign::Center);
     let subtitle_format = Format::new()
-        .set_bold()
-        .set_font_size(12)
-        .set_align(FormatAlign::Center)
-        .set_vertical_align(rust_xlsxwriter::FormatVerticalAlignment::Center);
+        .set_font_name("Segoe UI")
+        .set_font_size(14.0)
+        .set_align(FormatAlign::Center);
     let date_format = Format::new()
-        .set_bold()
-        .set_font_size(10)
-        .set_align(FormatAlign::Center)
-        .set_vertical_align(rust_xlsxwriter::FormatVerticalAlignment::Center);
+        .set_font_name("Segoe UI")
+        .set_font_size(12.0)
+        .set_italic()
+        .set_align(FormatAlign::Left)
+        .set_text_wrap();
     let header_format = Format::new()
         .set_bold()
-        .set_font_size(10)
         .set_align(FormatAlign::Center)
-        .set_vertical_align(rust_xlsxwriter::FormatVerticalAlignment::Center)
-        .set_background_color(Color::RGB(0xD9E2F3))
-        .set_border(FormatBorder::Thin);
+        .set_vertical_align(rust_xlsxwriter::FormatVerticalAlignment::Top)
+        .set_text_wrap();
     let data_format = Format::new()
-        .set_font_size(10)
-        .set_border(FormatBorder::Thin);
+        .set_font_name("Calibri")
+        .set_font_size(11.0)
+        .set_vertical_align(rust_xlsxwriter::FormatVerticalAlignment::Top)
+        .set_text_wrap();
     let footer_format = Format::new()
-        .set_font_size(9)
+        .set_italic()
+        .set_font_color(Color::RGB(0xBFBFBF))
         .set_align(FormatAlign::Right);
 
     // Browser XLSX range starts at worksheet row 2: row 1 is deliberately blank.
@@ -1705,7 +1705,8 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
                 .context("Yasweb column metadata is missing displayName and columnName")?
         };
         worksheet.write_string_with_format(header_row, output_column, name, &header_format)?;
-        let width = (name.chars().count() as f64 + 3.0).clamp(12.0, 32.0);
+        let data_width = report.rows.iter().filter_map(|row| row.as_object()).filter_map(|object| object.iter().find(|(key, _)| key.eq_ignore_ascii_case(field)).map(|(_, value)| value.to_string().chars().count())).max().unwrap_or_default();
+        let width = ((name.chars().count().max(data_width) as f64) * 0.8 + 2.0).clamp(10.0, 50.0);
         worksheet.set_column_width(output_column, width)?;
         output_column = output_column
             .checked_add(1)
@@ -1747,7 +1748,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
                     .find(|(key, _)| key.eq_ignore_ascii_case(field))
                     .map(|(_, value)| value)
             });
-            write_cell(worksheet, row_number, column_index, value, None)?;
+            write_cell(worksheet, row_number, column_index, value, field.eq_ignore_ascii_case("SLNO").then(|| (row_index + 1).to_string()))?;
             worksheet.set_cell_format(row_number, column_index, &data_format)?;
             column_index = column_index
                 .checked_add(1)
@@ -1762,7 +1763,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     let timestamp = Local::now().format("%d-%b-%Y %H:%M");
     let footer = format!("{}   {}", timestamp, report.employee_id);
     worksheet.merge_range(footer_row, 0, footer_row, last_column, &footer, &footer_format)?;
-    worksheet.set_row_height(header_row, 24)?;
+    worksheet.set_row_height(1, 30)?;
     worksheet.freeze_panes(first_data_row, 0)?;
 
     workbook.save(output_path).with_context(|| {
