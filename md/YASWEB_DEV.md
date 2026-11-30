@@ -164,7 +164,7 @@ Redaction does not identify every possible patient or business-data field. Reque
 Source: `apps/yasweb/src/yasweb/scripts/Yasweb-Diagnostics.ps1`  
 Installed beside the executable as `scripts/yasweb/Yasweb-Diagnostics.ps1` through `ScriptManager`.
 
-Run a report with maximum diagnostics (the script creates a temporary TRACE config copy, runs Yasweb, extracts only the new log segment, collects newly written HTML snapshots, writes a summary, and creates a ZIP):
+Run a report with maximum diagnostics (the script passes the hidden `--diagnostics` flag to force TRACE logging and HTML snapshots, runs Yasweb with the original configuration, extracts only the new log segment, collects newly written HTML snapshots, writes a summary, and creates a ZIP):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\yasweb\Yasweb-Diagnostics.ps1 `
@@ -188,4 +188,4 @@ Rebuild the summary and ZIP for a specific run:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\yasweb\scripts\Yasweb-Diagnostics.ps1 -Action Collect -RunDirectory ".\scripts\yasweb\diagnostics\<run-id>"
 ```
 
-The script is embedded with `include_str!` and installed through `ScriptManager`; manual edits to the installed copy are preserved while the embedded source remains unchanged. The temporary config is deleted after the run. It contains the same credentials as the user's source config while Yasweb is running, so it is created in the OS temporary directory and must not be copied into the diagnostic bundle.
+The script is embedded with `include_str!` and installed through `ScriptManager`; manual edits to the installed copy are preserved while the embedded source remains unchanged. The runner does not create or rewrite a temporary configuration file; Yasweb uses the original config path and retains its normal runtime persistence behavior.
