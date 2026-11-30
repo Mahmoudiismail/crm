@@ -19,7 +19,7 @@ Implement maximum-detail diagnostic logging for Yasweb. Do **not** generate a Ru
    - response status, response headers, response body, body size, and JSON parse/validation outcomes;
    - transport errors, timeout details, authentication refresh/retry attempts, and final failures.
 2. Expand browser CDP network diagnostics:
-   - request and response headers, method, sanitized URL, status, MIME type, timing, resource type, and request/response body when CDP makes it available;
+   - request and response headers, method, sanitized URL, status, MIME type, timing, resource type, and request/response body when CDP makes it available, WebSocket handshakes/frames, and EventSource messages;
    - log loading failures and relevant browser validation/workflow events.
 3. Add explicit workflow TRACE events for login stages, report discovery/selection, filter mapping/validation, column retrieval, report-data retrieval, export, and failures.
 4. Apply centralized redaction before writing logs. Never record passwords, access/refresh tokens, authorization values, cookies, or other credential-like fields. Preserve header names and indicate redacted values. Keep detailed business/report payload logging available while documenting that logs may contain sensitive operational or patient data and must remain local.
