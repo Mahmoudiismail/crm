@@ -9,17 +9,20 @@ use rust_xlsxwriter::Workbook;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
-use tracing::info;
+use tracing::{info, trace, warn};
 
 use crate::yasweb::config::{DiscoveredReportFilters, YaswebConfig};
+use crate::yasweb::diagnostics::{format_body, redact_headers, redact_url};
 
 const AUTH_PORT: u16 = 8036;
 const MIS_PORT: u16 = 8078;
 const AUTH_MACHINE_NAME: &str = "YARWEB_UI";
 const AES_KEY: &[u8; 16] = b"+y.a.s.a.i.i+yar";
 const MAX_SAFE_EXCEL_INTEGER: u64 = 9_007_199_254_740_991;
+static API_REQUEST_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone)]
 struct ApiEndpoints {
@@ -213,20 +216,48 @@ impl ApiClient {
             .portal
             .join("configuration/app-settings.config.json")
             .context("Could not build Yasweb app-settings URL")?;
+        let settings_request_id = API_REQUEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let settings_started = Instant::now();
+        trace!(
+            target: "yasweb::http",
+            request_id = settings_request_id,
+            event = "settings_request_started",
+            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            method = "GET",
+            url = %redact_url(&settings_url),
+            "YASWEB SETTINGS REQUEST"
+        );
         let settings_response = http
-            .get(settings_url)
+            .get(settings_url.clone())
             .send()
             .await
             .context("Could not load Yasweb app-settings configuration")?;
-        if !settings_response.status().is_success() {
+        let settings_status = settings_response.status();
+        let settings_headers = serde_json::to_string(&redact_headers(settings_response.headers()))
+            .unwrap_or_else(|_| "{}".to_string());
+        let settings_body = settings_response
+            .bytes()
+            .await
+            .context("Could not read Yasweb app-settings response body")?
+            .to_vec();
+        trace!(
+            target: "yasweb::http",
+            request_id = settings_request_id,
+            event = "settings_response_received",
+            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            status = %settings_status,
+            elapsed_ms = settings_started.elapsed().as_millis() as u64,
+            headers = %settings_headers,
+            body = %format_body(&settings_body, false),
+            "YASWEB SETTINGS RESPONSE"
+        );
+        if !settings_status.is_success() {
             bail!(
                 "Yasweb app-settings request failed with HTTP {}",
-                settings_response.status()
+                settings_status
             );
         }
-        let settings: Value = settings_response
-            .json()
-            .await
+        let settings: Value = serde_json::from_slice(&settings_body)
             .context("Yasweb app-settings response was not valid JSON")?;
         let tenant_id = settings
             .get("TENANT_ID")
@@ -265,39 +296,126 @@ impl ApiClient {
         auth_request: bool,
         access_token: Option<&str>,
     ) -> Result<ApiHttpResponse> {
-        let mut request = self
+        let request_id = API_REQUEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let mut request_builder = self
             .http
             .request(method, url)
             .header("x-tenant-id", &self.tenant_id);
         if auth_request {
-            request = request.header("machinename", AUTH_MACHINE_NAME);
+            request_builder = request_builder.header("machinename", AUTH_MACHINE_NAME);
         }
         if let Some(access_token) = access_token {
-            request = request.bearer_auth(access_token);
+            request_builder = request_builder.bearer_auth(access_token);
         }
 
         if let Some(payload) = payload {
+            let safe_payload =
+                serde_json::to_string_pretty(&crate::yasweb::diagnostics::redact_json(&payload))
+                    .unwrap_or_else(|_| "[REQUEST PAYLOAD COULD NOT BE FORMATTED]".to_string());
+            trace!(
+                target: "yasweb::http",
+                request_id,
+                event = "request_payload_prepared",
+                encrypted_body,
+                payload = %safe_payload,
+                "YASWEB HTTP REQUEST PAYLOAD"
+            );
             if encrypted_body {
                 let encrypted = encrypt_signin_payload(&payload)?;
-                request = request
+                request_builder = request_builder
                     .header(reqwest::header::CONTENT_TYPE, "text/plain")
                     .body(encrypted);
             } else {
-                request = request.json(&payload);
+                request_builder = request_builder.json(&payload);
             }
         }
 
-        let response = request
-            .send()
-            .await
-            .context("Yasweb API HTTP request failed")?;
+        let request = request_builder
+            .build()
+            .context("Could not build Yasweb API HTTP request")?;
+        let request_started_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        let request_started = Instant::now();
+        let request_headers = serde_json::to_string(&redact_headers(request.headers()))
+            .unwrap_or_else(|_| "{}".to_string());
+        let request_body = request
+            .body()
+            .and_then(reqwest::Body::as_bytes)
+            .map(|body| format_body(body, encrypted_body))
+            .unwrap_or_else(|| "[NO REQUEST BODY]".to_string());
+        trace!(
+            target: "yasweb::http",
+            request_id,
+            event = "request_started",
+            timestamp = %request_started_at,
+            endpoint = %request.url().path(),
+            method = %request.method(),
+            url = %redact_url(request.url()),
+            headers = %request_headers,
+            body = %request_body,
+            "YASWEB HTTP REQUEST"
+        );
+
+        let response = match self.http.execute(request).await {
+            Ok(response) => response,
+            Err(error) => {
+                let failed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+                let error_text = format!("{error:#}");
+                let safe_error = error
+                    .url()
+                    .map(|url| error_text.replace(url.as_str(), &redact_url(url)))
+                    .unwrap_or(error_text);
+                warn!(
+                    target: "yasweb::http",
+                    request_id,
+                    event = "request_transport_error",
+                    timestamp = %failed_at,
+                    elapsed_ms = request_started.elapsed().as_millis() as u64,
+                    error = %safe_error,
+                    "YASWEB HTTP TRANSPORT FAILURE"
+                );
+                return Err(error).context("Yasweb API HTTP request failed");
+            }
+        };
         let status = response.status();
         let headers = response.headers().clone();
-        let body = response
-            .bytes()
-            .await
-            .context("Could not read Yasweb API response body")?
-            .to_vec();
+        let response_headers =
+            serde_json::to_string(&redact_headers(&headers)).unwrap_or_else(|_| "{}".to_string());
+        let body = match response.bytes().await {
+            Ok(body) => body.to_vec(),
+            Err(error) => {
+                let failed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+                let error_text = format!("{error:#}");
+                let safe_error = error
+                    .url()
+                    .map(|url| error_text.replace(url.as_str(), &redact_url(url)))
+                    .unwrap_or(error_text);
+                warn!(
+                    target: "yasweb::http",
+                    request_id,
+                    event = "response_body_read_error",
+                    timestamp = %failed_at,
+                    status = %status,
+                    elapsed_ms = request_started.elapsed().as_millis() as u64,
+                    error = %safe_error,
+                    "YASWEB HTTP RESPONSE BODY READ FAILURE"
+                );
+                return Err(error).context("Could not read Yasweb API response body");
+            }
+        };
+        let response_body = format_body(&body, false);
+        let response_completed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        trace!(
+            target: "yasweb::http",
+            request_id,
+            event = "response_received",
+            timestamp = %response_completed_at,
+            status = %status,
+            elapsed_ms = request_started.elapsed().as_millis() as u64,
+            headers = %response_headers,
+            body_bytes = body.len(),
+            body = %response_body,
+            "YASWEB HTTP RESPONSE"
+        );
         Ok(ApiHttpResponse {
             status,
             headers,
@@ -315,23 +433,46 @@ impl ApiClient {
             .portal
             .join("assets/security/public.key")
             .context("Could not build Yasweb response-signature public-key URL")?;
+        let request_id = API_REQUEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let started = Instant::now();
+        trace!(
+            target: "yasweb::http",
+            request_id,
+            event = "public_key_request_started",
+            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            method = "GET",
+            url = %redact_url(&key_url),
+            "YASWEB PUBLIC KEY REQUEST"
+        );
         let response = self
             .http
-            .get(key_url)
+            .get(key_url.clone())
             .send()
             .await
             .context("Could not download Yasweb response-signature public key")?;
-        if !response.status().is_success() {
-            bail!(
-                "Yasweb public-key request failed with HTTP {}",
-                response.status()
-            );
-        }
+        let status = response.status();
+        let headers = serde_json::to_string(&redact_headers(response.headers()))
+            .unwrap_or_else(|_| "{}".to_string());
         let key = response
             .bytes()
             .await
             .context("Could not read Yasweb response-signature public key")?
             .to_vec();
+        trace!(
+            target: "yasweb::http",
+            request_id,
+            event = "public_key_response_received",
+            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            status = %status,
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            headers = %headers,
+            body_bytes = key.len(),
+            body = %format_body(&key, false),
+            "YASWEB PUBLIC KEY RESPONSE"
+        );
+        if !status.is_success() {
+            bail!("Yasweb public-key request failed with HTTP {}", status);
+        }
         extract_p256_public_point(&key)?;
 
         let mut cached = self.public_key.lock().await;
@@ -363,6 +504,13 @@ impl ApiClient {
         }
 
         if !response.status.is_success() {
+            warn!(
+                target: "yasweb::http",
+                event = "http_status_validation_failed",
+                endpoint,
+                status = %response.status,
+                "YASWEB HTTP STATUS VALIDATION FAILED"
+            );
             let message = serde_json::from_slice::<Value>(&response.body)
                 .ok()
                 .and_then(|value| {
@@ -386,7 +534,22 @@ impl ApiClient {
             .get("status")
             .and_then(Value::as_i64)
             .unwrap_or(200);
+        trace!(
+            target: "yasweb::http",
+            event = "api_envelope_validated",
+            endpoint,
+            api_status,
+            data_present = envelope.get("data").is_some_and(|value| !value.is_null()),
+            "YASWEB API ENVELOPE VALIDATION"
+        );
         if api_status != 200 {
+            warn!(
+                target: "yasweb::http",
+                event = "api_status_validation_failed",
+                endpoint,
+                api_status,
+                "YASWEB API STATUS VALIDATION FAILED"
+            );
             let message = envelope
                 .get("message")
                 .and_then(Value::as_str)
@@ -444,6 +607,13 @@ impl ApiClient {
             .await?;
 
         let response = if Self::is_auth_failure(&response) {
+            trace!(
+                target: "yasweb::http",
+                event = "authentication_retry",
+                endpoint,
+                previous_generation = generation,
+                "YASWEB API AUTHENTICATION FAILURE DETECTED; REFRESHING SESSION"
+            );
             let access_token = {
                 let mut session = self.session.lock().await;
                 if session.generation == generation {
@@ -683,6 +853,14 @@ impl ApiClient {
             .get("genReportListId")
             .and_then(value_as_i64)
             .context("Selected Yasweb report did not contain genReportListId")?;
+        trace!(
+            target: "yasweb::workflow",
+            event = "report_selected",
+            report_name,
+            report_id,
+            report_mode,
+            "YASWEB REPORT SELECTED"
+        );
 
         let associated_url = api_url(&self.endpoints.mis, "MISManager/GetAssociatedMisReportList")?;
         let associated_data = self
@@ -735,6 +913,14 @@ impl ApiClient {
             .and_then(Value::as_i64)
             == Some(3)
         {
+            let validation =
+                crate::yasweb::diagnostics::redact_json(&filters_data["validationResponse"]);
+            warn!(
+                target: "yasweb::workflow",
+                event = "filter_metadata_validation_failed",
+                validation = %validation,
+                "YASWEB FILTER METADATA VALIDATION FAILED"
+            );
             let message = filters_data["validationResponse"]["message"]
                 .as_str()
                 .unwrap_or("Yasweb rejected report filter metadata");
@@ -745,6 +931,14 @@ impl ApiClient {
             .await?;
         let discovered_filters =
             apply_filter_values(&mut report_filters, configured_filters, &session, true)?;
+        trace!(
+            target: "yasweb::workflow",
+            event = "report_filters_validated",
+            configured_filter_count = configured_filters.len(),
+            discovered_filter_count = discovered_filters.names.len(),
+            filter_option_groups = discovered_filters.options.len(),
+            "YASWEB REPORT FILTERS VALIDATED"
+        );
 
         let columns_url = api_url(&self.endpoints.mis, "MISManager/GetreportColumns")?;
         let columns_data = self
@@ -828,6 +1022,15 @@ impl ApiClient {
             .and_then(Value::as_i64)
             == Some(3)
         {
+            let validation =
+                crate::yasweb::diagnostics::redact_json(&report_data["validationResponse"]);
+            warn!(
+                target: "yasweb::workflow",
+                event = "report_data_validation_failed",
+                report_name,
+                validation = %validation,
+                "YASWEB REPORT DATA VALIDATION FAILED"
+            );
             let message = report_data["validationResponse"]["message"]
                 .as_str()
                 .unwrap_or("Yasweb report validation failed");
@@ -843,11 +1046,26 @@ impl ApiClient {
             .cloned()
             .context("Yasweb GetReportData response did not contain reportData")?;
         if rows.is_empty() {
+            warn!(
+                target: "yasweb::workflow",
+                event = "report_data_empty",
+                report_name,
+                columns = columns.len(),
+                "YASWEB REPORT RETURNED ZERO ROWS"
+            );
             bail!(
                 "Yasweb report '{}' returned no data for the selected filters",
                 report_name
             );
         }
+        trace!(
+            target: "yasweb::workflow",
+            event = "report_data_accepted",
+            report_name,
+            rows = rows.len(),
+            columns = columns.len(),
+            "YASWEB REPORT DATA ACCEPTED"
+        );
 
         info!(
             "YASWEB API report completed: report='{}' rows={} columns={}",

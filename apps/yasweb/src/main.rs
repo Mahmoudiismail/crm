@@ -42,6 +42,8 @@ pub struct YaswebCliOptions {
     download_path: Option<String>,
     #[arg(long, hide = true)]
     manifest: bool,
+    #[arg(long, hide = true, action = clap::ArgAction::SetTrue)]
+    diagnostics: bool,
 }
 
 fn validate_report_date_range(
@@ -646,6 +648,7 @@ async fn main() -> Result<()> {
     let Some(options) = parse_cli_options(args)? else {
         return Ok(());
     };
+    let diagnostics_mode = options.diagnostics;
     // Accepted for compatibility with stored arguments; Runner owns date-range scheduling.
     let _legacy_monthly = options.monthly;
 
@@ -660,18 +663,36 @@ async fn main() -> Result<()> {
         .validate()
         .context("Configuration validation failed")?;
 
-    let _guard = setup_logging_with_levels(
-        "yasweb",
-        parse_log_level(&config.log_stdout_level)?,
-        parse_log_level(&config.log_file_level)?,
-    )?;
+    let stdout_log_level = if diagnostics_mode {
+        parse_log_level("TRACE")?
+    } else {
+        parse_log_level(&config.log_stdout_level)?
+    };
+    let file_log_level = if diagnostics_mode {
+        parse_log_level("TRACE")?
+    } else {
+        parse_log_level(&config.log_file_level)?
+    };
+    let _guard = setup_logging_with_levels("yasweb", stdout_log_level, file_log_level)?;
+    if diagnostics_mode {
+        info!("YASWEB MAXIMUM DIAGNOSTICS MODE enabled: file and console logging set to TRACE");
+    }
+    match yasweb_app::yasweb::diagnostics::install_diagnostics_script() {
+        Ok(path) => info!(
+            "YASWEB PowerShell diagnostics utility available at {:?}",
+            path
+        ),
+        Err(error) => tracing::warn!(
+            "Could not install optional Yasweb PowerShell diagnostics utility: {:#}",
+            error
+        ),
+    }
     if !config.api {
-        yasweb_app::yasweb::browser::debug::set_html_diagnostics_enabled(
-            config.save_html_diagnostics,
-        );
+        let save_html_diagnostics = config.save_html_diagnostics || diagnostics_mode;
+        yasweb_app::yasweb::browser::debug::set_html_diagnostics_enabled(save_html_diagnostics);
         info!(
             "YASWEB authenticated HTML diagnostics persistence: {}",
-            config.save_html_diagnostics
+            save_html_diagnostics
         );
     }
 

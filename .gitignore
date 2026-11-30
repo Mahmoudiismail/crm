@@ -33,3 +33,6 @@ debug_html/
 
 # WXCC Handler local credentials and OAuth tokens.
 wxcc_config.json
+
+# Local Yasweb maximum-detail diagnostic bundles (may contain report/patient data).
+/apps/yasweb/src/yasweb/scripts/diagnostics/
