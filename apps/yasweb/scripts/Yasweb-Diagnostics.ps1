@@ -60,7 +60,8 @@ function Invoke-DiagnosticRun {
         $configObject | Add-Member -NotePropertyName log_file_level -NotePropertyValue "TRACE" -Force
         $configObject | Add-Member -NotePropertyName log_stdout_level -NotePropertyValue "TRACE" -Force
         $configObject | Add-Member -NotePropertyName save_html_diagnostics -NotePropertyValue $true -Force
-        $configObject | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $tempConfig -Encoding UTF8
+        $tempConfigJson = $configObject | ConvertTo-Json -Depth 100
+        [IO.File]::WriteAllText($tempConfig, $tempConfigJson, (New-Object System.Text.UTF8Encoding($false)))
 
         $runArgs = @("--config", $tempConfig) + $Arguments
         $stdoutPath = Join-Path $runDirectory "console.log"
