@@ -1669,7 +1669,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     let data_format = Format::new()
         .set_font_name("Calibri")
         .set_font_size(11.0)
-        .set_vertical_align(rust_xlsxwriter::FormatVerticalAlignment::Top)
+        .set_align(FormatAlign::Top)
         .set_text_wrap();
     let footer_format = Format::new()
         .set_italic()
