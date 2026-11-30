@@ -971,10 +971,16 @@ impl ApiClient {
                 "MISManager/GetreportColumns",
             )
             .await?;
-        let columns = columns_data
+        let mut columns = columns_data
             .as_array()
             .cloned()
             .context("Yasweb GetreportColumns response was not a list")?;
+        columns.sort_by_key(|column| {
+            column
+                .get("displayOrder")
+                .and_then(Value::as_i64)
+                .unwrap_or(i64::MAX)
+        });
         if columns.is_empty() {
             bail!(
                 "Yasweb returned no column definitions for report '{}'",
@@ -1607,9 +1613,8 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         row.as_object()
             .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO")))
     });
-    // Keep the server's GetreportColumns order exactly. Browser export follows
-    // the column metadata sequence; displayOrder is not a client-side sort key.
-    let columns = report
+    // displayOrder is supplied by MIS and defines the Browser-visible column order.
+    let mut columns = report
         .columns
         .iter()
         .filter(|column| {
@@ -1621,6 +1626,12 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         })
         .cloned()
         .collect::<Vec<_>>();
+    columns.sort_by_key(|column| {
+        column
+            .get("displayOrder")
+            .and_then(Value::as_i64)
+            .unwrap_or(i64::MAX)
+    });
     if columns.is_empty() {
         bail!("Yasweb report has no visible columns to export");
     }
@@ -2250,13 +2261,13 @@ mod tests {
             rows[2][0].to_string(),
             "FROM_DATE: 01-Dec-2026, TO_DATE: 01-Dec-2026"
         );
-        assert_eq!(headers[0].to_string(), "Name");
-        assert_eq!(headers[1].to_string(), "S#");
-        assert_eq!(headers[2].to_string(), "Employee ID");
+        assert_eq!(headers[0].to_string(), "Employee ID");
+        assert_eq!(headers[1].to_string(), "Name");
+        assert_eq!(headers[2].to_string(), "S#");
         assert_eq!(headers[3].to_string(), "Slots Booked");
-        assert_eq!(rows[5][0].to_string(), "Test");
-        assert_eq!(rows[5][1].to_string(), "1");
-        assert_eq!(rows[5][2].to_string(), "00003245");
+        assert_eq!(rows[5][0].to_string(), "00003245");
+        assert_eq!(rows[5][1].to_string(), "Test");
+        assert_eq!(rows[5][2].to_string(), "1");
         assert_eq!(rows[5][3].to_string(), "7");
         assert_eq!(headers.len(), 4);
         assert!(headers
