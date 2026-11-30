@@ -459,10 +459,15 @@ mod tests {
     #[test]
     fn explicit_date_formats_are_preserved_for_other_report_types() {
         let mut config = report_with_date_keys("Custom Report", "dd-mm-yyyy", "yyyy/mm/dd");
-        assert!(!config.finalize_runtime_fields());
+        // Legacy date keys are migrated to mandatory filter settings even when
+        // their explicit formats are already populated.
+        assert!(config.finalize_runtime_fields());
         let report = &config.reports["Example"];
         assert_eq!(report.start_date_key.as_ref().unwrap().format, "dd-mm-yyyy");
         assert_eq!(report.end_date_key.as_ref().unwrap().format, "yyyy/mm/dd");
+        assert_eq!(report.filter_settings["FromDate"].mandatory, Some(true));
+        assert_eq!(report.filter_settings["ToDate"].mandatory, Some(true));
+        assert!(!config.finalize_runtime_fields());
     }
 
     #[test]
