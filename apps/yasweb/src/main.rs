@@ -678,7 +678,10 @@ async fn main() -> Result<()> {
         info!("YASWEB MAXIMUM DIAGNOSTICS MODE enabled: file and console logging set to TRACE");
     }
     match yasweb_app::yasweb::diagnostics::install_diagnostics_script() {
-        Ok(path) => info!("YASWEB PowerShell diagnostics utility available at {:?}", path),
+        Ok(path) => info!(
+            "YASWEB PowerShell diagnostics utility available at {:?}",
+            path
+        ),
         Err(error) => tracing::warn!(
             "Could not install optional Yasweb PowerShell diagnostics utility: {:#}",
             error

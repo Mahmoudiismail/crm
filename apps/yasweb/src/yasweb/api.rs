@@ -309,8 +309,9 @@ impl ApiClient {
         }
 
         if let Some(payload) = payload {
-            let safe_payload = serde_json::to_string_pretty(&crate::yasweb::diagnostics::redact_json(&payload))
-                .unwrap_or_else(|_| "[REQUEST PAYLOAD COULD NOT BE FORMATTED]".to_string());
+            let safe_payload =
+                serde_json::to_string_pretty(&crate::yasweb::diagnostics::redact_json(&payload))
+                    .unwrap_or_else(|_| "[REQUEST PAYLOAD COULD NOT BE FORMATTED]".to_string());
             trace!(
                 target: "yasweb::http",
                 request_id,
@@ -378,8 +379,8 @@ impl ApiClient {
         };
         let status = response.status();
         let headers = response.headers().clone();
-        let response_headers = serde_json::to_string(&redact_headers(&headers))
-            .unwrap_or_else(|_| "{}".to_string());
+        let response_headers =
+            serde_json::to_string(&redact_headers(&headers)).unwrap_or_else(|_| "{}".to_string());
         let body = match response.bytes().await {
             Ok(body) => body.to_vec(),
             Err(error) => {
@@ -912,7 +913,8 @@ impl ApiClient {
             .and_then(Value::as_i64)
             == Some(3)
         {
-            let validation = crate::yasweb::diagnostics::redact_json(&filters_data["validationResponse"]);
+            let validation =
+                crate::yasweb::diagnostics::redact_json(&filters_data["validationResponse"]);
             warn!(
                 target: "yasweb::workflow",
                 event = "filter_metadata_validation_failed",
@@ -1020,7 +1022,8 @@ impl ApiClient {
             .and_then(Value::as_i64)
             == Some(3)
         {
-            let validation = crate::yasweb::diagnostics::redact_json(&report_data["validationResponse"]);
+            let validation =
+                crate::yasweb::diagnostics::redact_json(&report_data["validationResponse"]);
             warn!(
                 target: "yasweb::workflow",
                 event = "report_data_validation_failed",

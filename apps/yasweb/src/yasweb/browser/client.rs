@@ -202,10 +202,14 @@ pub fn enable_network_logging(
                     let Some(tab) = tab_ref.upgrade() else {
                         return;
                     };
-                    match tab.call_method(Network::GetResponseBody { request_id: request_id.clone() }) {
+                    match tab.call_method(Network::GetResponseBody {
+                        request_id: request_id.clone(),
+                    }) {
                         Ok(response_body) => {
                             let bytes = if response_body.base64_encoded {
-                                match base64::engine::general_purpose::STANDARD.decode(&response_body.body) {
+                                match base64::engine::general_purpose::STANDARD
+                                    .decode(&response_body.body)
+                                {
                                     Ok(bytes) => bytes,
                                     Err(error) => {
                                         warn!(

@@ -94,10 +94,14 @@ pub fn redact_json(value: &Value) -> Value {
                     || normalized_key == "payloaddata"
                     || (normalized_key == "data" && value.is_string())
                 {
-                    match value.as_str().and_then(|body| serde_json::from_str::<Value>(body).ok()) {
+                    match value
+                        .as_str()
+                        .and_then(|body| serde_json::from_str::<Value>(body).ok())
+                    {
                         Some(body) => Value::String(
-                            serde_json::to_string(&redact_json(&body))
-                                .unwrap_or_else(|_| "[JSON BODY COULD NOT BE FORMATTED]".to_string()),
+                            serde_json::to_string(&redact_json(&body)).unwrap_or_else(|_| {
+                                "[JSON BODY COULD NOT BE FORMATTED]".to_string()
+                            }),
                         ),
                         None if value.is_string() => Value::String(format!(
                             "[NON-JSON PAYLOAD OMITTED; {} chars]",
@@ -158,14 +162,15 @@ pub fn redact_url(url: &reqwest::Url) -> String {
     let mut safe = url.clone();
     if url.query().is_some() {
         safe.set_query(None);
-        safe.query_pairs_mut().extend_pairs(url.query_pairs().map(|(key, value)| {
-            let value = if is_sensitive_key(&key) {
-                REDACTED.to_string()
-            } else {
-                value.into_owned()
-            };
-            (key.into_owned(), value)
-        }));
+        safe.query_pairs_mut()
+            .extend_pairs(url.query_pairs().map(|(key, value)| {
+                let value = if is_sensitive_key(&key) {
+                    REDACTED.to_string()
+                } else {
+                    value.into_owned()
+                };
+                (key.into_owned(), value)
+            }));
     }
     if url.fragment().is_some_and(is_sensitive_key) {
         safe.set_fragment(Some(REDACTED));
@@ -221,7 +226,9 @@ mod tests {
         assert_eq!(payload["accessToken"], "[REDACTED]");
 
         let binary_like = json!({"payloadData": "opaque-private-frame"});
-        assert!(!redact_json(&binary_like).to_string().contains("opaque-private-frame"));
+        assert!(!redact_json(&binary_like)
+            .to_string()
+            .contains("opaque-private-frame"));
     }
 
     #[test]
@@ -265,10 +272,9 @@ mod tests {
 
     #[test]
     fn redacts_sensitive_query_values() {
-        let url = reqwest::Url::parse(
-            "https://example.test/report?tenant=public&access_token=private",
-        )
-        .unwrap();
+        let url =
+            reqwest::Url::parse("https://example.test/report?tenant=public&access_token=private")
+                .unwrap();
         let actual = redact_url(&url);
         assert!(actual.contains("tenant=public"));
         assert!(!actual.contains("private"));
@@ -285,10 +291,8 @@ mod tests {
     }
 }
 
-
 /// Embedded source for the operator-facing PowerShell diagnostics utility.
-pub const POWERSHELL_DIAGNOSTICS_SCRIPT: &str =
-    include_str!("scripts/Yasweb-Diagnostics.ps1");
+pub const POWERSHELL_DIAGNOSTICS_SCRIPT: &str = include_str!("scripts/Yasweb-Diagnostics.ps1");
 
 /// Installs or reuses the editable diagnostics utility beside the Yasweb executable.
 pub fn install_diagnostics_script() -> anyhow::Result<PathBuf> {
