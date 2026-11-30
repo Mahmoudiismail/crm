@@ -1809,10 +1809,12 @@ mod tests {
         assert!(!has_recent_download(path, "call_logs_", 30).await);
 
         // Ensure older files are ignored, we change the modified time of the file to 1 hour ago
-        let one_hour_ago = filetime::FileTime::from_system_time(
-            SystemTime::now() - std::time::Duration::from_secs(3600),
-        );
-        filetime::set_file_mtime(&file_path, one_hour_ago).unwrap();
+        let one_hour_ago = SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::set_times(
+            &file_path,
+            std::fs::FileTimes::new().set_modified(one_hour_ago),
+        )
+        .unwrap();
         assert!(!has_recent_download(path, "ticket_report_", 30).await);
     }
 
@@ -1848,15 +1850,17 @@ mod tests {
         std::fs::write(&other_csv, "dummy").unwrap();
         std::fs::write(&other_txt, "dummy").unwrap();
 
-        let old_time = filetime::FileTime::from_system_time(
-            SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 60 * 60), // 3 days ago
-        );
-        filetime::set_file_mtime(&old_ticket, old_time).unwrap();
-        filetime::set_file_mtime(&old_lead, old_time).unwrap();
-        filetime::set_file_mtime(&old_call, old_time).unwrap();
-        filetime::set_file_mtime(&old_users, old_time).unwrap();
-        filetime::set_file_mtime(&other_csv, old_time).unwrap();
-        filetime::set_file_mtime(&other_txt, old_time).unwrap();
+        let old_time = SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 60 * 60); // 3 days ago
+        for file in [
+            &old_ticket,
+            &old_lead,
+            &old_call,
+            &old_users,
+            &other_csv,
+            &other_txt,
+        ] {
+            std::fs::set_times(file, std::fs::FileTimes::new().set_modified(old_time)).unwrap();
+        }
 
         // Run cleanup with retention 0 (should do nothing)
         cleanup_old_reports(path, 0).await;

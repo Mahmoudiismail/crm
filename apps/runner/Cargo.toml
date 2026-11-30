@@ -33,6 +33,6 @@ urlencoding = "2.1.3"
 walkdir = "2.4.0"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-tray-icon = "0.24.0"
-muda = "0.19.2"
+tray-icon = "0.26.1"
+muda = "0.21.2"
 winit = "0.30.13"
