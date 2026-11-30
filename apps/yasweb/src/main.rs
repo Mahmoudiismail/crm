@@ -150,11 +150,19 @@ fn get_manifest(config_path: Option<PathBuf>) -> AppManifest {
                             .or_default()
                             .push(name.clone());
 
-                        if !filter_val.trim().is_empty() {
+                        let default_value = report.filter_settings.get(filter_key)
+                            .and_then(|settings| settings.default.as_deref())
+                            .filter(|value| !value.trim().is_empty());
+                        let autofill_value = if filter_val.trim().is_empty() {
+                            default_value
+                        } else {
+                            Some(filter_val.as_str())
+                        };
+                        if let Some(value) = autofill_value {
                             filter_autofills
                                 .entry(filter_key.clone())
                                 .or_default()
-                                .insert(name.clone(), filter_val.clone());
+                                .insert(name.clone(), value.to_string());
                         }
                     }
                 }
@@ -838,6 +846,10 @@ async fn main() -> Result<()> {
                                 current.format = runtime.format.clone();
                             }
                         }
+                        for (filter_key, settings) in &runtime_report.filter_settings {
+                            latest_report.filter_settings.entry(filter_key.clone())
+                                .or_insert_with(|| settings.clone());
+                        }
                     }
                 }
             }
@@ -915,7 +927,7 @@ async fn main() -> Result<()> {
             let run_id = create_yasweb_run_id()?;
             info!("YASWEB RUN INSTANCE: report='{}' run_id={}", active_report_name, run_id);
             let mut active_report_type = active_report_type;
-            let mut active_filters = active_filters;
+            let active_filters = active_filters;
 
             // Retrieve from config
             if let Some(cached) = config.reports.get(&active_report_name) {
@@ -968,13 +980,13 @@ async fn main() -> Result<()> {
                                     let parsed_dt = parsed.and_hms_opt(0, 0, 0).expect("midnight is valid");
                                     Some(parsed_dt.format(&sk.format).to_string())
                                 } else {
-                                    start_date_str.clone()
+                                    effective_start_date.clone()
                                 }
                             } else {
-                                start_date_str.clone()
+                                effective_start_date.clone()
                             }
                         } else {
-                            start_date_str.clone()
+                            effective_start_date.clone()
                         }
                     };
 
@@ -986,13 +998,13 @@ async fn main() -> Result<()> {
                                     let parsed_dt = parsed.and_hms_opt(23, 59, 59).expect("23:59:59 is valid");
                                     Some(parsed_dt.format(&ek.format).to_string())
                                 } else {
-                                    end_date_str.clone()
+                                    effective_end_date.clone()
                                 }
                             } else {
-                                end_date_str.clone()
+                                effective_end_date.clone()
                             }
                         } else {
-                            end_date_str.clone()
+                            effective_end_date.clone()
                         }
                     };
 
