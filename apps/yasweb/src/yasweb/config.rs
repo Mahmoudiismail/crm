@@ -43,6 +43,15 @@ impl YaswebConfig {
                     config_updated = true;
                 }
             }
+            for date_key in report.start_date_key.iter().chain(report.end_date_key.iter()).map(|key| &key.key) {
+                if !report.filter_settings.contains_key(date_key) {
+                    report.filter_settings.insert(date_key.clone(), FilterSettings {
+                        mandatory: true,
+                        default: None,
+                    });
+                    config_updated = true;
+                }
+            }
             let force_standard_report_format = report.report_type == "Standard Report";
             let (default_start_fmt, default_end_fmt) = match report.report_type.as_str() {
                 "Report Manager" => ("%d-%b-%Y".to_string(), "%d-%b-%Y".to_string()),
@@ -144,7 +153,7 @@ pub fn resolve_report_filters(
             }
         }
         if settings.mandatory
-            && resolved.get(&actual_key).is_none_or(|value| value.trim().is_empty())
+            && resolved.get(&actual_key).map_or(true, |value| value.trim().is_empty())
         {
             anyhow::bail!(
                 "Yasweb report '{}' cannot start: mandatory filter '{}' has no value and no non-empty Default.",
