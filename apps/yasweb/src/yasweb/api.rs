@@ -2187,11 +2187,12 @@ mod tests {
                 json!({"columnName":"NAME","displayName":"Name","displayOrder":2,"displayVisibility":1}),
                 json!({"columnName":"SLNO","displayName":"Serial","displayOrder":3,"displayVisibility":1}),
                 json!({"columnName":"EMP_ID","displayName":"Employee ID","displayOrder":1,"displayVisibility":1}),
-                json!({"columnName":"HIDDEN","displayName":"Hidden","displayOrder":4,"displayVisibility":0}),
+                json!({"columnName":"SLOTS_BOOKED","displayName":"Slots Booked","displayOrder":4,"displayVisibility":1}),
+                json!({"columnName":"HIDDEN","displayName":"Hidden","displayOrder":5,"displayVisibility":0}),
             ],
             rows: vec![
-                json!({"SLNO":1,"EMP_ID":"00003245","NAME":"Test","HIDDEN":"do not export"}),
-                json!({"SLNO":2,"EMP_ID":"00003246","NAME":"Another","HIDDEN":"do not export"}),
+                json!({"SLNO":1,"EMP_ID":"00003245","NAME":"Test","SLOTS_BOOKED":7,"HIDDEN":"do not export"}),
+                json!({"SLNO":2,"EMP_ID":"00003246","NAME":"Another","SLOTS_BOOKED":13,"HIDDEN":"do not export"}),
             ],
             discovered_filters: DiscoveredReportFilters::default(),
             hospital_name: "Dr. Soliman Fakeeh Hospital- Jeddah".to_string(),
@@ -2210,11 +2211,13 @@ mod tests {
         assert_eq!(headers[0].to_string(), "Name");
         assert_eq!(headers[1].to_string(), "S#");
         assert_eq!(headers[2].to_string(), "Employee ID");
+        assert_eq!(headers[3].to_string(), "Slots Booked");
         assert_eq!(rows[5][0].to_string(), "Test");
         assert_eq!(rows[5][1].to_string(), "1");
         assert_eq!(rows[5][2].to_string(), "00003245");
-        assert_eq!(headers.len(), 3);
-        assert!(headers.iter().any(|header| header.to_string() == "Slots Booked") == false);
+        assert_eq!(rows[5][3].to_string(), "7");
+        assert_eq!(headers.len(), 4);
+        assert!(headers.iter().any(|header| header.to_string() == "Slots Booked"));
     }
 
     #[test]
