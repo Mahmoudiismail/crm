@@ -222,6 +222,7 @@ impl ApiClient {
             target: "yasweb::http",
             request_id = settings_request_id,
             event = "settings_request_started",
+            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             method = "GET",
             url = %redact_url(&settings_url),
             "YASWEB SETTINGS REQUEST"
@@ -243,6 +244,7 @@ impl ApiClient {
             target: "yasweb::http",
             request_id = settings_request_id,
             event = "settings_response_received",
+            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             status = %settings_status,
             elapsed_ms = settings_started.elapsed().as_millis() as u64,
             headers = %settings_headers,
@@ -344,6 +346,7 @@ impl ApiClient {
             request_id,
             event = "request_started",
             timestamp = %request_started_at,
+            endpoint = %request.url().path(),
             method = %request.method(),
             url = %redact_url(request.url()),
             headers = %request_headers,
@@ -354,6 +357,8 @@ impl ApiClient {
         let response = match self.http.execute(request).await {
             Ok(response) => response,
             Err(error) => {
+                let failed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+                let failed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
                 let error_text = format!("{error:#}");
                 let safe_error = error
                     .url()
@@ -363,6 +368,7 @@ impl ApiClient {
                     target: "yasweb::http",
                     request_id,
                     event = "request_transport_error",
+                    timestamp = %failed_at,
                     elapsed_ms = request_started.elapsed().as_millis() as u64,
                     error = %safe_error,
                     "YASWEB HTTP TRANSPORT FAILURE"
@@ -386,6 +392,7 @@ impl ApiClient {
                     target: "yasweb::http",
                     request_id,
                     event = "response_body_read_error",
+                    timestamp = %failed_at,
                     status = %status,
                     elapsed_ms = request_started.elapsed().as_millis() as u64,
                     error = %safe_error,
@@ -395,10 +402,12 @@ impl ApiClient {
             }
         };
         let response_body = format_body(&body, false);
+        let response_completed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
         trace!(
             target: "yasweb::http",
             request_id,
             event = "response_received",
+            timestamp = %response_completed_at,
             status = %status,
             elapsed_ms = request_started.elapsed().as_millis() as u64,
             headers = %response_headers,
@@ -429,6 +438,7 @@ impl ApiClient {
             target: "yasweb::http",
             request_id,
             event = "public_key_request_started",
+            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             method = "GET",
             url = %redact_url(&key_url),
             "YASWEB PUBLIC KEY REQUEST"
@@ -451,6 +461,7 @@ impl ApiClient {
             target: "yasweb::http",
             request_id,
             event = "public_key_response_received",
+            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             status = %status,
             elapsed_ms = started.elapsed().as_millis() as u64,
             headers = %headers,
