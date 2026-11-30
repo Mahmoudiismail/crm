@@ -2272,7 +2272,7 @@ mod tests {
         assert_eq!(headers.len(), 4);
         assert!(headers
             .iter()
-            .any(|header| header.to_string() == "Slots Booked"));
+            .any(|header| header == "Slots Booked"));
         assert!(rows.last().is_some_and(|row| {
             row.first()
                 .is_some_and(|cell| cell.to_string().contains("00003245"))
