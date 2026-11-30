@@ -74,7 +74,10 @@ pub fn redact_json(value: &Value) -> Value {
                     .collect::<String>();
                 let safe_value = if is_sensitive_key(key) {
                     Value::String(REDACTED.to_string())
-                } else if normalized_key == "postdata" || normalized_key == "payloaddata" {
+                } else if normalized_key == "postdata"
+                    || normalized_key == "payloaddata"
+                    || (normalized_key == "data" && value.is_string())
+                {
                     match value.as_str().and_then(|body| serde_json::from_str::<Value>(body).ok()) {
                         Some(body) => Value::String(
                             serde_json::to_string(&redact_json(&body))
