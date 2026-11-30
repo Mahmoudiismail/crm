@@ -795,7 +795,7 @@ async fn main() -> Result<()> {
                 existing_end_key,
                 existing_download_path,
                 existing_filter_options,
-                existing_filter_settings,
+                mut existing_filter_settings,
             ) = if let Some(existing) = config.reports.get(active_report_name) {
                 (
                     existing.report_type.clone(),
@@ -810,6 +810,11 @@ async fn main() -> Result<()> {
                 (String::new(), HashMap::new(), None, None, None, HashMap::new(), HashMap::new())
             };
             existing_filters.extend(active_filters_global.clone());
+            for filter_key in existing_filters.keys() {
+                existing_filter_settings
+                    .entry(filter_key.clone())
+                    .or_insert_with(FilterSettings::default);
+            }
 
             let report_conf = ReportConfig {
                 report_type: if active_report_type_global.is_empty() {
@@ -879,9 +884,9 @@ async fn main() -> Result<()> {
 
             // Persist only runtime-derived empty-format healing. Keep any newer
             // keys/options/global settings written by another process intact.
-            if finalize_date_formats {
-                for (name, runtime_report) in &runtime_reports {
-                    if let Some(latest_report) = latest.reports.get_mut(name) {
+            for (name, runtime_report) in &runtime_reports {
+                if let Some(latest_report) = latest.reports.get_mut(name) {
+                    if finalize_date_formats {
                         if let (Some(current), Some(runtime)) = (
                             latest_report.start_date_key.as_mut(),
                             runtime_report.start_date_key.as_ref(),
@@ -898,10 +903,12 @@ async fn main() -> Result<()> {
                                 current.format = runtime.format.clone();
                             }
                         }
-                        for (filter_key, settings) in &runtime_report.filter_settings {
-                            latest_report.filter_settings.entry(filter_key.clone())
-                                .or_insert_with(|| settings.clone());
-                        }
+                    }
+                    for (filter_key, settings) in &runtime_report.filter_settings {
+                        latest_report
+                            .filter_settings
+                            .entry(filter_key.clone())
+                            .or_insert_with(|| settings.clone());
                     }
                 }
             }
