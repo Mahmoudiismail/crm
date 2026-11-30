@@ -72,9 +72,7 @@ pub fn enable_network_logging(
     .context("Could not build CDP Network.enable parameters")?;
     tab.call_method(network_enable)
         .context("Failed to enable browser network domain")?;
-    let runtime_enable = serde_json::from_value::<Runtime::Enable>(serde_json::json!({}))
-        .context("Could not build CDP Runtime.enable parameters")?;
-    tab.call_method(runtime_enable)
+    tab.call_method(Runtime::Enable(None))
         .context("Failed to enable browser runtime exception events")?;
 
     let weak_tab = Arc::downgrade(tab);
