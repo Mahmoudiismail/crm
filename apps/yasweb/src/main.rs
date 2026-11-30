@@ -1150,11 +1150,16 @@ async fn main() -> Result<()> {
                         let client = api_client
                             .as_ref()
                             .context("Yasweb API mode was selected without an API client")?;
+                        let report_filter_settings = config_clone
+                            .reports
+                            .get(&active_report_name_clone)
+                            .map(|report| &report.filter_settings);
                         let report_result = client
                             .execute_report(
                                 &active_report_name,
                                 &active_report_type,
                                 &run_filters,
+                                report_filter_settings,
                             )
                             .await?;
                         let discovered_filters = report_result.discovered_filters.clone();
