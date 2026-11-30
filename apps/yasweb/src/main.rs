@@ -15,7 +15,7 @@ use tokio::fs;
 use tracing::{error, info};
 use yasweb_app::yasweb::api::{write_report_xlsx, ApiClient};
 use yasweb_app::yasweb::browser::run_browser_tab;
-use yasweb_app::yasweb::config::{DiscoveredReportFilters, ReportConfig, YaswebConfig};
+use yasweb_app::yasweb::config::{resolve_report_filters, DiscoveredReportFilters, FilterSettings, ReportConfig, YaswebConfig};
 
 static YASWEB_RUN_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -427,10 +427,11 @@ fn persist_discovered_filters(
             .find(|existing| normalize_filter_key(existing) == normalize_filter_key(&filter))
             .cloned()
             .unwrap_or(filter);
-        if let std::collections::hash_map::Entry::Vacant(entry) = report.filters.entry(filter_key) {
+        if let std::collections::hash_map::Entry::Vacant(entry) = report.filters.entry(filter_key.clone()) {
             entry.insert(String::new());
             updated_filters = true;
         }
+        report.filter_settings.entry(filter_key).or_insert_with(FilterSettings::default);
     }
     for (filter, options) in discovered_filters.options {
         let filter_key = report
@@ -758,6 +759,7 @@ async fn main() -> Result<()> {
                 report_type: active_report_type_global.clone(),
                 filters: active_filters_global.clone(),
                 filter_options: existing_filter_options,
+                filter_settings: config.reports.get(active_report_name).map(|report| report.filter_settings.clone()).unwrap_or_default(),
                 start_date_key: existing_start_key,
                 end_date_key: existing_end_key,
                 download_path: existing_download_path,
@@ -862,6 +864,22 @@ async fn main() -> Result<()> {
         info!("YASWEB operation concurrency limit: {}", config.concurrency);
     }
 
+    // Resolve and validate every selected report before API authentication or Chrome startup.
+    let mut resolved_filters_by_report = HashMap::new();
+    for report_name in &active_report_names {
+        let report = config.reports.get(report_name).ok_or_else(|| {
+            anyhow::anyhow!("Report '{}' is not configured. Select a report with an existing configuration.", report_name)
+        })?;
+        let resolved = resolve_report_filters(report_name, report, &active_filters_global)?;
+        validate_report_date_range(
+            report_name,
+            Some(report),
+            start_date_str_global.as_deref(),
+            end_date_str_global.as_deref(),
+        )?;
+        resolved_filters_by_report.insert(report_name.clone(), resolved);
+    }
+
     let api_client = if config.api {
         info!("YASWEB execution mode: direct MIS API (Chrome will not be launched)");
         Some(Arc::new(ApiClient::connect(&config).await?))
@@ -872,7 +890,7 @@ async fn main() -> Result<()> {
 
     for active_report_name in active_report_names {
         let active_report_type = active_report_type_global.clone();
-        let active_filters = active_filters_global.clone();
+        let active_filters = resolved_filters_by_report.get(&active_report_name).cloned().unwrap_or_default();
         let start_date_str = start_date_str_global.clone();
         let end_date_str = end_date_str_global.clone();
         let cli_download_path = cli_download_path.clone();
@@ -899,9 +917,7 @@ async fn main() -> Result<()> {
                 if active_report_type.is_empty() {
                     active_report_type = cached.report_type.clone();
                 }
-                if active_filters.is_empty() {
-                    active_filters = cached.filters.clone();
-                }
+
             } else {
                 error!(
                     "Report '{}' not found in config and no --type/--filters provided via CLI.",
@@ -930,13 +946,6 @@ async fn main() -> Result<()> {
 
                     let mut run_filters = active_filters.clone();
                     let report_conf_opt = config.reports.get(&active_report_name);
-                    validate_report_date_range(
-                        &active_report_name,
-                        report_conf_opt,
-                        start_date_str.as_deref(),
-                        end_date_str.as_deref(),
-                    )?;
-
                     // Map the global --start-date and --end-date values into the respective internal report filters
                     // Map the requested dates into the report's configured filter formats.
                     let s_dt = {
@@ -1396,6 +1405,7 @@ mod tests_yasweb_finalization {
                         "Hospital".to_string(),
                         vec!["Fakeeh".to_string(), "Neom".to_string()],
                     )]),
+                filter_settings: HashMap::new(),
                     start_date_key: None,
                     end_date_key: None,
                     download_path: None,
@@ -1427,6 +1437,7 @@ mod tests_yasweb_finalization {
             report_type: "Report Manager".to_string(),
             filters: HashMap::from([("Hospital".to_string(), String::new())]),
             filter_options: HashMap::from([("Hospital".to_string(), options)]),
+                filter_settings: HashMap::new(),
             start_date_key: None,
             end_date_key: None,
             download_path: None,
@@ -1483,6 +1494,7 @@ mod tests_yasweb_finalization {
                             "Hospital".to_string(),
                             vec!["Fakeeh".to_string(), "Neom".to_string()],
                         )]),
+                filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1494,6 +1506,7 @@ mod tests_yasweb_finalization {
                         report_type: "Report Manager".to_string(),
                         filters: HashMap::from([("Hospital".to_string(), String::new())]),
                         filter_options: HashMap::new(),
+                filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1583,6 +1596,7 @@ mod tests_yasweb_finalization {
                         report_type: "Standard Report".to_string(),
                         filters: HashMap::from([("HOSPITAL".to_string(), String::new())]),
                         filter_options: std::collections::HashMap::new(),
+                filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1594,6 +1608,7 @@ mod tests_yasweb_finalization {
                         report_type: "Standard Report".to_string(),
                         filters: std::collections::HashMap::new(),
                         filter_options: std::collections::HashMap::new(),
+                filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1668,6 +1683,7 @@ mod tests_yasweb_finalization {
             report_type: "Report Manager".to_string(),
             filters: HashMap::new(),
             filter_options: HashMap::new(),
+                filter_settings: HashMap::new(),
             start_date_key: Some(yasweb_app::yasweb::config::DateKeyConfig {
                 key: "From Date".to_string(),
                 format: "%d-%b-%Y".to_string(),
@@ -1701,6 +1717,7 @@ mod tests_yasweb_finalization {
             report_type: "Report Manager".to_string(),
             filters: HashMap::new(),
             filter_options: HashMap::new(),
+                filter_settings: HashMap::new(),
             start_date_key: Some(yasweb_app::yasweb::config::DateKeyConfig {
                 key: "From Date".to_string(),
                 format: "%d-%b-%Y".to_string(),
