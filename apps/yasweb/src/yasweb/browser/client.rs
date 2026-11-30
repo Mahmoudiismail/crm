@@ -4,6 +4,7 @@ use headless_chrome::{
     protocol::cdp::{types::Event, Network, Runtime},
     Browser, Tab,
 };
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tracing::{info, trace, warn};
@@ -65,9 +66,9 @@ pub fn enable_network_logging(
     tab.enable_log()
         .context("Failed to enable browser log domain")?;
     let network_enable = serde_json::from_value::<Network::Enable>(serde_json::json!({
-        "maxTotalBufferSize": 100_000_000,
-        "maxResourceBufferSize": 50_000_000,
-        "maxPostDataSize": 50_000_000
+        "maxTotalBufferSize": 32_000_000,
+        "maxResourceBufferSize": 16_000_000,
+        "maxPostDataSize": 16_000_000
     }))
     .context("Could not build CDP Network.enable parameters")?;
     tab.call_method(network_enable)
@@ -76,6 +77,7 @@ pub fn enable_network_logging(
         .context("Failed to enable browser runtime exception events")?;
 
     let weak_tab = Arc::downgrade(tab);
+    let response_mime_types = Arc::new(Mutex::new(HashMap::<String, String>::new()));
     let events = tab
         .add_event_listener(Arc::new(move |event: &Event| match event {
             Event::NetworkRequestWillBeSent(req) => {
@@ -91,6 +93,11 @@ pub fn enable_network_logging(
                 );
             }
             Event::NetworkResponseReceived(res) => {
+                let request_key = format!("{:?}", res.params.request_id);
+                response_mime_types
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .insert(request_key, res.params.response.mime_type.clone());
                 let response = serde_json::to_value(&res.params.response)
                     .map(|value| redact_json(&value))
                     .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
@@ -167,6 +174,29 @@ pub fn enable_network_logging(
             Event::NetworkLoadingFinished(finished) => {
                 let request_id = finished.params.request_id.clone();
                 let encoded_data_length = finished.params.encoded_data_length;
+                let request_key = format!("{:?}", request_id);
+                let mime_type = response_mime_types
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .remove(&request_key)
+                    .unwrap_or_default();
+                let is_textual = mime_type.is_empty()
+                    || mime_type.starts_with("text/")
+                    || mime_type.contains("json")
+                    || mime_type.contains("xml")
+                    || mime_type.contains("javascript")
+                    || mime_type.contains("x-www-form-urlencoded");
+                if !is_textual {
+                    trace!(
+                        target: "yasweb::browser_network",
+                        event = "response_body_skipped",
+                        request_id = ?request_id,
+                        mime_type,
+                        encoded_data_length,
+                        "YASWEB BROWSER BINARY RESPONSE BODY SUMMARIZED"
+                    );
+                    return;
+                }
                 let tab_ref = weak_tab.clone();
                 std::thread::spawn(move || {
                     let Some(tab) = tab_ref.upgrade() else {
