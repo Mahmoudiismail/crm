@@ -155,7 +155,7 @@ The logs are detailed application logs, **not a Rust-generated HAR file**. Brows
 
 ### Credential and data handling
 
-Credential-like JSON fields (passwords, tokens, authorization values, cookies, secrets, and session IDs) and sensitive HTTP header values are redacted before logging. The encrypted SignIn wire body is omitted; its structured payload is logged only after credential redaction. Binary bodies are represented by their byte count.
+Credential-like JSON fields (passwords, tokens, authorization values, cookies, secrets, and session IDs) and sensitive HTTP header values are redacted before logging. The encrypted SignIn wire body is omitted; its structured payload is logged only after credential redaction. Binary bodies are represented by their byte count. Non-JSON browser POST bodies are omitted with their character count because the recorder cannot safely identify embedded credentials in arbitrary form/binary payloads.
 
 Redaction does not identify every possible patient or business-data field. Request/response bodies and HTML snapshots may therefore contain patient information, employee identifiers, filters, or report rows. Store diagnostic output on a trusted local machine, restrict access, inspect it before sharing, and never commit diagnostic bundles to Git. The PowerShell runner does not upload data anywhere.
 
