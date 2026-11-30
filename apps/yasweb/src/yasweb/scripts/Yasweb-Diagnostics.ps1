@@ -18,25 +18,72 @@ function Get-LatestRunDirectory {
     if (-not (Test-Path -LiteralPath $OutputRoot)) {
         throw "Diagnostics directory does not exist: $OutputRoot"
     }
+
     $latest = Get-ChildItem -LiteralPath $OutputRoot -Directory |
         Sort-Object LastWriteTimeUtc -Descending |
         Select-Object -First 1
-    if ($null -eq $latest) { throw "No diagnostic run directories were found." }
+    if ($null -eq $latest) {
+        throw "No diagnostic run directories were found."
+    }
     return $latest.FullName
 }
 
 function Export-DiagnosticBundle {
     param([Parameter(Mandatory = $true)][string]$Directory)
+
     $zipPath = "$Directory.zip"
-    if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+    if (Test-Path -LiteralPath $zipPath) {
+        Remove-Item -LiteralPath $zipPath -Force
+    }
     Compress-Archive -Path (Join-Path $Directory "*") -DestinationPath $zipPath -Force
     Write-Host "Diagnostic bundle: $zipPath"
     return $zipPath
 }
 
+function Write-DiagnosticSummary {
+    param(
+        [Parameter(Mandatory = $true)][string]$Directory,
+        [string]$OutputPath = (Join-Path $Directory "summary.txt")
+    )
+
+    $files = Get-ChildItem -LiteralPath $Directory -File -Recurse
+    $patterns = @(
+        "YASWEB HTTP REQUEST",
+        "YASWEB HTTP RESPONSE",
+        "YASWEB BROWSER NETWORK REQUEST",
+        "YASWEB BROWSER NETWORK RESPONSE",
+        "YASWEB BROWSER NETWORK RESPONSE BODY",
+        "YASWEB.*FAILED",
+        "ERROR",
+        "WARN",
+        "validation"
+    )
+
+    $matchedLines = foreach ($file in $files) {
+        Select-String -LiteralPath $file.FullName -Pattern $patterns -CaseSensitive:$false |
+            ForEach-Object {
+                "{0}:{1}: {2}" -f $file.Name, $_.LineNumber, $_.Line.Trim()
+            }
+    }
+
+    @(
+        "YASWEB DIAGNOSTIC SUMMARY"
+        "Directory: $Directory"
+        "Generated: $([DateTime]::Now.ToString('o'))"
+        "Files:"
+        ($files | ForEach-Object { " - {0} ({1} bytes)" -f $_.Name, $_.Length })
+        ""
+        "Important TRACE / WARN / ERROR entries:"
+        $matchedLines
+    ) | Set-Content -LiteralPath $OutputPath -Encoding UTF8
+
+    Write-Host "Summary written: $OutputPath"
+}
+
 function Invoke-DiagnosticRun {
     $exe = (Resolve-Path -LiteralPath $ExecutablePath).Path
     $exeDirectory = Split-Path -Parent $exe
+
     if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
         $ConfigPath = Join-Path $exeDirectory "yasweb_config.json"
     }
@@ -50,24 +97,36 @@ function Invoke-DiagnosticRun {
     $logPath = Join-Path $exeDirectory "yasweb.log"
     $logStartOffset = if (Test-Path -LiteralPath $logPath) {
         (Get-Item -LiteralPath $logPath).Length
-    } else { 0L }
+    } else {
+        0L
+    }
 
-    # Use a temporary config copy to force maximum file and console verbosity without
-    # modifying the user's real configuration. The temporary copy is deleted afterwards.
-    $tempConfig = Join-Path ([IO.Path]::GetTempPath()) ("yasweb-diagnostics-" + [Guid]::NewGuid().ToString("N") + ".json")
+    # Force TRACE for this run without changing the user's real configuration.
+    # The temporary copy contains credentials, so it stays in the OS temp directory
+    # and is deleted in the finally block.
+    $tempConfig = Join-Path ([IO.Path]::GetTempPath()) (
+        "yasweb-diagnostics-" + [Guid]::NewGuid().ToString("N") + ".json"
+    )
+
     try {
         $configObject = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
         $configObject | Add-Member -NotePropertyName log_file_level -NotePropertyValue "TRACE" -Force
         $configObject | Add-Member -NotePropertyName log_stdout_level -NotePropertyValue "TRACE" -Force
         $configObject | Add-Member -NotePropertyName save_html_diagnostics -NotePropertyValue $true -Force
+
         $tempConfigJson = $configObject | ConvertTo-Json -Depth 100
-        [IO.File]::WriteAllText($tempConfig, $tempConfigJson, ([System.Text.UTF8Encoding]::new($false)))
+        [IO.File]::WriteAllText(
+            $tempConfig,
+            $tempConfigJson,
+            ([System.Text.UTF8Encoding]::new($false))
+        )
 
         $runArgs = @("--config", $tempConfig) + $Arguments
-        $stdoutPath = Join-Path $runDirectory "console.log"
+        $consolePath = Join-Path $runDirectory "console.log"
+
         Push-Location $exeDirectory
         try {
-            & $exe @runArgs *> $stdoutPath
+            & $exe @runArgs *> $consolePath
             $exitCode = $LASTEXITCODE
         } finally {
             Pop-Location
@@ -79,13 +138,24 @@ function Invoke-DiagnosticRun {
     }
 
     $endedUtc = [DateTime]::UtcNow
+
+    # Copy only the bytes appended by this run, so old runs do not contaminate the bundle.
     if (Test-Path -LiteralPath $logPath) {
-        $source = [IO.File]::Open($logPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $source = [IO.File]::Open(
+            $logPath,
+            [IO.FileMode]::Open,
+            [IO.FileAccess]::Read,
+            [IO.FileShare]::ReadWrite
+        )
         try {
             if ($source.Length -ge $logStartOffset) {
                 [void]$source.Seek($logStartOffset, [IO.SeekOrigin]::Begin)
-                $destination = [IO.File]::Create(Join-Path $runDirectory "yasweb.log")
-                try { $source.CopyTo($destination) } finally { $destination.Dispose() }
+                $destination = [IO.File]::Create((Join-Path $runDirectory "yasweb.log"))
+                try {
+                    $source.CopyTo($destination)
+                } finally {
+                    $destination.Dispose()
+                }
             } else {
                 Copy-Item -LiteralPath $logPath -Destination (Join-Path $runDirectory "yasweb.log") -Force
             }
@@ -94,10 +164,12 @@ function Invoke-DiagnosticRun {
         }
     }
 
+    # Collect only HTML snapshots created or updated during this run.
     $htmlSource = Join-Path $exeDirectory "debug_html"
     if (Test-Path -LiteralPath $htmlSource) {
         $htmlDestination = Join-Path $runDirectory "debug_html"
         New-Item -ItemType Directory -Path $htmlDestination -Force | Out-Null
+
         Get-ChildItem -LiteralPath $htmlSource -File -Recurse |
             Where-Object { $_.LastWriteTimeUtc -ge $startedUtc } |
             ForEach-Object {
@@ -107,6 +179,16 @@ function Invoke-DiagnosticRun {
                 Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
             }
     }
+
+    $safeArguments = @(
+        foreach ($argument in $Arguments) {
+            if ($argument -match '^--[^=]+$') {
+                $argument
+            } else {
+                "[ARG_VALUE_REDACTED]"
+            }
+        }
+    )
 
     [ordered]@{
         run_id = $stamp
@@ -119,126 +201,16 @@ function Invoke-DiagnosticRun {
         file_log_level = "TRACE"
         console_log_level = "TRACE"
         html_diagnostics = $true
-        arguments = @($Arguments | ForEach-Object {
-            if ($_ -match '^--[^=]+
+        arguments = $safeArguments
         note = "Review report data and HTML snapshots for sensitive business or patient information before sharing."
-    } | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $runDirectory "run.json") -Encoding UTF8
+    } | ConvertTo-Json -Depth 20 |
+        Set-Content -LiteralPath (Join-Path $runDirectory "run.json") -Encoding UTF8
 
-    $summaryPath = Join-Path $runDirectory "summary.txt"
-    Write-DiagnosticSummary -Directory $runDirectory -OutputPath $summaryPath
+    Write-DiagnosticSummary -Directory $runDirectory
     [void](Export-DiagnosticBundle -Directory $runDirectory)
+
     Write-Host "Run exit code: $exitCode"
     Write-Host "Run directory: $runDirectory"
-}
-
-function Write-DiagnosticSummary {
-    param(
-        [Parameter(Mandatory = $true)][string]$Directory,
-        [string]$OutputPath = (Join-Path $Directory "summary.txt")
-    )
-    $files = Get-ChildItem -LiteralPath $Directory -File -Recurse |
-        Where-Object { $_.Extension -in @(".log", ".txt") }
-    $patterns = @(
-        "YASWEB HTTP REQUEST",
-        "YASWEB HTTP RESPONSE",
-        "YASWEB BROWSER NETWORK REQUEST",
-        "YASWEB BROWSER NETWORK RESPONSE",
-        "YASWEB BROWSER NETWORK RESPONSE BODY",
-        "YASWEB.*FAILED",
-        "ERROR",
-        "WARN",
-        "validation"
-    )
-    $matches = foreach ($file in $files) {
-        Select-String -LiteralPath $file.FullName -Pattern $patterns -CaseSensitive:$false |
-            ForEach-Object {
-                "{0}:{1}: {2}" -f $file.Name, $_.LineNumber, $_.Line.Trim()
-            }
-    }
-    @(
-        "YASWEB DIAGNOSTIC SUMMARY"
-        "Directory: $Directory"
-        "Generated: $([DateTime]::Now.ToString('o'))"
-        "Files:"
-        ($files | ForEach-Object { " - {0} ({1} bytes)" -f $_.Name, $_.Length })
-        ""
-        "Important TRACE / WARN / ERROR entries:"
-        $matches
-    ) | Set-Content -LiteralPath $OutputPath -Encoding UTF8
-    Write-Host "Summary written: $OutputPath"
-}
-
-switch ($Action) {
-    "Run" {
-        Invoke-DiagnosticRun
-    }
-    "Collect" {
-        if ([string]::IsNullOrWhiteSpace($RunDirectory)) {
-            $RunDirectory = Get-LatestRunDirectory
-        }
-        if (-not (Test-Path -LiteralPath $RunDirectory)) {
-            throw "Run directory does not exist: $RunDirectory"
-        }
-        Write-DiagnosticSummary -Directory $RunDirectory
-        [void](Export-DiagnosticBundle -Directory $RunDirectory)
-    }
-    "Analyze" {
-        if ([string]::IsNullOrWhiteSpace($RunDirectory)) {
-            $RunDirectory = Get-LatestRunDirectory
-        }
-        if (-not (Test-Path -LiteralPath $RunDirectory)) {
-            throw "Run directory does not exist: $RunDirectory"
-        }
-        Write-DiagnosticSummary -Directory $RunDirectory
-    }
-}
-) { $_ } else { '[ARG_VALUE_REDACTED]' }
-        })
-        note = "Review report data and HTML snapshots for sensitive business or patient information before sharing."
-    } | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $runDirectory "run.json") -Encoding UTF8
-
-    $summaryPath = Join-Path $runDirectory "summary.txt"
-    Write-DiagnosticSummary -Directory $runDirectory -OutputPath $summaryPath
-    [void](Export-DiagnosticBundle -Directory $runDirectory)
-    Write-Host "Run exit code: $exitCode"
-    Write-Host "Run directory: $runDirectory"
-}
-
-function Write-DiagnosticSummary {
-    param(
-        [Parameter(Mandatory = $true)][string]$Directory,
-        [string]$OutputPath = (Join-Path $Directory "summary.txt")
-    )
-    $files = Get-ChildItem -LiteralPath $Directory -File -Recurse |
-        Where-Object { $_.Extension -in @(".log", ".txt") }
-    $patterns = @(
-        "YASWEB HTTP REQUEST",
-        "YASWEB HTTP RESPONSE",
-        "YASWEB BROWSER NETWORK REQUEST",
-        "YASWEB BROWSER NETWORK RESPONSE",
-        "YASWEB BROWSER NETWORK RESPONSE BODY",
-        "YASWEB.*FAILED",
-        "ERROR",
-        "WARN",
-        "validation"
-    )
-    $matches = foreach ($file in $files) {
-        Select-String -LiteralPath $file.FullName -Pattern $patterns -CaseSensitive:$false |
-            ForEach-Object {
-                "{0}:{1}: {2}" -f $file.Name, $_.LineNumber, $_.Line.Trim()
-            }
-    }
-    @(
-        "YASWEB DIAGNOSTIC SUMMARY"
-        "Directory: $Directory"
-        "Generated: $([DateTime]::Now.ToString('o'))"
-        "Files:"
-        ($files | ForEach-Object { " - {0} ({1} bytes)" -f $_.Name, $_.Length })
-        ""
-        "Important TRACE / WARN / ERROR entries:"
-        $matches
-    ) | Set-Content -LiteralPath $OutputPath -Encoding UTF8
-    Write-Host "Summary written: $OutputPath"
 }
 
 switch ($Action) {
