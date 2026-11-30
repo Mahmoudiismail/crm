@@ -1,12 +1,12 @@
-use std::path::PathBuf;
-
-use crm_tool::script_manager::ScriptManager;
-
 //! Shared redaction and formatting helpers for maximum-detail Yasweb diagnostics.
 //!
 //! Diagnostic logs intentionally retain request/response payload structure, but credential-like
 //! fields are redacted before serialization. Report payloads can still contain sensitive business
 //! or patient information; keep diagnostic bundles local and share them only after review.
+
+use std::path::PathBuf;
+
+use crm_tool::script_manager::ScriptManager;
 
 use reqwest::header::HeaderMap;
 use serde_json::{Map, Value};
@@ -137,20 +137,16 @@ pub fn format_body(body: &[u8], encrypted: bool) -> String {
 /// Redacts credential-like query parameter values without removing useful parameter names.
 pub fn redact_url(url: &reqwest::Url) -> String {
     let mut safe = url.clone();
-    let pairs = url
-        .query_pairs()
-        .map(|(key, value)| {
+    if url.query().is_some() {
+        safe.set_query(None);
+        safe.query_pairs_mut().extend_pairs(url.query_pairs().map(|(key, value)| {
             let value = if is_sensitive_key(&key) {
                 REDACTED.to_string()
             } else {
                 value.into_owned()
             };
             (key.into_owned(), value)
-        })
-        .collect::<Vec<_>>();
-    if url.query().is_some() {
-        safe.set_query(None);
-        safe.query_pairs_mut().extend_pairs(pairs);
+        }));
     }
     safe.to_string()
 }
