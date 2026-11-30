@@ -101,40 +101,17 @@ function Invoke-DiagnosticRun {
         0L
     }
 
-    # Force TRACE for this run without changing the user's real configuration.
-    # The temporary copy contains credentials, so it stays in the OS temp directory
-    # and is deleted in the finally block.
-    $tempConfig = Join-Path ([IO.Path]::GetTempPath()) (
-        "yasweb-diagnostics-" + [Guid]::NewGuid().ToString("N") + ".json"
-    )
+    # --diagnostics forces file + console TRACE and enables browser HTML snapshots.
+    # The user's original configuration remains in place.
+    $runArgs = @("--config", $config, "--diagnostics") + $Arguments
+    $consolePath = Join-Path $runDirectory "console.log"
 
+    Push-Location $exeDirectory
     try {
-        $configObject = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
-        $configObject | Add-Member -NotePropertyName log_file_level -NotePropertyValue "TRACE" -Force
-        $configObject | Add-Member -NotePropertyName log_stdout_level -NotePropertyValue "TRACE" -Force
-        $configObject | Add-Member -NotePropertyName save_html_diagnostics -NotePropertyValue $true -Force
-
-        $tempConfigJson = $configObject | ConvertTo-Json -Depth 100
-        [IO.File]::WriteAllText(
-            $tempConfig,
-            $tempConfigJson,
-            ([System.Text.UTF8Encoding]::new($false))
-        )
-
-        $runArgs = @("--config", $tempConfig) + $Arguments
-        $consolePath = Join-Path $runDirectory "console.log"
-
-        Push-Location $exeDirectory
-        try {
-            & $exe @runArgs *> $consolePath
-            $exitCode = $LASTEXITCODE
-        } finally {
-            Pop-Location
-        }
+        & $exe @runArgs *> $consolePath
+        $exitCode = $LASTEXITCODE
     } finally {
-        if (Test-Path -LiteralPath $tempConfig) {
-            Remove-Item -LiteralPath $tempConfig -Force
-        }
+        Pop-Location
     }
 
     $endedUtc = [DateTime]::UtcNow
