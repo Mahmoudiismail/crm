@@ -461,7 +461,10 @@ fn persist_discovered_filters(
             entry.insert(String::new());
             updated_filters = true;
         }
-        report.filter_settings.entry(filter_key).or_insert_with(FilterSettings::default);
+        if let std::collections::hash_map::Entry::Vacant(entry) = report.filter_settings.entry(filter_key) {
+            entry.insert(FilterSettings::default());
+            updated_filters = true;
+        }
     }
     for (filter, options) in discovered_filters.options {
         let filter_key = report
