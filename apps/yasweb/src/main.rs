@@ -770,26 +770,33 @@ async fn main() -> Result<()> {
     for active_report_name in &active_report_names {
         if !active_report_type_global.is_empty() || !active_filters_global.is_empty() {
             let (
+                existing_report_type,
+                mut existing_filters,
                 existing_start_key,
                 existing_end_key,
                 existing_download_path,
                 existing_filter_options,
+                existing_filter_settings,
             ) = if let Some(existing) = config.reports.get(active_report_name) {
                 (
+                    existing.report_type.clone(),
+                    existing.filters.clone(),
                     existing.start_date_key.clone(),
                     existing.end_date_key.clone(),
                     existing.download_path.clone(),
                     existing.filter_options.clone(),
+                    existing.filter_settings.clone(),
                 )
             } else {
-                (None, None, None, HashMap::new())
+                (String::new(), HashMap::new(), None, None, None, HashMap::new(), HashMap::new())
             };
+            existing_filters.extend(active_filters_global.clone());
 
             let report_conf = ReportConfig {
-                report_type: active_report_type_global.clone(),
-                filters: active_filters_global.clone(),
+                report_type: if active_report_type_global.is_empty() { existing_report_type } else { active_report_type_global.clone() },
+                filters: existing_filters,
                 filter_options: existing_filter_options,
-                filter_settings: config.reports.get(active_report_name).map(|report| report.filter_settings.clone()).unwrap_or_default(),
+                filter_settings: existing_filter_settings,
                 start_date_key: existing_start_key,
                 end_date_key: existing_end_key,
                 download_path: existing_download_path,
@@ -833,14 +840,14 @@ async fn main() -> Result<()> {
                             existing.report_type = report_type.clone();
                         }
                         if !filters.is_empty() {
-                            existing.filters = filters.clone();
+                            existing.filters.extend(filters.clone());
                         }
                     } else if let Some(mut report) = runtime_reports.get(&report_name).cloned() {
                         if !report_type.is_empty() {
                             report.report_type = report_type.clone();
                         }
                         if !filters.is_empty() {
-                            report.filters = filters.clone();
+                            report.filters.extend(filters.clone());
                         }
                         latest.reports.insert(report_name, report);
                     }
