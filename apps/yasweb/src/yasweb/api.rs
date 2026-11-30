@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 use tracing::{info, trace, warn};
 
-use crate::yasweb::config::{DiscoveredReportFilters, YaswebConfig};
+use crate::yasweb::config::{DiscoveredReportFilters, FilterSettings, YaswebConfig};
 use crate::yasweb::diagnostics::{format_body, redact_headers, redact_url};
 
 const AUTH_PORT: u16 = 8036;
@@ -826,6 +826,7 @@ impl ApiClient {
         report_name: &str,
         report_type: &str,
         configured_filters: &HashMap<String, String>,
+        filter_settings: Option<&HashMap<String, FilterSettings>>,
     ) -> Result<ApiReportResult> {
         let session = self.session.lock().await.clone();
         let report_mode = report_mode(report_type)?;
@@ -926,11 +927,24 @@ impl ApiClient {
                 .unwrap_or("Yasweb rejected report filter metadata");
             bail!("{}", message);
         }
-        let _ = apply_filter_values(&mut report_filters, configured_filters, &session, false)?;
+        let empty_settings = HashMap::new();
+        let filter_settings = filter_settings.unwrap_or(&empty_settings);
+        let _ = apply_filter_values(
+            &mut report_filters,
+            configured_filters,
+            filter_settings,
+            &session,
+            false,
+        )?;
         self.load_related_filter_options(&mut report_filters, &session)
             .await?;
-        let discovered_filters =
-            apply_filter_values(&mut report_filters, configured_filters, &session, true)?;
+        let discovered_filters = apply_filter_values(
+            &mut report_filters,
+            configured_filters,
+            filter_settings,
+            &session,
+            true,
+        )?;
         trace!(
             target: "yasweb::workflow",
             event = "report_filters_validated",
@@ -1342,6 +1356,7 @@ fn map_filter_value(
 fn apply_filter_values(
     filters: &mut [Value],
     configured: &HashMap<String, String>,
+    configured_settings: &HashMap<String, FilterSettings>,
     session: &ApiSession,
     validate_required: bool,
 ) -> Result<DiscoveredReportFilters> {
@@ -1386,7 +1401,12 @@ fn apply_filter_values(
             .get("controlTypeId")
             .and_then(Value::as_i64)
             .unwrap_or_default();
-        let mandatory = is_mandatory(&snapshot);
+        // Explicit per-report settings override MIS metadata; unset settings inherit it.
+        let configured_mandatory = configured_settings
+            .iter()
+            .find(|(key, _)| normalized_names.contains(&normalize_key(key)))
+            .and_then(|(_, settings)| settings.mandatory);
+        let mandatory = configured_mandatory.unwrap_or_else(|| is_mandatory(&snapshot));
         let hospital_filter = is_hospital_filter(&snapshot);
         let mut stored_value = snapshot.get("storedValue").cloned().unwrap_or(Value::Null);
         let mut stored_text = snapshot
@@ -1504,14 +1524,17 @@ fn apply_filter_values(
         }
     }
 
+    // Legacy/browser-only filter keys may remain in the per-report config.
+    // Empty values are harmless when the API metadata does not expose them;
+    // a non-empty value still requires an explicit API mapping.
     let unknown = configured
-        .keys()
-        .filter(|key| !consumed.contains(*key))
-        .cloned()
+        .iter()
+        .filter(|(key, value)| !consumed.contains(*key) && !value.trim().is_empty())
+        .map(|(key, _)| key.to_string())
         .collect::<Vec<_>>();
     if !unknown.is_empty() {
         bail!(
-            "Configured Yasweb filters were not found in API metadata: {}",
+            "Configured Yasweb filters have values but were not found in API metadata: {}",
             unknown.join(", ")
         );
     }
@@ -1943,12 +1966,66 @@ mod tests {
             ("FromDate".to_string(), "30-Nov-2026".to_string()),
             ("ToDate".to_string(), "30-Nov-2026".to_string()),
         ]);
-        let discovered = apply_filter_values(&mut filters, &configured, &session, true).unwrap();
+        let discovered =
+            apply_filter_values(&mut filters, &configured, &HashMap::new(), &session, true)
+                .unwrap();
         assert_eq!(filters[0]["storedValue"], "1");
         assert_eq!(filters[0]["storedValueText"], "Default Hospital");
         assert_eq!(filters[1]["storedValue"], "2026-11-30T00:00:00.000Z");
         assert_eq!(filters[2]["storedValue"], "2026-11-30T23:59:59.999Z");
         assert_eq!(discovered.names.len(), 3);
+    }
+
+    #[test]
+    fn empty_api_unknown_config_filters_are_ignored_but_non_empty_values_fail() {
+        let session = ApiSession {
+            employee_id: "00003245".to_string(),
+            site_name: "Default Hospital".to_string(),
+            hospital_id: 1,
+            access_token: "test-token".to_string(),
+            generation: 0,
+        };
+        let mut metadata = vec![json!({
+            "labelName": "Hospital",
+            "spParamsName": "SITE",
+            "keyField": "HOSPITAL_ID",
+            "valueField": "NAME",
+            "controlTypeId": 8,
+            "isMandatory": false,
+            "storedValue": null,
+            "storedValueText": null,
+            "parameterSelectionData": [
+                {"HOSPITAL_ID": 1, "NAME": "Default Hospital"}
+            ]
+        })];
+        let empty_legacy = HashMap::from([
+            ("Hospital".to_string(), "Default Hospital".to_string()),
+            ("Region".to_string(), String::new()),
+            ("Reports".to_string(), String::new()),
+        ]);
+        assert!(apply_filter_values(
+            &mut metadata,
+            &empty_legacy,
+            &HashMap::new(),
+            &session,
+            true,
+        )
+        .is_ok());
+
+        let non_empty_legacy = HashMap::from([
+            ("Hospital".to_string(), "Default Hospital".to_string()),
+            ("Region".to_string(), "Jeddah".to_string()),
+        ]);
+        assert!(apply_filter_values(
+            &mut metadata,
+            &non_empty_legacy,
+            &HashMap::new(),
+            &session,
+            true,
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("Region"));
     }
 
     #[test]
@@ -1967,7 +2044,42 @@ mod tests {
             "isMandatory": true,
             "storedValue": null
         })];
-        assert!(apply_filter_values(&mut filters, &HashMap::new(), &session, true).is_err());
+        assert!(apply_filter_values(
+            &mut filters,
+            &HashMap::new(),
+            &HashMap::new(),
+            &session,
+            true
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn configured_optional_setting_overrides_api_metadata_mandatory_flag() {
+        let session = ApiSession {
+            employee_id: "00003245".to_string(),
+            site_name: "Default Hospital".to_string(),
+            hospital_id: 1,
+            access_token: "test-token".to_string(),
+            generation: 0,
+        };
+        let mut filters = vec![json!({
+            "labelName": "Department",
+            "spParamsName": "DEPARTMENT",
+            "controlTypeId": 1,
+            "isMandatory": true,
+            "storedValue": null
+        })];
+        let settings = HashMap::from([(
+            "Department".to_string(),
+            FilterSettings {
+                mandatory: Some(false),
+                default: None,
+            },
+        )]);
+        assert!(
+            apply_filter_values(&mut filters, &HashMap::new(), &settings, &session, true).is_ok()
+        );
     }
 
     #[test]

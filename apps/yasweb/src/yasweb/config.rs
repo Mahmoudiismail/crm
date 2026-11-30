@@ -37,6 +37,37 @@ impl YaswebConfig {
         let mut config_updated = false;
 
         for report in self.reports.values_mut() {
+            let configured_filter_keys = report
+                .filters
+                .keys()
+                .chain(report.filter_options.keys())
+                .cloned()
+                .collect::<Vec<_>>();
+            for filter_key in configured_filter_keys {
+                if let std::collections::hash_map::Entry::Vacant(entry) =
+                    report.filter_settings.entry(filter_key)
+                {
+                    entry.insert(FilterSettings::default());
+                    config_updated = true;
+                }
+            }
+            for date_key in report
+                .start_date_key
+                .iter()
+                .chain(report.end_date_key.iter())
+                .map(|key| &key.key)
+            {
+                if !report.filter_settings.contains_key(date_key) {
+                    report.filter_settings.insert(
+                        date_key.clone(),
+                        FilterSettings {
+                            mandatory: Some(true),
+                            default: None,
+                        },
+                    );
+                    config_updated = true;
+                }
+            }
             let force_standard_report_format = report.report_type == "Standard Report";
             let (default_start_fmt, default_end_fmt) = match report.report_type.as_str() {
                 "Report Manager" => ("%d-%b-%Y".to_string(), "%d-%b-%Y".to_string()),
@@ -73,6 +104,15 @@ impl YaswebConfig {
     }
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase")]
+pub struct FilterSettings {
+    #[serde(default)]
+    pub mandatory: Option<bool>,
+    #[serde(default)]
+    pub default: Option<String>,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ReportConfig {
     pub report_type: String,
@@ -80,6 +120,9 @@ pub struct ReportConfig {
     pub filters: HashMap<String, String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub filter_options: HashMap<String, Vec<String>>,
+    /// Per-filter validation and fallback settings; absent in legacy configs.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub filter_settings: HashMap<String, FilterSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_date_key: Option<DateKeyConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -92,6 +135,67 @@ pub struct ReportConfig {
 pub struct DiscoveredReportFilters {
     pub names: Vec<String>,
     pub options: HashMap<String, Vec<String>>,
+}
+
+/// Resolve explicit runtime values over saved values and defaults, then validate
+/// every mandatory filter before either execution engine is started.
+pub fn resolve_report_filters(
+    report_name: &str,
+    report: &ReportConfig,
+    overrides: &HashMap<String, String>,
+) -> anyhow::Result<HashMap<String, String>> {
+    fn normalized(value: &str) -> String {
+        value
+            .replace('_', " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let mut resolved = report.filters.clone();
+    for (key, value) in overrides {
+        let existing = resolved
+            .keys()
+            .find(|candidate| normalized(candidate) == normalized(key))
+            .cloned()
+            .unwrap_or_else(|| key.clone());
+        resolved.insert(existing, value.clone());
+    }
+
+    for (key, settings) in &report.filter_settings {
+        let actual_key = resolved
+            .keys()
+            .find(|candidate| normalized(candidate) == normalized(key))
+            .cloned()
+            .unwrap_or_else(|| key.clone());
+        let current = resolved
+            .get(&actual_key)
+            .map(String::as_str)
+            .unwrap_or_default();
+        if current.trim().is_empty() {
+            if let Some(default) = settings
+                .default
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+            {
+                resolved.insert(actual_key.clone(), default.to_string());
+            }
+        }
+        if settings.mandatory.unwrap_or(false)
+            && resolved
+                .get(&actual_key)
+                .is_none_or(|value| value.trim().is_empty())
+        {
+            anyhow::bail!(
+                "Yasweb report '{}' cannot start: mandatory filter '{}' has no value and no non-empty Default.",
+                report_name,
+                key
+            );
+        }
+    }
+
+    Ok(resolved)
 }
 
 impl DiscoveredReportFilters {
@@ -240,6 +344,7 @@ mod tests {
             serde_json::from_str(r#"{"report_type":"Report Manager","filters":{"Hospital":""}}"#)
                 .unwrap();
         assert!(report.filter_options.is_empty());
+        assert!(report.filter_settings.is_empty());
     }
 
     #[test]
@@ -293,6 +398,7 @@ mod tests {
                 report_type: report_type.to_string(),
                 filters: HashMap::new(),
                 filter_options: HashMap::new(),
+                filter_settings: HashMap::new(),
                 start_date_key: Some(DateKeyConfig {
                     key: "FromDate".to_string(),
                     format: start_format.to_string(),
@@ -353,10 +459,15 @@ mod tests {
     #[test]
     fn explicit_date_formats_are_preserved_for_other_report_types() {
         let mut config = report_with_date_keys("Custom Report", "dd-mm-yyyy", "yyyy/mm/dd");
-        assert!(!config.finalize_runtime_fields());
+        // Legacy date keys are migrated to mandatory filter settings even when
+        // their explicit formats are already populated.
+        assert!(config.finalize_runtime_fields());
         let report = &config.reports["Example"];
         assert_eq!(report.start_date_key.as_ref().unwrap().format, "dd-mm-yyyy");
         assert_eq!(report.end_date_key.as_ref().unwrap().format, "yyyy/mm/dd");
+        assert_eq!(report.filter_settings["FromDate"].mandatory, Some(true));
+        assert_eq!(report.filter_settings["ToDate"].mandatory, Some(true));
+        assert!(!config.finalize_runtime_fields());
     }
 
     #[test]
@@ -385,6 +496,113 @@ mod tests {
         let restored: ReportConfig = serde_json::from_str(&serialized).unwrap();
         assert!(restored.filters.contains_key("Hospital"));
         assert_eq!(restored.filters["Hospital"], "");
+    }
+
+    #[test]
+    fn legacy_filter_settings_migrate_idempotently_without_changing_values_or_options() {
+        let mut config: YaswebConfig = serde_json::from_str(
+            r#"{"url":"https://example.test/","username":"test","reports":{"OPD":{"report_type":"Report Manager","filters":{"Hospital":"Fakeeh","Region":""},"filter_options":{"Hospital":["Fakeeh","Neom"]}}}}"#,
+        ).unwrap();
+        assert!(config.finalize_runtime_fields());
+        let report = &config.reports["OPD"];
+        assert_eq!(report.filters["Hospital"], "Fakeeh");
+        assert_eq!(report.filter_options["Hospital"], vec!["Fakeeh", "Neom"]);
+        assert_eq!(report.filter_settings["Hospital"].mandatory, None);
+        assert_eq!(report.filter_settings["Hospital"].default, None);
+        let serialized = serde_json::to_value(&config).unwrap();
+        assert_eq!(
+            serialized["reports"]["OPD"]["filter_settings"]["Hospital"]["Mandatory"],
+            serde_json::Value::Null
+        );
+        assert_eq!(
+            serialized["reports"]["OPD"]["filter_settings"]["Hospital"]["Default"],
+            serde_json::Value::Null
+        );
+        let restored: YaswebConfig = serde_json::from_value(serialized).unwrap();
+        assert_eq!(
+            restored.reports["OPD"].filter_settings["Hospital"].mandatory,
+            None
+        );
+        assert!(!config.finalize_runtime_fields());
+    }
+
+    #[test]
+    fn filter_settings_use_mandatory_and_default_config_keys() {
+        let value = serde_json::to_value(FilterSettings {
+            mandatory: Some(true),
+            default: Some("Fakeeh".to_string()),
+        })
+        .unwrap();
+        assert_eq!(value["Mandatory"], true);
+        assert_eq!(value["Default"], "Fakeeh");
+    }
+
+    #[test]
+    fn legacy_date_keys_migrate_to_mandatory_filter_settings() {
+        let mut config = report_with_date_keys("Report Manager", "", "");
+        assert!(config.finalize_runtime_fields());
+        let report = &config.reports["Example"];
+        assert_eq!(report.filter_settings["FromDate"].mandatory, Some(true));
+        assert_eq!(report.filter_settings["ToDate"].mandatory, Some(true));
+    }
+
+    #[test]
+    fn mandatory_filter_uses_default_and_explicit_value_takes_precedence() {
+        let report = ReportConfig {
+            report_type: "Report Manager".to_string(),
+            filters: HashMap::from([("Hospital".to_string(), String::new())]),
+            filter_options: HashMap::new(),
+            filter_settings: HashMap::from([(
+                "Hospital".to_string(),
+                FilterSettings {
+                    mandatory: Some(true),
+                    default: Some("Fakeeh".to_string()),
+                },
+            )]),
+            start_date_key: None,
+            end_date_key: None,
+            download_path: None,
+        };
+        let resolved = resolve_report_filters("OPD", &report, &HashMap::new()).unwrap();
+        assert_eq!(resolved["Hospital"], "Fakeeh");
+        let explicit = resolve_report_filters(
+            "OPD",
+            &report,
+            &HashMap::from([("Hospital".to_string(), "Neom".to_string())]),
+        )
+        .unwrap();
+        assert_eq!(explicit["Hospital"], "Neom");
+    }
+
+    #[test]
+    fn mandatory_filter_without_value_or_default_fails_and_optional_empty_is_allowed() {
+        let mandatory = ReportConfig {
+            report_type: "Report Manager".to_string(),
+            filters: HashMap::from([("Region".to_string(), String::new())]),
+            filter_options: HashMap::new(),
+            filter_settings: HashMap::from([(
+                "Region".to_string(),
+                FilterSettings {
+                    mandatory: Some(true),
+                    default: None,
+                },
+            )]),
+            start_date_key: None,
+            end_date_key: None,
+            download_path: None,
+        };
+        let error = resolve_report_filters("OPD", &mandatory, &HashMap::new()).unwrap_err();
+        assert!(error.to_string().contains("OPD"));
+        assert!(error.to_string().contains("Region"));
+
+        let optional = ReportConfig {
+            filter_settings: HashMap::from([("Region".to_string(), FilterSettings::default())]),
+            ..mandatory
+        };
+        assert_eq!(
+            resolve_report_filters("OPD", &optional, &HashMap::new()).unwrap()["Region"],
+            ""
+        );
     }
 
     #[test]

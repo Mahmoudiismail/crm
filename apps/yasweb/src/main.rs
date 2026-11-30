@@ -15,7 +15,9 @@ use tokio::fs;
 use tracing::{error, info};
 use yasweb_app::yasweb::api::{write_report_xlsx, ApiClient};
 use yasweb_app::yasweb::browser::run_browser_tab;
-use yasweb_app::yasweb::config::{DiscoveredReportFilters, ReportConfig, YaswebConfig};
+use yasweb_app::yasweb::config::{
+    resolve_report_filters, DiscoveredReportFilters, FilterSettings, ReportConfig, YaswebConfig,
+};
 
 static YASWEB_RUN_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -58,26 +60,54 @@ fn validate_report_date_range(
     if report_conf.start_date_key.is_none() && report_conf.end_date_key.is_none() {
         return Ok(());
     }
-    if report_conf.start_date_key.is_some() {
-        let value = start_date.map(str::trim).filter(|value| !value.is_empty())
-            .ok_or_else(|| anyhow::anyhow!("Report '{}' requires --start-date because its configured From Date field is mandatory.", report_name))?;
-        if crm_tool::utils::parse_flexible_date(value).is_none() {
+    if let Some(date_key) = report_conf.start_date_key.as_ref() {
+        let mandatory = report_conf
+            .filter_settings
+            .get(&date_key.key)
+            .and_then(|settings| settings.mandatory)
+            .unwrap_or(false);
+        let value = start_date.map(str::trim).filter(|value| !value.is_empty());
+        if mandatory && value.is_none() {
             anyhow::bail!(
-                "Invalid --start-date '{}' for report '{}'. Provide a valid date.",
-                value,
-                report_name
+                "Report '{}' cannot start: mandatory filter '{}' requires a value or Default.",
+                report_name,
+                date_key.key
             );
         }
+        if let Some(value) = value {
+            if crm_tool::utils::parse_flexible_date(value).is_none() {
+                anyhow::bail!(
+                    "Invalid date '{}' for mandatory Yasweb filter '{}' in report '{}'.",
+                    value,
+                    date_key.key,
+                    report_name
+                );
+            }
+        }
     }
-    if report_conf.end_date_key.is_some() {
-        let value = end_date.map(str::trim).filter(|value| !value.is_empty())
-            .ok_or_else(|| anyhow::anyhow!("Report '{}' requires --end-date because its configured To Date field is mandatory.", report_name))?;
-        if crm_tool::utils::parse_flexible_date(value).is_none() {
+    if let Some(date_key) = report_conf.end_date_key.as_ref() {
+        let mandatory = report_conf
+            .filter_settings
+            .get(&date_key.key)
+            .and_then(|settings| settings.mandatory)
+            .unwrap_or(true);
+        let value = end_date.map(str::trim).filter(|value| !value.is_empty());
+        if mandatory && value.is_none() {
             anyhow::bail!(
-                "Invalid --end-date '{}' for report '{}'. Provide a valid date.",
-                value,
-                report_name
+                "Report '{}' cannot start: mandatory filter '{}' requires a value or Default.",
+                report_name,
+                date_key.key
             );
+        }
+        if let Some(value) = value {
+            if crm_tool::utils::parse_flexible_date(value).is_none() {
+                anyhow::bail!(
+                    "Invalid date '{}' for mandatory Yasweb filter '{}' in report '{}'.",
+                    value,
+                    date_key.key,
+                    report_name
+                );
+            }
         }
     }
     Ok(())
@@ -150,11 +180,21 @@ fn get_manifest(config_path: Option<PathBuf>) -> AppManifest {
                             .or_default()
                             .push(name.clone());
 
-                        if !filter_val.trim().is_empty() {
+                        let default_value = report
+                            .filter_settings
+                            .get(filter_key)
+                            .and_then(|settings| settings.default.as_deref())
+                            .filter(|value| !value.trim().is_empty());
+                        let autofill_value = if filter_val.trim().is_empty() {
+                            default_value
+                        } else {
+                            Some(filter_val.as_str())
+                        };
+                        if let Some(value) = autofill_value {
                             filter_autofills
                                 .entry(filter_key.clone())
                                 .or_default()
-                                .insert(name.clone(), filter_val.clone());
+                                .insert(name.clone(), value.to_string());
                         }
                     }
                 }
@@ -427,8 +467,16 @@ fn persist_discovered_filters(
             .find(|existing| normalize_filter_key(existing) == normalize_filter_key(&filter))
             .cloned()
             .unwrap_or(filter);
-        if let std::collections::hash_map::Entry::Vacant(entry) = report.filters.entry(filter_key) {
+        if let std::collections::hash_map::Entry::Vacant(entry) =
+            report.filters.entry(filter_key.clone())
+        {
             entry.insert(String::new());
+            updated_filters = true;
+        }
+        if let std::collections::hash_map::Entry::Vacant(entry) =
+            report.filter_settings.entry(filter_key)
+        {
+            entry.insert(FilterSettings::default());
             updated_filters = true;
         }
     }
@@ -739,25 +787,50 @@ async fn main() -> Result<()> {
     for active_report_name in &active_report_names {
         if !active_report_type_global.is_empty() || !active_filters_global.is_empty() {
             let (
+                existing_report_type,
+                mut existing_filters,
                 existing_start_key,
                 existing_end_key,
                 existing_download_path,
                 existing_filter_options,
+                mut existing_filter_settings,
             ) = if let Some(existing) = config.reports.get(active_report_name) {
                 (
+                    existing.report_type.clone(),
+                    existing.filters.clone(),
                     existing.start_date_key.clone(),
                     existing.end_date_key.clone(),
                     existing.download_path.clone(),
                     existing.filter_options.clone(),
+                    existing.filter_settings.clone(),
                 )
             } else {
-                (None, None, None, HashMap::new())
+                (
+                    String::new(),
+                    HashMap::new(),
+                    None,
+                    None,
+                    None,
+                    HashMap::new(),
+                    HashMap::new(),
+                )
             };
+            existing_filters.extend(active_filters_global.clone());
+            for filter_key in existing_filters.keys() {
+                existing_filter_settings
+                    .entry(filter_key.clone())
+                    .or_insert_with(FilterSettings::default);
+            }
 
             let report_conf = ReportConfig {
-                report_type: active_report_type_global.clone(),
-                filters: active_filters_global.clone(),
+                report_type: if active_report_type_global.is_empty() {
+                    existing_report_type
+                } else {
+                    active_report_type_global.clone()
+                },
+                filters: existing_filters,
                 filter_options: existing_filter_options,
+                filter_settings: existing_filter_settings,
                 start_date_key: existing_start_key,
                 end_date_key: existing_end_key,
                 download_path: existing_download_path,
@@ -801,14 +874,14 @@ async fn main() -> Result<()> {
                             existing.report_type = report_type.clone();
                         }
                         if !filters.is_empty() {
-                            existing.filters = filters.clone();
+                            existing.filters.extend(filters.clone());
                         }
                     } else if let Some(mut report) = runtime_reports.get(&report_name).cloned() {
                         if !report_type.is_empty() {
                             report.report_type = report_type.clone();
                         }
                         if !filters.is_empty() {
-                            report.filters = filters.clone();
+                            report.filters.extend(filters.clone());
                         }
                         latest.reports.insert(report_name, report);
                     }
@@ -817,9 +890,9 @@ async fn main() -> Result<()> {
 
             // Persist only runtime-derived empty-format healing. Keep any newer
             // keys/options/global settings written by another process intact.
-            if finalize_date_formats {
-                for (name, runtime_report) in &runtime_reports {
-                    if let Some(latest_report) = latest.reports.get_mut(name) {
+            for (name, runtime_report) in &runtime_reports {
+                if let Some(latest_report) = latest.reports.get_mut(name) {
+                    if finalize_date_formats {
                         if let (Some(current), Some(runtime)) = (
                             latest_report.start_date_key.as_mut(),
                             runtime_report.start_date_key.as_ref(),
@@ -836,6 +909,12 @@ async fn main() -> Result<()> {
                                 current.format = runtime.format.clone();
                             }
                         }
+                    }
+                    for (filter_key, settings) in &runtime_report.filter_settings {
+                        latest_report
+                            .filter_settings
+                            .entry(filter_key.clone())
+                            .or_insert_with(|| settings.clone());
                     }
                 }
             }
@@ -862,6 +941,41 @@ async fn main() -> Result<()> {
         info!("YASWEB operation concurrency limit: {}", config.concurrency);
     }
 
+    // Resolve and validate every selected report before API authentication or Chrome startup.
+    let mut resolved_filters_by_report = HashMap::new();
+    for report_name in &active_report_names {
+        let report = config.reports.get(report_name).ok_or_else(|| {
+            anyhow::anyhow!(
+                "Report '{}' is not configured. Select a report with an existing configuration.",
+                report_name
+            )
+        })?;
+        let resolved = resolve_report_filters(report_name, report, &active_filters_global)?;
+        let resolved_start = report
+            .start_date_key
+            .as_ref()
+            .and_then(|key| resolved.get(&key.key))
+            .map(String::as_str);
+        let resolved_end = report
+            .end_date_key
+            .as_ref()
+            .and_then(|key| resolved.get(&key.key))
+            .map(String::as_str);
+        validate_report_date_range(
+            report_name,
+            Some(report),
+            start_date_str_global
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .or(resolved_start),
+            end_date_str_global
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .or(resolved_end),
+        )?;
+        resolved_filters_by_report.insert(report_name.clone(), resolved);
+    }
+
     let api_client = if config.api {
         info!("YASWEB execution mode: direct MIS API (Chrome will not be launched)");
         Some(Arc::new(ApiClient::connect(&config).await?))
@@ -872,7 +986,10 @@ async fn main() -> Result<()> {
 
     for active_report_name in active_report_names {
         let active_report_type = active_report_type_global.clone();
-        let active_filters = active_filters_global.clone();
+        let active_filters = resolved_filters_by_report
+            .get(&active_report_name)
+            .cloned()
+            .unwrap_or_default();
         let start_date_str = start_date_str_global.clone();
         let end_date_str = end_date_str_global.clone();
         let cli_download_path = cli_download_path.clone();
@@ -891,7 +1008,7 @@ async fn main() -> Result<()> {
             let run_id = create_yasweb_run_id()?;
             info!("YASWEB RUN INSTANCE: report='{}' run_id={}", active_report_name, run_id);
             let mut active_report_type = active_report_type;
-            let mut active_filters = active_filters;
+            let active_filters = active_filters;
 
             // Retrieve from config
             if let Some(cached) = config.reports.get(&active_report_name) {
@@ -899,9 +1016,7 @@ async fn main() -> Result<()> {
                 if active_report_type.is_empty() {
                     active_report_type = cached.report_type.clone();
                 }
-                if active_filters.is_empty() {
-                    active_filters = cached.filters.clone();
-                }
+
             } else {
                 error!(
                     "Report '{}' not found in config and no --type/--filters provided via CLI.",
@@ -930,48 +1045,59 @@ async fn main() -> Result<()> {
 
                     let mut run_filters = active_filters.clone();
                     let report_conf_opt = config.reports.get(&active_report_name);
-                    validate_report_date_range(
-                        &active_report_name,
-                        report_conf_opt,
-                        start_date_str.as_deref(),
-                        end_date_str.as_deref(),
-                    )?;
-
-                    // Map the global --start-date and --end-date values into the respective internal report filters
-                    // Map the requested dates into the report's configured filter formats.
+                    let effective_start_date = start_date_str
+                        .clone()
+                        .filter(|value| !value.trim().is_empty())
+                        .or_else(|| {
+                        report_conf_opt
+                            .and_then(|report| report.start_date_key.as_ref())
+                            .and_then(|key| run_filters.get(&key.key).cloned())
+                    });
+                    let effective_end_date = end_date_str
+                        .clone()
+                        .filter(|value| !value.trim().is_empty())
+                        .or_else(|| {
+                        report_conf_opt
+                            .and_then(|report| report.end_date_key.as_ref())
+                            .and_then(|key| run_filters.get(&key.key).cloned())
+                    });
+                    // Map effective CLI/config/default dates into the report's configured format.
                     let s_dt = {
-                        // Re-format the input start date for this report.
-                        if let (Some(st_str), Some(report_conf)) = (&start_date_str, report_conf_opt) {
+                        if let (Some(st_str), Some(report_conf)) =
+                            (&effective_start_date, report_conf_opt)
+                        {
                             if let Some(sk) = &report_conf.start_date_key {
                                 if let Some(parsed) = crm_tool::utils::parse_flexible_date(st_str) {
                                     let parsed_dt = parsed.and_hms_opt(0, 0, 0).expect("midnight is valid");
                                     Some(parsed_dt.format(&sk.format).to_string())
                                 } else {
-                                    start_date_str.clone()
+                                    effective_start_date.clone()
                                 }
                             } else {
-                                start_date_str.clone()
+                                effective_start_date.clone()
                             }
                         } else {
-                            start_date_str.clone()
+                            effective_start_date.clone()
                         }
                     };
 
                     let e_dt = {
                         // Re-format the input end date for this report.
-                        if let (Some(ed_str), Some(report_conf)) = (&end_date_str, report_conf_opt) {
+                        if let (Some(ed_str), Some(report_conf)) =
+                            (&effective_end_date, report_conf_opt)
+                        {
                             if let Some(ek) = &report_conf.end_date_key {
                                 if let Some(parsed) = crm_tool::utils::parse_flexible_date(ed_str) {
                                     let parsed_dt = parsed.and_hms_opt(23, 59, 59).expect("23:59:59 is valid");
                                     Some(parsed_dt.format(&ek.format).to_string())
                                 } else {
-                                    end_date_str.clone()
+                                    effective_end_date.clone()
                                 }
                             } else {
-                                end_date_str.clone()
+                                effective_end_date.clone()
                             }
                         } else {
-                            end_date_str.clone()
+                            effective_end_date.clone()
                         }
                     };
 
@@ -989,7 +1115,7 @@ async fn main() -> Result<()> {
                     }
 
                     // Setup download dir for this tab
-                    let date_suffix = if let Some(st) = start_date_str.clone() {
+                    let date_suffix = if let Some(st) = effective_start_date.clone() {
                         st
                     } else {
                         chrono::Local::now().format("%d-%m-%Y").to_string()
@@ -1040,11 +1166,16 @@ async fn main() -> Result<()> {
                         let client = api_client
                             .as_ref()
                             .context("Yasweb API mode was selected without an API client")?;
+                        let report_filter_settings = config_clone
+                            .reports
+                            .get(&active_report_name_clone)
+                            .map(|report| &report.filter_settings);
                         let report_result = client
                             .execute_report(
                                 &active_report_name,
                                 &active_report_type,
                                 &run_filters,
+                                report_filter_settings,
                             )
                             .await?;
                         let discovered_filters = report_result.discovered_filters.clone();
@@ -1396,6 +1527,7 @@ mod tests_yasweb_finalization {
                         "Hospital".to_string(),
                         vec!["Fakeeh".to_string(), "Neom".to_string()],
                     )]),
+                    filter_settings: HashMap::new(),
                     start_date_key: None,
                     end_date_key: None,
                     download_path: None,
@@ -1427,6 +1559,7 @@ mod tests_yasweb_finalization {
             report_type: "Report Manager".to_string(),
             filters: HashMap::from([("Hospital".to_string(), String::new())]),
             filter_options: HashMap::from([("Hospital".to_string(), options)]),
+            filter_settings: HashMap::new(),
             start_date_key: None,
             end_date_key: None,
             download_path: None,
@@ -1483,6 +1616,7 @@ mod tests_yasweb_finalization {
                             "Hospital".to_string(),
                             vec!["Fakeeh".to_string(), "Neom".to_string()],
                         )]),
+                        filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1494,6 +1628,7 @@ mod tests_yasweb_finalization {
                         report_type: "Report Manager".to_string(),
                         filters: HashMap::from([("Hospital".to_string(), String::new())]),
                         filter_options: HashMap::new(),
+                        filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1583,6 +1718,7 @@ mod tests_yasweb_finalization {
                         report_type: "Standard Report".to_string(),
                         filters: HashMap::from([("HOSPITAL".to_string(), String::new())]),
                         filter_options: std::collections::HashMap::new(),
+                        filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1594,6 +1730,7 @@ mod tests_yasweb_finalization {
                         report_type: "Standard Report".to_string(),
                         filters: std::collections::HashMap::new(),
                         filter_options: std::collections::HashMap::new(),
+                        filter_settings: HashMap::new(),
                         start_date_key: None,
                         end_date_key: None,
                         download_path: None,
@@ -1634,6 +1771,9 @@ mod tests_yasweb_finalization {
         let saved: YaswebConfig =
             serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
         assert!(saved.reports["first"].filters.contains_key("filter_a"));
+        assert!(saved.reports["first"]
+            .filter_settings
+            .contains_key("filter_a"));
         assert!(saved.reports["first"].filters.contains_key("HOSPITAL"));
         assert!(!saved.reports["first"].filters.contains_key("Hospital"));
         assert_eq!(
@@ -1641,6 +1781,9 @@ mod tests_yasweb_finalization {
             vec!["Fakeeh".to_string(), "Neom".to_string()]
         );
         assert!(saved.reports["second"].filters.contains_key("filter_b"));
+        assert!(saved.reports["second"]
+            .filter_settings
+            .contains_key("filter_b"));
     }
 
     #[test]
@@ -1668,6 +1811,7 @@ mod tests_yasweb_finalization {
             report_type: "Report Manager".to_string(),
             filters: HashMap::new(),
             filter_options: HashMap::new(),
+            filter_settings: HashMap::new(),
             start_date_key: Some(yasweb_app::yasweb::config::DateKeyConfig {
                 key: "From Date".to_string(),
                 format: "%d-%b-%Y".to_string(),
@@ -1693,6 +1837,29 @@ mod tests_yasweb_finalization {
             Some("2026-11-30")
         )
         .is_ok());
+
+        let optional_dates = ReportConfig {
+            filter_settings: HashMap::from([
+                (
+                    "From Date".to_string(),
+                    FilterSettings {
+                        mandatory: Some(false),
+                        default: None,
+                    },
+                ),
+                (
+                    "To Date".to_string(),
+                    FilterSettings {
+                        mandatory: Some(false),
+                        default: None,
+                    },
+                ),
+            ]),
+            ..report.clone()
+        };
+        assert!(
+            validate_report_date_range("Appointments", Some(&optional_dates), None, None).is_ok()
+        );
     }
 
     #[test]
@@ -1701,6 +1868,7 @@ mod tests_yasweb_finalization {
             report_type: "Report Manager".to_string(),
             filters: HashMap::new(),
             filter_options: HashMap::new(),
+            filter_settings: HashMap::new(),
             start_date_key: Some(yasweb_app::yasweb::config::DateKeyConfig {
                 key: "From Date".to_string(),
                 format: "%d-%b-%Y".to_string(),
