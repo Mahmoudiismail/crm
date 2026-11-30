@@ -151,6 +151,18 @@ mod tests {
     }
 
     #[test]
+    fn redacts_credentials_inside_browser_post_data_strings() {
+        let event = json!({
+            "postData": r#"{\"userId\":\"employee-1\",\"password\":\"plain-secret\"}"#,
+            "headersText": "Authorization: Bearer plain-secret"
+        });
+        let actual = redact_json(&event);
+        assert!(!actual.to_string().contains("plain-secret"));
+        assert!(actual["postData"].as_str().unwrap().contains("employee-1"));
+        assert_eq!(actual["headersText"], "[REDACTED]");
+    }
+
+    #[test]
     fn redacts_authorization_and_cookie_header_values() {
         let mut headers = HeaderMap::new();
         headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer secret"));
