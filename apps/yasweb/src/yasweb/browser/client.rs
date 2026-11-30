@@ -128,12 +128,30 @@ pub fn enable_network_logging(
                 let details = serde_json::to_value(&entry.params)
                     .map(|value| redact_json(&value))
                     .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
-                warn!(
-                    target: "yasweb::browser_console",
-                    event = "console_log_entry",
-                    details = %details,
-                    "YASWEB BROWSER CONSOLE / VALIDATION MESSAGE"
-                );
+                let severity = details
+                    .get("entry")
+                    .and_then(|value| value.get("level"))
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("unknown");
+                if severity.eq_ignore_ascii_case("error")
+                    || severity.eq_ignore_ascii_case("warning")
+                {
+                    warn!(
+                        target: "yasweb::browser_console",
+                        event = "console_log_entry",
+                        severity,
+                        details = %details,
+                        "YASWEB BROWSER CONSOLE / VALIDATION MESSAGE"
+                    );
+                } else {
+                    trace!(
+                        target: "yasweb::browser_console",
+                        event = "console_log_entry",
+                        severity,
+                        details = %details,
+                        "YASWEB BROWSER CONSOLE / VALIDATION MESSAGE"
+                    );
+                }
             }
             Event::RuntimeExceptionThrown(exception) => {
                 let details = serde_json::to_value(&exception.params)
