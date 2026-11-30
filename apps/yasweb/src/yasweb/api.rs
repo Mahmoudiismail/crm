@@ -927,7 +927,15 @@ impl ApiClient {
                 .unwrap_or("Yasweb rejected report filter metadata");
             bail!("{}", message);
         }
-        let _ = apply_filter_values(&mut report_filters, configured_filters, &session, false)?;
+        let empty_settings = HashMap::new();
+        let filter_settings = filter_settings.unwrap_or(&empty_settings);
+        let _ = apply_filter_values(
+            &mut report_filters,
+            configured_filters,
+            filter_settings,
+            &session,
+            false,
+        )?;
         self.load_related_filter_options(&mut report_filters, &session)
             .await?;
         let discovered_filters =
