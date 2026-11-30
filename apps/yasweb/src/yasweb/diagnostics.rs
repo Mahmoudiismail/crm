@@ -260,7 +260,7 @@ pub fn install_diagnostics_script() -> anyhow::Result<PathBuf> {
 
 #[cfg(test)]
 mod script_installation_tests {
-    use super::{install_script_with_manager, POWERSHELL_DIAGNOSTICS_SCRIPT};
+    use super::POWERSHELL_DIAGNOSTICS_SCRIPT;
     use crm_tool::script_manager::ScriptManager;
     use std::fs;
 
