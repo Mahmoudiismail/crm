@@ -1402,6 +1402,7 @@ fn apply_filter_values(
             .get("controlTypeId")
             .and_then(Value::as_i64)
             .unwrap_or_default();
+        // Explicit per-report settings override MIS metadata; unset settings inherit it.
         let configured_mandatory = configured_settings
             .iter()
             .find(|(key, _)| normalized_names.contains(&normalize_key(key)))
