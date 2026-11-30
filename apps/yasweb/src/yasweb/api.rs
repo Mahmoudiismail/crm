@@ -1639,7 +1639,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
             .is_some_and(|name| name.eq_ignore_ascii_case("SLNO"))
     });
     let add_synthetic_serial = has_serial_values && !server_has_serial_column;
-    let output_column_count = columns.len() + usize::from(add_synthetic_serial);
+    let output_column_count = columns.len() + if add_synthetic_serial { 1 } else { 0 };
     let last_column = u16::try_from(output_column_count - 1)
         .context("Yasweb report contains too many Excel columns")?;
 
