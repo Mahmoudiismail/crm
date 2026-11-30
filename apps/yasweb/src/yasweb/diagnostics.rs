@@ -1,3 +1,7 @@
+use std::path::PathBuf;
+
+use crm_tool::script_manager::ScriptManager;
+
 //! Shared redaction and formatting helpers for maximum-detail Yasweb diagnostics.
 //!
 //! Diagnostic logs intentionally retain request/response payload structure, but credential-like
@@ -237,5 +241,52 @@ mod tests {
         assert!(actual.contains("tenant=public"));
         assert!(!actual.contains("private"));
         assert!(actual.contains("%5BREDACTED%5D"));
+    }
+}
+
+
+/// Embedded source for the operator-facing PowerShell diagnostics utility.
+pub const POWERSHELL_DIAGNOSTICS_SCRIPT: &str =
+    include_str!("scripts/Yasweb-Diagnostics.ps1");
+
+/// Installs or reuses the editable diagnostics utility beside the Yasweb executable.
+pub fn install_diagnostics_script() -> anyhow::Result<PathBuf> {
+    ScriptManager::new().get_or_create_script(
+        "yasweb",
+        "Yasweb-Diagnostics.ps1",
+        POWERSHELL_DIAGNOSTICS_SCRIPT,
+    )
+}
+
+#[cfg(test)]
+mod script_installation_tests {
+    use super::{install_script_with_manager, POWERSHELL_DIAGNOSTICS_SCRIPT};
+    use crm_tool::script_manager::ScriptManager;
+    use std::fs;
+
+    fn install_script_with_manager(manager: &ScriptManager) -> anyhow::Result<std::path::PathBuf> {
+        manager.get_or_create_script(
+            "yasweb",
+            "Yasweb-Diagnostics.ps1",
+            POWERSHELL_DIAGNOSTICS_SCRIPT,
+        )
+    }
+
+    #[test]
+    fn installs_diagnostics_script_and_preserves_manual_edits() {
+        let directory = tempfile::tempdir().unwrap();
+        let manager = ScriptManager::with_root_dir(directory.path());
+
+        let path = install_script_with_manager(&manager).unwrap();
+        assert!(path.is_file());
+        let original = fs::read_to_string(&path).unwrap();
+        assert!(original.contains("ValidateSet(\"Run\", \"Collect\", \"Analyze\")"));
+
+        let edited = format!("{original}\n# local operator customization\n");
+        fs::write(&path, &edited).unwrap();
+
+        let reused = install_script_with_manager(&manager).unwrap();
+        assert_eq!(reused, path);
+        assert_eq!(fs::read_to_string(reused).unwrap(), edited);
     }
 }
