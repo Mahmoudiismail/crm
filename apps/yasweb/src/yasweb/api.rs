@@ -1504,14 +1504,17 @@ fn apply_filter_values(
         }
     }
 
+    // Legacy/browser-only filter keys may remain in the per-report config.
+    // Empty values are harmless when the API metadata does not expose them;
+    // a non-empty value still requires an explicit API mapping.
     let unknown = configured
-        .keys()
-        .filter(|key| !consumed.contains(*key))
-        .cloned()
+        .iter()
+        .filter(|(key, value)| !consumed.contains(*key) && !value.trim().is_empty())
+        .map(|(key, _)| key.clone())
         .collect::<Vec<_>>();
     if !unknown.is_empty() {
         bail!(
-            "Configured Yasweb filters were not found in API metadata: {}",
+            "Configured Yasweb filters have values but were not found in API metadata: {}",
             unknown.join(", ")
         );
     }
