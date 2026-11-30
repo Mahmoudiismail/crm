@@ -497,6 +497,25 @@ mod tests {
     }
 
     #[test]
+    fn filter_settings_use_mandatory_and_default_config_keys() {
+        let value = serde_json::to_value(FilterSettings {
+            mandatory: true,
+            default: Some("Fakeeh".to_string()),
+        }).unwrap();
+        assert_eq!(value["Mandatory"], true);
+        assert_eq!(value["Default"], "Fakeeh");
+    }
+
+    #[test]
+    fn legacy_date_keys_migrate_to_mandatory_filter_settings() {
+        let mut config = report_with_date_keys("Report Manager", "", "");
+        assert!(config.finalize_runtime_fields());
+        let report = &config.reports["Example"];
+        assert!(report.filter_settings["FromDate"].mandatory);
+        assert!(report.filter_settings["ToDate"].mandatory);
+    }
+
+    #[test]
     fn mandatory_filter_uses_default_and_explicit_value_takes_precedence() {
         let report = ReportConfig {
             report_type: "Report Manager".to_string(),
