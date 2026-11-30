@@ -102,8 +102,8 @@ impl YaswebConfig {
 #[serde(rename_all = "PascalCase")]
 pub struct FilterSettings {
     #[serde(default)]
-    pub mandatory: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mandatory: Option<bool>,
+    #[serde(default)]
     pub default: Option<String>,
 }
 
@@ -173,7 +173,7 @@ pub fn resolve_report_filters(
                 resolved.insert(actual_key.clone(), default.to_string());
             }
         }
-        if settings.mandatory
+        if settings.mandatory.unwrap_or(false)
             && resolved.get(&actual_key).map_or(true, |value| value.trim().is_empty())
         {
             anyhow::bail!(
@@ -491,7 +491,7 @@ mod tests {
         let report = &config.reports["OPD"];
         assert_eq!(report.filters["Hospital"], "Fakeeh");
         assert_eq!(report.filter_options["Hospital"], vec!["Fakeeh", "Neom"]);
-        assert!(!report.filter_settings["Hospital"].mandatory);
+        assert_eq!(report.filter_settings["Hospital"].mandatory, None);
         assert_eq!(report.filter_settings["Hospital"].default, None);
         assert!(!config.finalize_runtime_fields());
     }
@@ -511,8 +511,8 @@ mod tests {
         let mut config = report_with_date_keys("Report Manager", "", "");
         assert!(config.finalize_runtime_fields());
         let report = &config.reports["Example"];
-        assert!(report.filter_settings["FromDate"].mandatory);
-        assert!(report.filter_settings["ToDate"].mandatory);
+        assert_eq!(report.filter_settings["FromDate"].mandatory, Some(true));
+        assert_eq!(report.filter_settings["ToDate"].mandatory, Some(true));
     }
 
     #[test]
@@ -524,7 +524,7 @@ mod tests {
             filter_settings: HashMap::from([(
                 "Hospital".to_string(),
                 FilterSettings {
-                    mandatory: true,
+                    mandatory: Some(true),
                     default: Some("Fakeeh".to_string()),
                 },
             )]),
@@ -549,7 +549,7 @@ mod tests {
             filter_settings: HashMap::from([(
                 "Region".to_string(),
                 FilterSettings {
-                    mandatory: true,
+                    mandatory: Some(true),
                     default: None,
                 },
             )]),
