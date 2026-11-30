@@ -253,6 +253,94 @@ pub fn enable_network_logging(
                     "YASWEB BROWSER NETWORK REQUEST FAILED"
                 );
             }
+            Event::NetworkWebSocketCreated(event) => {
+                let details = serde_json::to_value(&event.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "websocket_created",
+                    details = %details,
+                    "YASWEB BROWSER WEBSOCKET CREATED"
+                );
+            }
+            Event::NetworkWebSocketWillSendHandshakeRequest(event) => {
+                let details = serde_json::to_value(&event.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "websocket_handshake_request",
+                    details = %details,
+                    "YASWEB BROWSER WEBSOCKET HANDSHAKE REQUEST"
+                );
+            }
+            Event::NetworkWebSocketHandshakeResponseReceived(event) => {
+                let details = serde_json::to_value(&event.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "websocket_handshake_response",
+                    details = %details,
+                    "YASWEB BROWSER WEBSOCKET HANDSHAKE RESPONSE"
+                );
+            }
+            Event::NetworkWebSocketFrameSent(event) => {
+                let details = serde_json::to_value(&event.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "websocket_frame_sent",
+                    details = %details,
+                    "YASWEB BROWSER WEBSOCKET FRAME SENT"
+                );
+            }
+            Event::NetworkWebSocketFrameReceived(event) => {
+                let details = serde_json::to_value(&event.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "websocket_frame_received",
+                    details = %details,
+                    "YASWEB BROWSER WEBSOCKET FRAME RECEIVED"
+                );
+            }
+            Event::NetworkWebSocketFrameError(event) => {
+                let details = serde_json::to_value(&event.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                warn!(
+                    target: "yasweb::browser_network",
+                    event = "websocket_frame_error",
+                    details = %details,
+                    "YASWEB BROWSER WEBSOCKET FRAME ERROR"
+                );
+            }
+            Event::NetworkWebSocketClosed(event) => {
+                let details = serde_json::to_value(&event.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "websocket_closed",
+                    details = %details,
+                    "YASWEB BROWSER WEBSOCKET CLOSED"
+                );
+            }
+            Event::NetworkEventSourceMessageReceived(event) => {
+                let details = serde_json::to_value(&event.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "event_source_message_received",
+                    details = %details,
+                    "YASWEB BROWSER EVENTSOURCE MESSAGE"
+                );
+            }
             _ => {}
         }))
         .context("Failed to add event listener")?;
