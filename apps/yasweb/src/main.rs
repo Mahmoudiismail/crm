@@ -64,7 +64,7 @@ fn validate_report_date_range(
         let mandatory = report_conf
             .filter_settings
             .get(&date_key.key)
-            .map(|settings| settings.mandatory)
+            .and_then(|settings| settings.mandatory)
             .unwrap_or(true);
         let value = start_date
             .map(str::trim)
