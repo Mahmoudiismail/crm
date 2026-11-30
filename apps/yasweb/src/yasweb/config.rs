@@ -499,6 +499,20 @@ mod tests {
         assert_eq!(report.filter_options["Hospital"], vec!["Fakeeh", "Neom"]);
         assert_eq!(report.filter_settings["Hospital"].mandatory, None);
         assert_eq!(report.filter_settings["Hospital"].default, None);
+        let serialized = serde_json::to_value(&config).unwrap();
+        assert_eq!(
+            serialized["reports"]["OPD"]["filter_settings"]["Hospital"]["Mandatory"],
+            serde_json::Value::Null
+        );
+        assert_eq!(
+            serialized["reports"]["OPD"]["filter_settings"]["Hospital"]["Default"],
+            serde_json::Value::Null
+        );
+        let restored: YaswebConfig = serde_json::from_value(serialized).unwrap();
+        assert_eq!(
+            restored.reports["OPD"].filter_settings["Hospital"].mandatory,
+            None
+        );
         assert!(!config.finalize_runtime_fields());
     }
 
