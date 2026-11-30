@@ -138,4 +138,53 @@ The historical HAR captured MIS requests with `x-tenant-id` and no Cookie or Aut
 
 API mode creates XLSX files locally from `reportData` and `reportColumns`; it does not depend on the API's `excelFile` field or the browser's export button. The workbook includes visible columns in API display order and preserves string identifiers such as values with leading zeros. Output path precedence, filename collision handling, optional time suffixes, and filter-cache persistence remain shared with browser mode. The configured `timeout_minutes` bounds API HTTP requests as well as the existing browser waits.
 
-For API-mode diagnostics, inspect the endpoint name, HTTP/API status, report name, row count, and column count. Never log full request bodies, authentication payloads, tokens, or report rows. A missing or ambiguous default site, report, or associated report is a configuration/metadata error and is not silently guessed.
+For API-mode diagnostics, inspect the endpoint name, HTTP/API status, report name, row count, and column count. Maximum-level TRACE diagnostics now record request and response payloads after credential redaction; report rows can contain sensitive or patient information and must remain local. A missing or ambiguous default site, report, or associated report is a configuration/metadata error and is not silently guessed.
+
+## Maximum-detail diagnostics (TRACE)
+
+Yasweb diagnostic capture is intentionally more detailed than ordinary application logging. The file log defaults to `TRACE`; the diagnostic PowerShell runner forces both file and console levels to `TRACE` for one run without changing the user's real `yasweb_config.json`.
+
+### What is captured
+
+- **Direct API mode:** each HTTP request has a correlation ID, timestamp, method, URL, request headers, request body, elapsed time, HTTP status, response headers, response body, and transport/read errors. The app-settings and response-signature public-key requests are also recorded.
+- **API validation/workflow:** API envelope status checks, validation failures, report selection, configured/discovered filter counts, authentication refresh decisions, retries, and endpoint errors are recorded as structured TRACE/WARN events.
+- **Browser mode:** Chrome DevTools Protocol Network is explicitly enabled with large request/response buffers. Logs include request metadata and headers, available POST data, response metadata and headers, response bodies when CDP makes them available, loading failures, console entries, and JavaScript exceptions. CDP response-body retrieval failures are logged as unavailable rather than silently omitted.
+- **HTML diagnostics:** existing page and iframe snapshots remain controlled by `save_html_diagnostics`; the diagnostic runner temporarily enables them for the capture run.
+
+The logs are detailed application logs, **not a Rust-generated HAR file**. Browser-only CDP fields that the Rust wrapper does not expose are not fabricated.
+
+### Credential and data handling
+
+Credential-like JSON fields (passwords, tokens, authorization values, cookies, secrets, and session IDs) and sensitive HTTP header values are redacted before logging. The encrypted SignIn wire body is omitted; its structured payload is logged only after credential redaction. Binary bodies are represented by their byte count.
+
+Redaction does not identify every possible patient or business-data field. Request/response bodies and HTML snapshots may therefore contain patient information, employee identifiers, filters, or report rows. Store diagnostic output on a trusted local machine, restrict access, inspect it before sharing, and never commit diagnostic bundles to Git. The PowerShell runner does not upload data anywhere.
+
+### PowerShell runner
+
+Script: `apps/yasweb/scripts/Yasweb-Diagnostics.ps1`
+
+Run a report with maximum diagnostics (the script creates a temporary TRACE config copy, runs Yasweb, extracts only the new log segment, collects newly written HTML snapshots, writes a summary, and creates a ZIP):
+
+```powershell
+pwsh -File .\apps\yasweb\scripts\Yasweb-Diagnostics.ps1 `
+  -Action Run `
+  -ExecutablePath "C:\CRM\yasweb.exe" `
+  -ConfigPath "C:\CRM\yasweb_config.json" `
+  -Arguments @("--name", "OPD- Average Patients seen No of Schedule", "--type", "Report Manager")
+```
+
+The output is written under `apps/yasweb/scripts/diagnostics/<run-id>/`, with `yasweb.log`, `console.log`, `run.json`, `summary.txt`, optional `debug_html/`, and a sibling ZIP archive.
+
+Analyze the newest run:
+
+```powershell
+pwsh -File .\apps\yasweb\scripts\Yasweb-Diagnostics.ps1 -Action Analyze
+```
+
+Rebuild the summary and ZIP for a specific run:
+
+```powershell
+pwsh -File .\apps\yasweb\scripts\Yasweb-Diagnostics.ps1 -Action Collect -RunDirectory ".\apps\yasweb\scripts\diagnostics\<run-id>"
+```
+
+The temporary config is deleted after the run. It contains the same credentials as the user's source config while Yasweb is running, so it is created in the OS temporary directory and must not be copied into the diagnostic bundle.
