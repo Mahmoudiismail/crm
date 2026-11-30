@@ -1664,7 +1664,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     let header_format = Format::new()
         .set_bold()
         .set_align(FormatAlign::Center)
-        .set_vertical_align(rust_xlsxwriter::FormatVerticalAlignment::Top)
+        .set_align(FormatAlign::Top)
         .set_text_wrap();
     let data_format = Format::new()
         .set_font_name("Calibri")
@@ -1780,7 +1780,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     let footer = format!("{}   {}", timestamp, report.employee_id);
     worksheet.merge_range(footer_row, 0, footer_row, last_column, &footer, &footer_format)?;
     worksheet.set_row_height(1, 30)?;
-    worksheet.freeze_panes(first_data_row, 0)?;
+    worksheet.set_freeze_panes(first_data_row, 0)?;
 
     workbook.save(output_path).with_context(|| {
         format!(
