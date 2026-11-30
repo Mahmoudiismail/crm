@@ -216,20 +216,46 @@ impl ApiClient {
             .portal
             .join("configuration/app-settings.config.json")
             .context("Could not build Yasweb app-settings URL")?;
+        let settings_request_id = API_REQUEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let settings_started = Instant::now();
+        trace!(
+            target: "yasweb::http",
+            request_id = settings_request_id,
+            event = "settings_request_started",
+            method = "GET",
+            url = %redact_url(&settings_url),
+            "YASWEB SETTINGS REQUEST"
+        );
         let settings_response = http
-            .get(settings_url)
+            .get(settings_url.clone())
             .send()
             .await
             .context("Could not load Yasweb app-settings configuration")?;
-        if !settings_response.status().is_success() {
+        let settings_status = settings_response.status();
+        let settings_headers = serde_json::to_string(&redact_headers(settings_response.headers()))
+            .unwrap_or_else(|_| "{}".to_string());
+        let settings_body = settings_response
+            .bytes()
+            .await
+            .context("Could not read Yasweb app-settings response body")?
+            .to_vec();
+        trace!(
+            target: "yasweb::http",
+            request_id = settings_request_id,
+            event = "settings_response_received",
+            status = %settings_status,
+            elapsed_ms = settings_started.elapsed().as_millis() as u64,
+            headers = %settings_headers,
+            body = %format_body(&settings_body, false),
+            "YASWEB SETTINGS RESPONSE"
+        );
+        if !settings_status.is_success() {
             bail!(
                 "Yasweb app-settings request failed with HTTP {}",
-                settings_response.status()
+                settings_status
             );
         }
-        let settings: Value = settings_response
-            .json()
-            .await
+        let settings: Value = serde_json::from_slice(&settings_body)
             .context("Yasweb app-settings response was not valid JSON")?;
         let tenant_id = settings
             .get("TENANT_ID")
@@ -281,6 +307,16 @@ impl ApiClient {
         }
 
         if let Some(payload) = payload {
+            let safe_payload = serde_json::to_string_pretty(&crate::yasweb::diagnostics::redact_json(&payload))
+                .unwrap_or_else(|_| "[REQUEST PAYLOAD COULD NOT BE FORMATTED]".to_string());
+            trace!(
+                target: "yasweb::http",
+                request_id,
+                event = "request_payload_prepared",
+                encrypted_body,
+                payload = %safe_payload,
+                "YASWEB HTTP REQUEST PAYLOAD"
+            );
             if encrypted_body {
                 let encrypted = encrypt_signin_payload(&payload)?;
                 request_builder = request_builder
@@ -377,23 +413,43 @@ impl ApiClient {
             .portal
             .join("assets/security/public.key")
             .context("Could not build Yasweb response-signature public-key URL")?;
+        let request_id = API_REQUEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let started = Instant::now();
+        trace!(
+            target: "yasweb::http",
+            request_id,
+            event = "public_key_request_started",
+            method = "GET",
+            url = %redact_url(&key_url),
+            "YASWEB PUBLIC KEY REQUEST"
+        );
         let response = self
             .http
-            .get(key_url)
+            .get(key_url.clone())
             .send()
             .await
             .context("Could not download Yasweb response-signature public key")?;
-        if !response.status().is_success() {
-            bail!(
-                "Yasweb public-key request failed with HTTP {}",
-                response.status()
-            );
-        }
+        let status = response.status();
+        let headers = serde_json::to_string(&redact_headers(response.headers()))
+            .unwrap_or_else(|_| "{}".to_string());
         let key = response
             .bytes()
             .await
             .context("Could not read Yasweb response-signature public key")?
             .to_vec();
+        trace!(
+            target: "yasweb::http",
+            request_id,
+            event = "public_key_response_received",
+            status = %status,
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            headers = %headers,
+            body_bytes = key.len(),
+            "YASWEB PUBLIC KEY RESPONSE"
+        );
+        if !status.is_success() {
+            bail!("Yasweb public-key request failed with HTTP {}", status);
+        }
         extract_p256_public_point(&key)?;
 
         let mut cached = self.public_key.lock().await;
@@ -425,6 +481,13 @@ impl ApiClient {
         }
 
         if !response.status.is_success() {
+            warn!(
+                target: "yasweb::http",
+                event = "http_status_validation_failed",
+                endpoint,
+                status = %response.status,
+                "YASWEB HTTP STATUS VALIDATION FAILED"
+            );
             let message = serde_json::from_slice::<Value>(&response.body)
                 .ok()
                 .and_then(|value| {
@@ -457,6 +520,13 @@ impl ApiClient {
             "YASWEB API ENVELOPE VALIDATION"
         );
         if api_status != 200 {
+            warn!(
+                target: "yasweb::http",
+                event = "api_status_validation_failed",
+                endpoint,
+                api_status,
+                "YASWEB API STATUS VALIDATION FAILED"
+            );
             let message = envelope
                 .get("message")
                 .and_then(Value::as_str)
