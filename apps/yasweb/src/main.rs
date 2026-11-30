@@ -948,8 +948,14 @@ async fn main() -> Result<()> {
         validate_report_date_range(
             report_name,
             Some(report),
-            start_date_str_global.as_deref().or(resolved_start),
-            end_date_str_global.as_deref().or(resolved_end),
+            start_date_str_global
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .or(resolved_start),
+            end_date_str_global
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .or(resolved_end),
         )?;
         resolved_filters_by_report.insert(report_name.clone(), resolved);
     }
@@ -1023,12 +1029,18 @@ async fn main() -> Result<()> {
 
                     let mut run_filters = active_filters.clone();
                     let report_conf_opt = config.reports.get(&active_report_name);
-                    let effective_start_date = start_date_str.clone().or_else(|| {
+                    let effective_start_date = start_date_str
+                        .clone()
+                        .filter(|value| !value.trim().is_empty())
+                        .or_else(|| {
                         report_conf_opt
                             .and_then(|report| report.start_date_key.as_ref())
                             .and_then(|key| run_filters.get(&key.key).cloned())
                     });
-                    let effective_end_date = end_date_str.clone().or_else(|| {
+                    let effective_end_date = end_date_str
+                        .clone()
+                        .filter(|value| !value.trim().is_empty())
+                        .or_else(|| {
                         report_conf_opt
                             .and_then(|report| report.end_date_key.as_ref())
                             .and_then(|key| run_filters.get(&key.key).cloned())
