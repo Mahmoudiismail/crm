@@ -1966,7 +1966,14 @@ mod tests {
             ("FromDate".to_string(), "30-Nov-2026".to_string()),
             ("ToDate".to_string(), "30-Nov-2026".to_string()),
         ]);
-        let discovered = apply_filter_values(&mut filters, &configured, &HashMap::new(), &session, true).unwrap();
+        let discovered = apply_filter_values(
+            &mut filters,
+            &configured,
+            &HashMap::new(),
+            &session,
+            true,
+        )
+        .unwrap();
         assert_eq!(filters[0]["storedValue"], "1");
         assert_eq!(filters[0]["storedValueText"], "Default Hospital");
         assert_eq!(filters[1]["storedValue"], "2026-11-30T00:00:00.000Z");
@@ -2001,16 +2008,29 @@ mod tests {
             ("Region".to_string(), String::new()),
             ("Reports".to_string(), String::new()),
         ]);
-        assert!(apply_filter_values(&mut metadata, &empty_legacy, &HashMap::new(), &session, true).is_ok());
+        assert!(apply_filter_values(
+            &mut metadata,
+            &empty_legacy,
+            &HashMap::new(),
+            &session,
+            true,
+        )
+        .is_ok());
 
         let non_empty_legacy = HashMap::from([
             ("Hospital".to_string(), "Default Hospital".to_string()),
             ("Region".to_string(), "Jeddah".to_string()),
         ]);
-        assert!(apply_filter_values(&mut metadata, &non_empty_legacy, &HashMap::new(), &session, true)
-            .unwrap_err()
-            .to_string()
-            .contains("Region"));
+        assert!(apply_filter_values(
+            &mut metadata,
+            &non_empty_legacy,
+            &HashMap::new(),
+            &session,
+            true,
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("Region"));
     }
 
     #[test]
@@ -2029,7 +2049,7 @@ mod tests {
             "isMandatory": true,
             "storedValue": null
         })];
-        assert!(apply_filter_values(&mut filters, &HashMap::new(), &session, true).is_err());
+        assert!(apply_filter_values(&mut filters, &HashMap::new(), &HashMap::new(), &session, true).is_err());
     }
 
     #[test]
