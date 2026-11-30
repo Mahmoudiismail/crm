@@ -1606,7 +1606,7 @@ fn write_cell(
 }
 
 pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result<()> {
-    if report.rows.len() > 1_048_575 {
+    if report.rows.len() > 1_048_568 {
         bail!("Yasweb report exceeds the maximum number of Excel data rows");
     }
 
@@ -2223,8 +2223,12 @@ mod tests {
 
         let mut workbook = calamine::open_workbook_auto(&path).unwrap();
         let range = workbook.worksheet_range_at(0).unwrap().unwrap();
+        let headers = range
+            .rows()
+            .nth(4)
+            .context("Browser-compatible header row is missing")
+            .unwrap();
         let rows = range.rows().collect::<Vec<_>>();
-        let headers = rows.get(4).context("Browser-compatible header row is missing").unwrap();
         assert_eq!(rows[0][0].to_string(), "Dr. Soliman Fakeeh Hospital- Jeddah");
         assert_eq!(rows[1][0].to_string(), "OPD- Average Patients seen No of Schedule");
         assert_eq!(rows[2][0].to_string(), "FROM_DATE: 01-Dec-2026, TO_DATE: 01-Dec-2026");
