@@ -890,6 +890,13 @@ impl ApiClient {
             .and_then(Value::as_i64)
             == Some(3)
         {
+            let validation = crate::yasweb::diagnostics::redact_json(&filters_data["validationResponse"]);
+            warn!(
+                target: "yasweb::workflow",
+                event = "filter_metadata_validation_failed",
+                validation = %validation,
+                "YASWEB FILTER METADATA VALIDATION FAILED"
+            );
             let message = filters_data["validationResponse"]["message"]
                 .as_str()
                 .unwrap_or("Yasweb rejected report filter metadata");
@@ -991,6 +998,14 @@ impl ApiClient {
             .and_then(Value::as_i64)
             == Some(3)
         {
+            let validation = crate::yasweb::diagnostics::redact_json(&report_data["validationResponse"]);
+            warn!(
+                target: "yasweb::workflow",
+                event = "report_data_validation_failed",
+                report_name,
+                validation = %validation,
+                "YASWEB REPORT DATA VALIDATION FAILED"
+            );
             let message = report_data["validationResponse"]["message"]
                 .as_str()
                 .unwrap_or("Yasweb report validation failed");
@@ -1006,11 +1021,26 @@ impl ApiClient {
             .cloned()
             .context("Yasweb GetReportData response did not contain reportData")?;
         if rows.is_empty() {
+            warn!(
+                target: "yasweb::workflow",
+                event = "report_data_empty",
+                report_name,
+                columns = columns.len(),
+                "YASWEB REPORT RETURNED ZERO ROWS"
+            );
             bail!(
                 "Yasweb report '{}' returned no data for the selected filters",
                 report_name
             );
         }
+        trace!(
+            target: "yasweb::workflow",
+            event = "report_data_accepted",
+            report_name,
+            rows = rows.len(),
+            columns = columns.len(),
+            "YASWEB REPORT DATA ACCEPTED"
+        );
 
         info!(
             "YASWEB API report completed: report='{}' rows={} columns={}",
