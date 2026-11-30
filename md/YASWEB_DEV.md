@@ -189,3 +189,42 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\yasweb\scripts\Yasweb
 ```
 
 The script is embedded with `include_str!` and installed through `ScriptManager`; manual edits to the installed copy are preserved while the embedded source remains unchanged. The runner does not create or rewrite a temporary configuration file; Yasweb uses the original config path and retains its normal runtime persistence behavior.
+
+## Unified per-report filter settings
+
+Each report keeps its current filter values in `filters`, its cached dropdown choices in
+`filter_options`, and validation/fallback policy in `filter_settings`. Each
+`filter_settings` entry is keyed by the filter name and supports:
+
+```json
+"filter_settings": {
+  "Hospital": {
+    "Mandatory": true,
+    "Default": "Dr. Soliman Fakeeh Hospital- Jeddah"
+  },
+  "Region": {
+    "Mandatory": false,
+    "Default": null
+  }
+}
+```
+
+`Mandatory` defaults to `false` for ordinary filters. A legacy report's
+configured date keys are migrated as mandatory to preserve the previous
+start/end-date requirement. `Default` is optional; a non-empty runtime/CLI
+value takes precedence, followed by the saved current filter value, then the
+non-empty Default. Mandatory validation runs for every selected report before
+API authentication or browser startup. A mandatory filter with no resolved
+value stops the run with the report and filter name in the error.
+
+On first startup after this change, Yasweb adds missing filter settings to
+existing report filters and date keys, then atomically persists the migration.
+Existing filter values, date formats, report settings, and cached dropdown
+options are retained. Newly discovered filters receive default settings.
+
+API and Browser modes use the same value resolution and mandatory validation.
+Both modes continue to discover and persist dropdown options under the
+corresponding report's own `filter_options` map; options are not shared between
+reports in the config. API mode ignores config-only filters with empty values
+when the MIS metadata does not expose them, but a non-empty unmapped value is
+reported as an error rather than silently discarded.
