@@ -210,15 +210,19 @@ Each report keeps its current filter values in `filters`, its cached dropdown ch
 ```
 
 `Mandatory` is a nullable boolean during migration: `true` and `false` are
-explicit settings, while `null` preserves engine metadata behavior (API mode)
-and is treated as optional by the shared Browser-side preflight. Legacy report
+explicit settings, while `null` preserves API metadata behavior and is treated
+as optional by the Browser-side preflight. Configured mandatory checks run
+before API authentication or Chrome startup; when API metadata supplies an
+inherited mandatory flag, Yasweb validates it before requesting report columns
+or report data. Legacy report
 date keys are migrated as explicitly mandatory to preserve the previous
 start/end-date requirement. Set `Mandatory` to `false` to override an API
 metadata mandatory flag. `Default` is optional; a non-empty runtime/CLI
 value takes precedence, followed by the saved current filter value, then the
 non-empty Default. Mandatory validation runs for every selected report before
 API authentication or browser startup. A mandatory filter with no resolved
-value stops the run with the report and filter name in the error.
+value stops the report before data retrieval, with the report and filter name
+in the error.
 
 On first startup after this change, Yasweb adds missing filter settings to
 existing report filters and date keys, then atomically persists the migration.
