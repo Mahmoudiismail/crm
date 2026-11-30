@@ -37,11 +37,17 @@ impl YaswebConfig {
         let mut config_updated = false;
 
         for report in self.reports.values_mut() {
-            for filter_key in report.filters.keys() {
-                if !report.filter_settings.contains_key(filter_key) {
+            let configured_filter_keys = report
+                .filters
+                .keys()
+                .chain(report.filter_options.keys())
+                .cloned()
+                .collect::<Vec<_>>();
+            for filter_key in configured_filter_keys {
+                if !report.filter_settings.contains_key(&filter_key) {
                     report
                         .filter_settings
-                        .insert(filter_key.clone(), FilterSettings::default());
+                        .insert(filter_key, FilterSettings::default());
                     config_updated = true;
                 }
             }
