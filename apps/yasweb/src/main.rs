@@ -665,6 +665,13 @@ async fn main() -> Result<()> {
         parse_log_level(&config.log_stdout_level)?,
         parse_log_level(&config.log_file_level)?,
     )?;
+    match yasweb_app::yasweb::diagnostics::install_diagnostics_script() {
+        Ok(path) => info!("YASWEB PowerShell diagnostics utility available at {:?}", path),
+        Err(error) => tracing::warn!(
+            "Could not install optional Yasweb PowerShell diagnostics utility: {:#}",
+            error
+        ),
+    }
     if !config.api {
         yasweb_app::yasweb::browser::debug::set_html_diagnostics_enabled(
             config.save_html_diagnostics,
