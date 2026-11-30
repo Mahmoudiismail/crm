@@ -235,3 +235,16 @@ corresponding report's own `filter_options` map; options are not shared between
 reports in the config. API mode ignores config-only filters with empty values
 when the MIS metadata does not expose them, but a non-empty unmapped value is
 reported as an error rather than silently discarded.
+
+
+## API XLSX layout compatibility
+
+API-generated `MIS_Report` workbooks use the same worksheet row layout as the Browser export:
+- Worksheet row 1 remains blank so the populated range starts at row 2.
+- Rows 2–4 contain the selected site name, report name, and resolved `FROM_DATE`/`TO_DATE` values; row 5 is blank.
+- Row 6 contains the headers, and report data starts on row 7. A blank separator and export timestamp/employee-ID footer follow the data.
+- The worksheet uses the `MIS_Report` name, merged metadata/footer rows, wrapped headers/data, column sizing, and a freeze pane at `A7`.
+
+The API column sequence follows the MIS `GetreportColumns` metadata: visible columns are sorted by the server-provided `displayOrder` (ascending), with missing order values placed last. This is the server-defined Browser display order; Yasweb must not replace it with alphabetical, response-object, or locally invented ordering. Hidden columns remain excluded. If the server provides an `SLNO` column, it stays at its original position; a synthetic `S#` column is added only when report rows contain serial values but the visible server metadata does not include that column.
+
+The header offset is intentional: Tasker's OPD extraction reads `range.rows().nth(4)`, which resolves to worksheet row 6 because the leading blank row is outside the populated range. Keep this layout stable unless Tasker's extraction is changed and tested in the same PR. API and Browser data can still differ when the reports are executed at different times; matching workbook layout does not imply snapshot-equivalent report data.
