@@ -58,26 +58,48 @@ fn validate_report_date_range(
     if report_conf.start_date_key.is_none() && report_conf.end_date_key.is_none() {
         return Ok(());
     }
-    if report_conf.start_date_key.is_some() {
-        let value = start_date.map(str::trim).filter(|value| !value.is_empty())
-            .ok_or_else(|| anyhow::anyhow!("Report '{}' requires --start-date because its configured From Date field is mandatory.", report_name))?;
-        if crm_tool::utils::parse_flexible_date(value).is_none() {
+    if let Some(date_key) = report_conf.start_date_key.as_ref() {
+        let mandatory = report_conf.filter_settings.get(&date_key.key)
+            .map(|settings| settings.mandatory).unwrap_or(true);
+        let value = start_date.map(str::trim).filter(|value| !value.is_empty());
+        if mandatory && value.is_none() {
             anyhow::bail!(
-                "Invalid --start-date '{}' for report '{}'. Provide a valid date.",
-                value,
-                report_name
+                "Report '{}' cannot start: mandatory filter '{}' requires a value or Default.",
+                report_name,
+                date_key.key
             );
         }
+        if let Some(value) = value {
+            if crm_tool::utils::parse_flexible_date(value).is_none() {
+                anyhow::bail!(
+                    "Invalid date '{}' for mandatory Yasweb filter '{}' in report '{}'.",
+                    value,
+                    date_key.key,
+                    report_name
+                );
+            }
+        }
     }
-    if report_conf.end_date_key.is_some() {
-        let value = end_date.map(str::trim).filter(|value| !value.is_empty())
-            .ok_or_else(|| anyhow::anyhow!("Report '{}' requires --end-date because its configured To Date field is mandatory.", report_name))?;
-        if crm_tool::utils::parse_flexible_date(value).is_none() {
+    if let Some(date_key) = report_conf.end_date_key.as_ref() {
+        let mandatory = report_conf.filter_settings.get(&date_key.key)
+            .map(|settings| settings.mandatory).unwrap_or(true);
+        let value = end_date.map(str::trim).filter(|value| !value.is_empty());
+        if mandatory && value.is_none() {
             anyhow::bail!(
-                "Invalid --end-date '{}' for report '{}'. Provide a valid date.",
-                value,
-                report_name
+                "Report '{}' cannot start: mandatory filter '{}' requires a value or Default.",
+                report_name,
+                date_key.key
             );
+        }
+        if let Some(value) = value {
+            if crm_tool::utils::parse_flexible_date(value).is_none() {
+                anyhow::bail!(
+                    "Invalid date '{}' for mandatory Yasweb filter '{}' in report '{}'.",
+                    value,
+                    date_key.key,
+                    report_name
+                );
+            }
         }
     }
     Ok(())
@@ -1673,6 +1695,7 @@ mod tests_yasweb_finalization {
         let saved: YaswebConfig =
             serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
         assert!(saved.reports["first"].filters.contains_key("filter_a"));
+        assert!(saved.reports["first"].filter_settings.contains_key("filter_a"));
         assert!(saved.reports["first"].filters.contains_key("HOSPITAL"));
         assert!(!saved.reports["first"].filters.contains_key("Hospital"));
         assert_eq!(
@@ -1680,6 +1703,7 @@ mod tests_yasweb_finalization {
             vec!["Fakeeh".to_string(), "Neom".to_string()]
         );
         assert!(saved.reports["second"].filters.contains_key("filter_b"));
+        assert!(saved.reports["second"].filter_settings.contains_key("filter_b"));
     }
 
     #[test]
