@@ -455,6 +455,7 @@ impl ApiClient {
             elapsed_ms = started.elapsed().as_millis() as u64,
             headers = %headers,
             body_bytes = key.len(),
+            body = %format_body(&key, false),
             "YASWEB PUBLIC KEY RESPONSE"
         );
         if !status.is_success() {
