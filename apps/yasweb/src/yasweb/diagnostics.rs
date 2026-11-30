@@ -74,14 +74,14 @@ pub fn redact_json(value: &Value) -> Value {
                     .collect::<String>();
                 let safe_value = if is_sensitive_key(key) {
                     Value::String(REDACTED.to_string())
-                } else if normalized_key == "postdata" {
+                } else if normalized_key == "postdata" || normalized_key == "payloaddata" {
                     match value.as_str().and_then(|body| serde_json::from_str::<Value>(body).ok()) {
                         Some(body) => Value::String(
                             serde_json::to_string(&redact_json(&body))
                                 .unwrap_or_else(|_| "[JSON BODY COULD NOT BE FORMATTED]".to_string()),
                         ),
                         None if value.is_string() => Value::String(format!(
-                            "[NON-JSON REQUEST BODY OMITTED; {} chars]",
+                            "[NON-JSON PAYLOAD OMITTED; {} chars]",
                             value.as_str().map_or(0, str::len)
                         )),
                         _ => redact_json(value),
@@ -186,6 +186,20 @@ mod tests {
         assert!(!actual.to_string().contains("plain-secret"));
         assert!(actual["postData"].as_str().unwrap().contains("employee-1"));
         assert_eq!(actual["headersText"], "[REDACTED]");
+    }
+
+    #[test]
+    fn redacts_non_json_websocket_payloads_but_keeps_safe_json_structure() {
+        let event = json!({
+            "payloadData": r#"{"reportId":42,"accessToken":"private"}"#
+        });
+        let safe = redact_json(&event);
+        let payload: Value = serde_json::from_str(safe["payloadData"].as_str().unwrap()).unwrap();
+        assert_eq!(payload["reportId"], 42);
+        assert_eq!(payload["accessToken"], "[REDACTED]");
+
+        let binary_like = json!({"payloadData": "opaque-private-frame"});
+        assert!(!redact_json(&binary_like).to_string().contains("opaque-private-frame"));
     }
 
     #[test]
