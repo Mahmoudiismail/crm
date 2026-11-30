@@ -29,6 +29,8 @@ fn is_sensitive_key(key: &str) -> bool {
         "secret",
         "apikey",
         "sessionid",
+        "session",
+        "sid",
         "privatekey",
         "headerstext",
     ]
@@ -49,7 +51,15 @@ fn redact_text(text: &str) -> String {
         "refresh_token",
         "set-cookie",
         "cookie:",
+        "cookie=",
         "authorization:",
+        "sessionid",
+        "session_id",
+        "session=",
+        "jsessionid",
+        "apikey",
+        "api_key",
+        "secret",
     ];
     if credential_markers
         .iter()
@@ -74,6 +84,12 @@ pub fn redact_json(value: &Value) -> Value {
                     .collect::<String>();
                 let safe_value = if is_sensitive_key(key) {
                     Value::String(REDACTED.to_string())
+                } else if normalized_key == "url" || normalized_key == "documenturl" {
+                    value
+                        .as_str()
+                        .and_then(|url| reqwest::Url::parse(url).ok())
+                        .map(|url| Value::String(redact_url(&url)))
+                        .unwrap_or_else(|| redact_json(value))
                 } else if normalized_key == "postdata"
                     || normalized_key == "payloaddata"
                     || (normalized_key == "data" && value.is_string())
@@ -150,6 +166,9 @@ pub fn redact_url(url: &reqwest::Url) -> String {
             };
             (key.into_owned(), value)
         }));
+    }
+    if url.fragment().is_some_and(is_sensitive_key) {
+        safe.set_fragment(Some(REDACTED));
     }
     safe.to_string()
 }
@@ -254,6 +273,10 @@ mod tests {
         assert!(actual.contains("tenant=public"));
         assert!(!actual.contains("private"));
         assert!(actual.contains("%5BREDACTED%5D"));
+
+        let session_url =
+            reqwest::Url::parse("https://example.test/report#session=private-session").unwrap();
+        assert!(!redact_url(&session_url).contains("private-session"));
     }
 }
 
