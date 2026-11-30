@@ -32,6 +32,31 @@ fn is_sensitive_key(key: &str) -> bool {
     .any(|needle| normalized.contains(needle))
 }
 
+/// Conservatively hides free-form text that appears to contain credential material.
+fn redact_text(text: &str) -> String {
+    let normalized = text.to_ascii_lowercase();
+    let credential_markers = [
+        "bearer ",
+        "password",
+        "passwd",
+        "accesstoken",
+        "access_token",
+        "refreshtoken",
+        "refresh_token",
+        "set-cookie",
+        "cookie:",
+        "authorization:",
+    ];
+    if credential_markers
+        .iter()
+        .any(|marker| normalized.contains(marker))
+    {
+        "[TEXT REDACTED: CREDENTIAL-LIKE CONTENT]".to_string()
+    } else {
+        text.to_string()
+    }
+}
+
 /// Recursively redacts credentials from JSON while preserving all other fields and structure.
 pub fn redact_json(value: &Value) -> Value {
     match value {
@@ -65,6 +90,7 @@ pub fn redact_json(value: &Value) -> Value {
             Value::Object(redacted)
         }
         Value::Array(values) => Value::Array(values.iter().map(redact_json).collect()),
+        Value::String(text) => Value::String(redact_text(text)),
         _ => value.clone(),
     }
 }
@@ -99,7 +125,7 @@ pub fn format_body(body: &[u8], encrypted: bool) -> String {
     }
 
     match std::str::from_utf8(body) {
-        Ok(text) => text.to_string(),
+        Ok(text) => redact_text(text),
         Err(_) => format!("[BINARY BODY OMITTED; {} bytes]", body.len()),
     }
 }
@@ -180,6 +206,17 @@ mod tests {
         let formatted = format_body(body, false);
         assert!(!formatted.contains("secret"));
         assert!(formatted.contains("42"));
+    }
+
+    #[test]
+    fn redacts_credentials_embedded_in_plain_text_console_messages() {
+        let input = json!({
+            "text": "request failed with Authorization: Bearer live-secret"
+        });
+        let actual = redact_json(&input);
+        assert!(!actual.to_string().contains("live-secret"));
+        assert!(actual["text"].as_str().unwrap().contains("TEXT REDACTED"));
+        assert!(format_body(b"Bearer live-secret", false).contains("TEXT REDACTED"));
     }
 
     #[test]
