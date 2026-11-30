@@ -35,4 +35,4 @@ debug_html/
 wxcc_config.json
 
 # Local Yasweb maximum-detail diagnostic bundles (may contain report/patient data).
-/apps/yasweb/scripts/diagnostics/
+/apps/yasweb/src/yasweb/scripts/diagnostics/
