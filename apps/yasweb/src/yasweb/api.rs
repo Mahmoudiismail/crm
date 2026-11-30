@@ -359,7 +359,6 @@ impl ApiClient {
             Ok(response) => response,
             Err(error) => {
                 let failed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-                let failed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
                 let error_text = format!("{error:#}");
                 let safe_error = error
                     .url()
@@ -384,6 +383,7 @@ impl ApiClient {
         let body = match response.bytes().await {
             Ok(body) => body.to_vec(),
             Err(error) => {
+                let failed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
                 let error_text = format!("{error:#}");
                 let safe_error = error
                     .url()
