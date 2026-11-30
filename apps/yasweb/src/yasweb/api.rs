@@ -1093,11 +1093,7 @@ impl ApiClient {
             discovered_filters,
             hospital_name: session.site_name,
             report_name: report_name.to_string(),
-            date_range: format!(
-                "FROM_DATE: {}, TO_DATE: {}",
-                from_date,
-                to_date
-            ),
+            date_range: format!("FROM_DATE: {}, TO_DATE: {}", from_date, to_date),
             employee_id: session.employee_id,
         })
     }
@@ -1142,10 +1138,7 @@ fn report_mode(report_type: &str) -> Result<i64> {
     }
 }
 
-fn configured_date_filter_value<'a>(
-    filters: &'a HashMap<String, String>,
-    wanted: &str,
-) -> &'a str {
+fn configured_date_filter_value<'a>(filters: &'a HashMap<String, String>, wanted: &str) -> &'a str {
     filters
         .iter()
         .find(|(key, value)| normalize_key(key) == wanted && !value.trim().is_empty())
@@ -1718,8 +1711,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
             })
             .max()
             .unwrap_or_default();
-        let width = ((name.chars().count().max(data_width) as f64) * 0.8 + 2.0)
-            .clamp(10.0, 50.0);
+        let width = ((name.chars().count().max(data_width) as f64) * 0.8 + 2.0).clamp(10.0, 50.0);
         worksheet.set_column_width(output_column, width)?;
         output_column = output_column
             .checked_add(1)
@@ -1729,8 +1721,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     for (row_index, row) in report.rows.iter().enumerate() {
         let row_number = first_data_row
             .checked_add(
-                u32::try_from(row_index)
-                    .context("Yasweb report row index exceeds Excel limits")?,
+                u32::try_from(row_index).context("Yasweb report row index exceeds Excel limits")?,
             )
             .context("Yasweb report row index exceeds Excel limits")?;
         let object = row
@@ -1764,7 +1755,15 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
                     .find(|(key, _)| key.eq_ignore_ascii_case(field))
                     .map(|(_, value)| value)
             });
-            write_cell(worksheet, row_number, column_index, value, field.eq_ignore_ascii_case("SLNO").then(|| (row_index + 1).to_string()))?;
+            write_cell(
+                worksheet,
+                row_number,
+                column_index,
+                value,
+                field
+                    .eq_ignore_ascii_case("SLNO")
+                    .then(|| (row_index + 1).to_string()),
+            )?;
             worksheet.set_cell_format(row_number, column_index, &data_format)?;
             column_index = column_index
                 .checked_add(1)
@@ -1773,12 +1772,22 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
     }
 
     let footer_row = first_data_row
-        .checked_add(u32::try_from(report.rows.len()).context("Yasweb report row count exceeds Excel limits")?)
+        .checked_add(
+            u32::try_from(report.rows.len())
+                .context("Yasweb report row count exceeds Excel limits")?,
+        )
         .and_then(|row| row.checked_add(1))
         .context("Yasweb report footer row exceeds Excel limits")?;
     let timestamp = Local::now().format("%d-%b-%Y %H:%M");
     let footer = format!("{}   {}", timestamp, report.employee_id);
-    worksheet.merge_range(footer_row, 0, footer_row, last_column, &footer, &footer_format)?;
+    worksheet.merge_range(
+        footer_row,
+        0,
+        footer_row,
+        last_column,
+        &footer,
+        &footer_format,
+    )?;
     worksheet.set_row_height(1, 30)?;
     worksheet.set_freeze_panes(first_data_row, 0)?;
 
@@ -2229,9 +2238,18 @@ mod tests {
             .context("Browser-compatible header row is missing")
             .unwrap();
         let rows = range.rows().collect::<Vec<_>>();
-        assert_eq!(rows[0][0].to_string(), "Dr. Soliman Fakeeh Hospital- Jeddah");
-        assert_eq!(rows[1][0].to_string(), "OPD- Average Patients seen No of Schedule");
-        assert_eq!(rows[2][0].to_string(), "FROM_DATE: 01-Dec-2026, TO_DATE: 01-Dec-2026");
+        assert_eq!(
+            rows[0][0].to_string(),
+            "Dr. Soliman Fakeeh Hospital- Jeddah"
+        );
+        assert_eq!(
+            rows[1][0].to_string(),
+            "OPD- Average Patients seen No of Schedule"
+        );
+        assert_eq!(
+            rows[2][0].to_string(),
+            "FROM_DATE: 01-Dec-2026, TO_DATE: 01-Dec-2026"
+        );
         assert_eq!(headers[0].to_string(), "Name");
         assert_eq!(headers[1].to_string(), "S#");
         assert_eq!(headers[2].to_string(), "Employee ID");
@@ -2241,9 +2259,12 @@ mod tests {
         assert_eq!(rows[5][2].to_string(), "00003245");
         assert_eq!(rows[5][3].to_string(), "7");
         assert_eq!(headers.len(), 4);
-        assert!(headers.iter().any(|header| header.to_string() == "Slots Booked"));
+        assert!(headers
+            .iter()
+            .any(|header| header.to_string() == "Slots Booked"));
         assert!(rows.last().is_some_and(|row| {
-            row.first().is_some_and(|cell| cell.to_string().contains("00003245"))
+            row.first()
+                .is_some_and(|cell| cell.to_string().contains("00003245"))
         }));
     }
 
