@@ -39,16 +39,26 @@ impl YaswebConfig {
         for report in self.reports.values_mut() {
             for filter_key in report.filters.keys() {
                 if !report.filter_settings.contains_key(filter_key) {
-                    report.filter_settings.insert(filter_key.clone(), FilterSettings::default());
+                    report
+                        .filter_settings
+                        .insert(filter_key.clone(), FilterSettings::default());
                     config_updated = true;
                 }
             }
-            for date_key in report.start_date_key.iter().chain(report.end_date_key.iter()).map(|key| &key.key) {
+            for date_key in report
+                .start_date_key
+                .iter()
+                .chain(report.end_date_key.iter())
+                .map(|key| &key.key)
+            {
                 if !report.filter_settings.contains_key(date_key) {
-                    report.filter_settings.insert(date_key.clone(), FilterSettings {
-                        mandatory: true,
-                        default: None,
-                    });
+                    report.filter_settings.insert(
+                        date_key.clone(),
+                        FilterSettings {
+                            mandatory: true,
+                            default: None,
+                        },
+                    );
                     config_updated = true;
                 }
             }
@@ -129,12 +139,18 @@ pub fn resolve_report_filters(
     overrides: &HashMap<String, String>,
 ) -> anyhow::Result<HashMap<String, String>> {
     fn normalized(value: &str) -> String {
-        value.replace('_', " ").split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+        value
+            .replace('_', " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
     }
 
     let mut resolved = report.filters.clone();
     for (key, value) in overrides {
-        let existing = resolved.keys()
+        let existing = resolved
+            .keys()
             .find(|candidate| normalized(candidate) == normalized(key))
             .cloned()
             .unwrap_or_else(|| key.clone());
@@ -142,13 +158,18 @@ pub fn resolve_report_filters(
     }
 
     for (key, settings) in &report.filter_settings {
-        let actual_key = resolved.keys()
+        let actual_key = resolved
+            .keys()
             .find(|candidate| normalized(candidate) == normalized(key))
             .cloned()
             .unwrap_or_else(|| key.clone());
         let current = resolved.get(&actual_key).map(String::as_str).unwrap_or_default();
         if current.trim().is_empty() {
-            if let Some(default) = settings.default.as_deref().filter(|value| !value.trim().is_empty()) {
+            if let Some(default) = settings
+                .default
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+            {
                 resolved.insert(actual_key.clone(), default.to_string());
             }
         }
@@ -481,9 +502,13 @@ mod tests {
             report_type: "Report Manager".to_string(),
             filters: HashMap::from([("Hospital".to_string(), String::new())]),
             filter_options: HashMap::new(),
-            filter_settings: HashMap::from([("Hospital".to_string(), FilterSettings {
-                mandatory: true, default: Some("Fakeeh".to_string())
-            })]),
+            filter_settings: HashMap::from([(
+                "Hospital".to_string(),
+                FilterSettings {
+                    mandatory: true,
+                    default: Some("Fakeeh".to_string()),
+                },
+            )]),
             start_date_key: None,
             end_date_key: None,
             download_path: None,
@@ -502,9 +527,13 @@ mod tests {
             report_type: "Report Manager".to_string(),
             filters: HashMap::from([("Region".to_string(), String::new())]),
             filter_options: HashMap::new(),
-            filter_settings: HashMap::from([("Region".to_string(), FilterSettings {
-                mandatory: true, default: None
-            })]),
+            filter_settings: HashMap::from([(
+                "Region".to_string(),
+                FilterSettings {
+                    mandatory: true,
+                    default: None,
+                },
+            )]),
             start_date_key: None,
             end_date_key: None,
             download_path: None,
