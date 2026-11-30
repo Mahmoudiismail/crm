@@ -142,7 +142,7 @@ For API-mode diagnostics, inspect the endpoint name, HTTP/API status, report nam
 
 ## Maximum-detail diagnostics (TRACE)
 
-Yasweb diagnostic capture is intentionally more detailed than ordinary application logging. The file log defaults to `TRACE`; the diagnostic PowerShell runner forces both file and console levels to `TRACE` for one run without changing the user's real `yasweb_config.json`.
+Yasweb diagnostic capture is intentionally more detailed than ordinary application logging. The file log defaults to `TRACE`. The hidden `--diagnostics` flag forces both file and console levels to `TRACE` and enables browser HTML snapshots for one run without changing `yasweb_config.json`; the PowerShell runner passes this flag automatically.
 
 ### What is captured
 
