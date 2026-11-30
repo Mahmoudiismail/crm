@@ -44,10 +44,10 @@ impl YaswebConfig {
                 .cloned()
                 .collect::<Vec<_>>();
             for filter_key in configured_filter_keys {
-                if !report.filter_settings.contains_key(&filter_key) {
-                    report
-                        .filter_settings
-                        .insert(filter_key, FilterSettings::default());
+                if let std::collections::hash_map::Entry::Vacant(entry) =
+                    report.filter_settings.entry(filter_key)
+                {
+                    entry.insert(FilterSettings::default());
                     config_updated = true;
                 }
             }
@@ -185,7 +185,7 @@ pub fn resolve_report_filters(
         if settings.mandatory.unwrap_or(false)
             && resolved
                 .get(&actual_key)
-                .map_or(true, |value| value.trim().is_empty())
+                .is_none_or(|value| value.trim().is_empty())
         {
             anyhow::bail!(
                 "Yasweb report '{}' cannot start: mandatory filter '{}' has no value and no non-empty Default.",
