@@ -2025,6 +2025,38 @@ mod tests {
     }
 
     #[test]
+    fn configured_optional_setting_overrides_api_metadata_mandatory_flag() {
+        let session = ApiSession {
+            employee_id: "00003245".to_string(),
+            site_name: "Default Hospital".to_string(),
+            hospital_id: 1,
+            access_token: "test-token".to_string(),
+            generation: 0,
+        };
+        let mut filters = vec![json!({
+            "labelName": "Department",
+            "spParamsName": "DEPARTMENT",
+            "controlTypeId": 1,
+            "isMandatory": true,
+            "storedValue": null
+        })];
+        let settings = HashMap::from([(
+            "Department".to_string(),
+            FilterSettings {
+                mandatory: false,
+                default: None,
+            },
+        )]);
+        assert!(apply_filter_values(
+            &mut filters,
+            &HashMap::new(),
+            &settings,
+            &session,
+            true
+        ).is_ok());
+    }
+
+    #[test]
     fn multi_select_filter_values_are_mapped_to_api_ids() {
         let filter = json!({
             "controlTypeId": 2,
