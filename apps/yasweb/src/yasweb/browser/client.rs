@@ -231,7 +231,11 @@ mod network_logging_tests {
         let safe = redact_json(&event);
         assert_eq!(safe["headers"]["x-tenant-id"], "TENANT");
         assert_eq!(safe["headers"]["authorization"], "[REDACTED]");
-        assert_eq!(safe["postData"], event["postData"]);
+        let post_data: serde_json::Value =
+            serde_json::from_str(safe["postData"].as_str().unwrap()).unwrap();
+        assert_eq!(post_data["accessToken"], "[REDACTED]");
+        assert_eq!(post_data["reportId"], 42);
         assert!(!safe.to_string().contains("Bearer secret"));
+        assert!(!safe.to_string().contains("secret"));
     }
 }
