@@ -55,7 +55,7 @@ impl YaswebConfig {
                     report.filter_settings.insert(
                         date_key.clone(),
                         FilterSettings {
-                            mandatory: true,
+                            mandatory: Some(true),
                             default: None,
                         },
                     );
@@ -499,7 +499,7 @@ mod tests {
     #[test]
     fn filter_settings_use_mandatory_and_default_config_keys() {
         let value = serde_json::to_value(FilterSettings {
-            mandatory: true,
+            mandatory: Some(true),
             default: Some("Fakeeh".to_string()),
         }).unwrap();
         assert_eq!(value["Mandatory"], true);
