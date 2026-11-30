@@ -354,12 +354,17 @@ impl ApiClient {
         let response = match self.http.execute(request).await {
             Ok(response) => response,
             Err(error) => {
+                let error_text = format!("{error:#}");
+                let safe_error = error
+                    .url()
+                    .map(|url| error_text.replace(url.as_str(), &redact_url(url)))
+                    .unwrap_or(error_text);
                 warn!(
                     target: "yasweb::http",
                     request_id,
                     event = "request_transport_error",
                     elapsed_ms = request_started.elapsed().as_millis() as u64,
-                    error = %format!("{error:#}"),
+                    error = %safe_error,
                     "YASWEB HTTP TRANSPORT FAILURE"
                 );
                 return Err(error).context("Yasweb API HTTP request failed");
@@ -372,13 +377,18 @@ impl ApiClient {
         let body = match response.bytes().await {
             Ok(body) => body.to_vec(),
             Err(error) => {
+                let error_text = format!("{error:#}");
+                let safe_error = error
+                    .url()
+                    .map(|url| error_text.replace(url.as_str(), &redact_url(url)))
+                    .unwrap_or(error_text);
                 warn!(
                     target: "yasweb::http",
                     request_id,
                     event = "response_body_read_error",
                     status = %status,
                     elapsed_ms = request_started.elapsed().as_millis() as u64,
-                    error = %format!("{error:#}"),
+                    error = %safe_error,
                     "YASWEB HTTP RESPONSE BODY READ FAILURE"
                 );
                 return Err(error).context("Could not read Yasweb API response body");
