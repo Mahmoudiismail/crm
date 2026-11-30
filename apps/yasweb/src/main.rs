@@ -88,8 +88,11 @@ fn validate_report_date_range(
         }
     }
     if let Some(date_key) = report_conf.end_date_key.as_ref() {
-        let mandatory = report_conf.filter_settings.get(&date_key.key)
-            .map(|settings| settings.mandatory).unwrap_or(true);
+        let mandatory = report_conf
+            .filter_settings
+            .get(&date_key.key)
+            .and_then(|settings| settings.mandatory)
+            .unwrap_or(true);
         let value = end_date
             .map(str::trim)
             .filter(|value| !value.is_empty());
