@@ -26,6 +26,7 @@ fn is_sensitive_key(key: &str) -> bool {
         "apikey",
         "sessionid",
         "privatekey",
+        "headerstext",
     ]
     .iter()
     .any(|needle| normalized.contains(needle))
@@ -37,14 +38,29 @@ pub fn redact_json(value: &Value) -> Value {
         Value::Object(object) => {
             let mut redacted = Map::with_capacity(object.len());
             for (key, value) in object {
-                redacted.insert(
-                    key.clone(),
-                    if is_sensitive_key(key) {
-                        Value::String(REDACTED.to_string())
-                    } else {
-                        redact_json(value)
-                    },
-                );
+                let normalized_key = key
+                    .chars()
+                    .filter(|character| character.is_ascii_alphanumeric())
+                    .flat_map(char::to_lowercase)
+                    .collect::<String>();
+                let safe_value = if is_sensitive_key(key) {
+                    Value::String(REDACTED.to_string())
+                } else if normalized_key == "postdata" {
+                    match value.as_str().and_then(|body| serde_json::from_str::<Value>(body).ok()) {
+                        Some(body) => Value::String(
+                            serde_json::to_string(&redact_json(&body))
+                                .unwrap_or_else(|_| "[JSON BODY COULD NOT BE FORMATTED]".to_string()),
+                        ),
+                        None if value.is_string() => Value::String(format!(
+                            "[NON-JSON REQUEST BODY OMITTED; {} chars]",
+                            value.as_str().map_or(0, str::len)
+                        )),
+                        _ => redact_json(value),
+                    }
+                } else {
+                    redact_json(value)
+                };
+                redacted.insert(key.clone(), safe_value);
             }
             Value::Object(redacted)
         }
