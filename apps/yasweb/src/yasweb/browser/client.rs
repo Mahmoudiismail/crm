@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use base64::Engine as _;
 use headless_chrome::{
-    protocol::cdp::{types::Event, Network},
+    protocol::cdp::{types::Event, Network, Runtime},
     Browser, Tab,
 };
 use std::sync::{Arc, Mutex, Weak};
@@ -60,8 +60,22 @@ pub fn get_or_create_tab(browser: &Arc<Browser>) -> Result<Arc<Tab>> {
 pub fn enable_network_logging(
     tab: &Arc<Tab>,
 ) -> Result<Weak<dyn headless_chrome::browser::tab::EventListener<Event> + Send + Sync>> {
+    // Log.enable captures browser console entries. Network.enable is separate and is
+    // required for request/response events. Large buffers preserve XHR bodies for diagnostics.
     tab.enable_log()
-        .context("Failed to enable network domain")?;
+        .context("Failed to enable browser log domain")?;
+    let network_enable = serde_json::from_value::<Network::Enable>(serde_json::json!({
+        "maxTotalBufferSize": 100_000_000,
+        "maxResourceBufferSize": 50_000_000,
+        "maxPostDataSize": 50_000_000
+    }))
+    .context("Could not build CDP Network.enable parameters")?;
+    tab.call_method(network_enable)
+        .context("Failed to enable browser network domain")?;
+    let runtime_enable = serde_json::from_value::<Runtime::Enable>(serde_json::json!({}))
+        .context("Could not build CDP Runtime.enable parameters")?;
+    tab.call_method(runtime_enable)
+        .context("Failed to enable browser runtime exception events")?;
 
     let weak_tab = Arc::downgrade(tab);
     let events = tab
@@ -88,6 +102,50 @@ pub fn enable_network_logging(
                     request_id = ?res.params.request_id,
                     response = %response,
                     "YASWEB BROWSER NETWORK RESPONSE"
+                );
+            }
+            Event::NetworkRequestWillBeSentExtraInfo(extra) => {
+                let headers = serde_json::to_value(&extra.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "request_headers_extra_info",
+                    details = %headers,
+                    "YASWEB BROWSER REQUEST EXTRA HEADERS"
+                );
+            }
+            Event::NetworkResponseReceivedExtraInfo(extra) => {
+                let headers = serde_json::to_value(&extra.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "response_headers_extra_info",
+                    details = %headers,
+                    "YASWEB BROWSER RESPONSE EXTRA HEADERS"
+                );
+            }
+            Event::LogEntryAdded(entry) => {
+                let details = serde_json::to_value(&entry.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                warn!(
+                    target: "yasweb::browser_console",
+                    event = "console_log_entry",
+                    details = %details,
+                    "YASWEB BROWSER CONSOLE / VALIDATION MESSAGE"
+                );
+            }
+            Event::RuntimeExceptionThrown(exception) => {
+                let details = serde_json::to_value(&exception.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                warn!(
+                    target: "yasweb::browser_console",
+                    event = "javascript_exception",
+                    details = %details,
+                    "YASWEB BROWSER JAVASCRIPT EXCEPTION"
                 );
             }
             Event::NetworkLoadingFinished(finished) => {
