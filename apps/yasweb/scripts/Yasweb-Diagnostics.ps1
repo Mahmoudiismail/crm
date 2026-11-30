@@ -29,7 +29,7 @@ function Export-DiagnosticBundle {
     param([Parameter(Mandatory = $true)][string]$Directory)
     $zipPath = "$Directory.zip"
     if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
-    Compress-Archive -LiteralPath (Join-Path $Directory "*") -DestinationPath $zipPath -Force
+    Compress-Archive -Path (Join-Path $Directory "*") -DestinationPath $zipPath -Force
     Write-Host "Diagnostic bundle: $zipPath"
     return $zipPath
 }
@@ -57,9 +57,9 @@ function Invoke-DiagnosticRun {
     $tempConfig = Join-Path ([IO.Path]::GetTempPath()) ("yasweb-diagnostics-" + [Guid]::NewGuid().ToString("N") + ".json")
     try {
         $configObject = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
-        $configObject.log_file_level = "TRACE"
-        $configObject.log_stdout_level = "TRACE"
-        $configObject.save_html_diagnostics = $true
+        $configObject | Add-Member -NotePropertyName log_file_level -NotePropertyValue "TRACE" -Force
+        $configObject | Add-Member -NotePropertyName log_stdout_level -NotePropertyValue "TRACE" -Force
+        $configObject | Add-Member -NotePropertyName save_html_diagnostics -NotePropertyValue $true -Force
         $configObject | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $tempConfig -Encoding UTF8
 
         $runArgs = @("--config", $tempConfig) + $Arguments
