@@ -1800,6 +1800,20 @@ mod tests_yasweb_finalization {
             Some("2026-11-30")
         )
         .is_ok());
+
+        let optional_dates = ReportConfig {
+            filter_settings: HashMap::from([
+                ("From Date".to_string(), FilterSettings::default()),
+                ("To Date".to_string(), FilterSettings::default()),
+            ]),
+            ..report.clone()
+        };
+        assert!(validate_report_date_range(
+            "Appointments",
+            Some(&optional_dates),
+            None,
+            None
+        ).is_ok());
     }
 
     #[test]
