@@ -1,8 +1,14 @@
 use anyhow::{Context, Result};
-use headless_chrome::{protocol::cdp::types::Event, Browser, Tab};
+use base64::Engine as _;
+use headless_chrome::{
+    protocol::cdp::{types::Event, Network},
+    Browser, Tab,
+};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
-use tracing::{info, warn};
+use tracing::{info, trace, warn};
+
+use crate::yasweb::diagnostics::{format_body, redact_json};
 
 // `Browser::new_tab` waits for a CDP target-created event. Serialize calls so
 // concurrent report jobs cannot race while opening tabs.
@@ -57,49 +63,119 @@ pub fn enable_network_logging(
     tab.enable_log()
         .context("Failed to enable network domain")?;
 
+    let weak_tab = Arc::downgrade(tab);
     let events = tab
-        .add_event_listener(Arc::new(|event: &Event| match event {
+        .add_event_listener(Arc::new(move |event: &Event| match event {
             Event::NetworkRequestWillBeSent(req) => {
-                info!(
-                    "Request: {} {}",
-                    req.params.request.method,
-                    redact_url(&req.params.request.url)
+                let request = serde_json::to_value(&req.params.request)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "request_will_be_sent",
+                    request_id = ?req.params.request_id,
+                    request = %request,
+                    "YASWEB BROWSER NETWORK REQUEST"
                 );
             }
             Event::NetworkResponseReceived(res) => {
-                info!(
-                    "Response: {} {} {}",
-                    res.params.response.status,
-                    redact_url(&res.params.response.url),
-                    res.params.response.mime_type
+                let response = serde_json::to_value(&res.params.response)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "response_received",
+                    request_id = ?res.params.request_id,
+                    response = %response,
+                    "YASWEB BROWSER NETWORK RESPONSE"
+                );
+            }
+            Event::NetworkLoadingFinished(finished) => {
+                let request_id = finished.params.request_id.clone();
+                let encoded_data_length = finished.params.encoded_data_length;
+                let tab_ref = weak_tab.clone();
+                std::thread::spawn(move || {
+                    let Some(tab) = tab_ref.upgrade() else {
+                        return;
+                    };
+                    match tab.call_method(Network::GetResponseBody { request_id: request_id.clone() }) {
+                        Ok(response_body) => {
+                            let bytes = if response_body.base64_encoded {
+                                match base64::engine::general_purpose::STANDARD.decode(&response_body.body) {
+                                    Ok(bytes) => bytes,
+                                    Err(error) => {
+                                        warn!(
+                                            target: "yasweb::browser_network",
+                                            request_id = ?request_id,
+                                            error = %error,
+                                            "Could not decode browser response body"
+                                        );
+                                        return;
+                                    }
+                                }
+                            } else {
+                                response_body.body.into_bytes()
+                            };
+                            let body = format_body(&bytes, false);
+                            trace!(
+                                target: "yasweb::browser_network",
+                                event = "response_body",
+                                request_id = ?request_id,
+                                encoded_data_length,
+                                body_bytes = bytes.len(),
+                                body = %body,
+                                "YASWEB BROWSER NETWORK RESPONSE BODY"
+                            );
+                        }
+                        Err(error) => trace!(
+                            target: "yasweb::browser_network",
+                            event = "response_body_unavailable",
+                            request_id = ?request_id,
+                            encoded_data_length,
+                            error = %format!("{error:#}"),
+                            "Browser response body was unavailable from CDP"
+                        ),
+                    }
+                });
+            }
+            Event::NetworkLoadingFailed(failed) => {
+                let failure = serde_json::to_value(&failed.params)
+                    .map(|value| redact_json(&value))
+                    .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
+                warn!(
+                    target: "yasweb::browser_network",
+                    event = "loading_failed",
+                    failure = %failure,
+                    "YASWEB BROWSER NETWORK REQUEST FAILED"
                 );
             }
             _ => {}
         }))
         .context("Failed to add event listener")?;
 
+    info!("YASWEB detailed browser network diagnostics enabled");
     Ok(events)
-}
-
-/// Removes query strings and fragments, which commonly contain session or signed URL data.
-fn redact_url(url: &str) -> String {
-    let end = url.find(['?', '#']).unwrap_or(url.len());
-    url[..end].to_string()
 }
 
 #[cfg(test)]
 mod network_logging_tests {
-    use super::redact_url;
+    use crate::yasweb::diagnostics::redact_json;
+    use serde_json::json;
 
     #[test]
-    fn redacts_query_strings_and_fragments() {
-        assert_eq!(
-            redact_url("https://example.test/report?token=secret#section"),
-            "https://example.test/report"
-        );
-        assert_eq!(
-            redact_url("https://example.test/report"),
-            "https://example.test/report"
-        );
+    fn browser_network_payload_redaction_keeps_headers_and_body_shape() {
+        let event = json!({
+            "method": "POST",
+            "headers": {
+                "x-tenant-id": "TENANT",
+                "authorization": "Bearer secret"
+            },
+            "postData": "{\"accessToken\":\"secret\",\"reportId\":42}"
+        });
+        let safe = redact_json(&event);
+        assert_eq!(safe["headers"]["x-tenant-id"], "TENANT");
+        assert_eq!(safe["headers"]["authorization"], "[REDACTED]");
+        assert_eq!(safe["postData"], event["postData"]);
+        assert!(!safe.to_string().contains("Bearer secret"));
     }
 }
