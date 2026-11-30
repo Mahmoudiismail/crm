@@ -15,7 +15,9 @@ use tokio::fs;
 use tracing::{error, info};
 use yasweb_app::yasweb::api::{write_report_xlsx, ApiClient};
 use yasweb_app::yasweb::browser::run_browser_tab;
-use yasweb_app::yasweb::config::{resolve_report_filters, DiscoveredReportFilters, FilterSettings, ReportConfig, YaswebConfig};
+use yasweb_app::yasweb::config::{
+    resolve_report_filters, DiscoveredReportFilters, FilterSettings, ReportConfig, YaswebConfig,
+};
 
 static YASWEB_RUN_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -59,9 +61,14 @@ fn validate_report_date_range(
         return Ok(());
     }
     if let Some(date_key) = report_conf.start_date_key.as_ref() {
-        let mandatory = report_conf.filter_settings.get(&date_key.key)
-            .map(|settings| settings.mandatory).unwrap_or(true);
-        let value = start_date.map(str::trim).filter(|value| !value.is_empty());
+        let mandatory = report_conf
+            .filter_settings
+            .get(&date_key.key)
+            .map(|settings| settings.mandatory)
+            .unwrap_or(true);
+        let value = start_date
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
         if mandatory && value.is_none() {
             anyhow::bail!(
                 "Report '{}' cannot start: mandatory filter '{}' requires a value or Default.",
@@ -83,7 +90,9 @@ fn validate_report_date_range(
     if let Some(date_key) = report_conf.end_date_key.as_ref() {
         let mandatory = report_conf.filter_settings.get(&date_key.key)
             .map(|settings| settings.mandatory).unwrap_or(true);
-        let value = end_date.map(str::trim).filter(|value| !value.is_empty());
+        let value = end_date
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
         if mandatory && value.is_none() {
             anyhow::bail!(
                 "Report '{}' cannot start: mandatory filter '{}' requires a value or Default.",
@@ -457,11 +466,15 @@ fn persist_discovered_filters(
             .find(|existing| normalize_filter_key(existing) == normalize_filter_key(&filter))
             .cloned()
             .unwrap_or(filter);
-        if let std::collections::hash_map::Entry::Vacant(entry) = report.filters.entry(filter_key.clone()) {
+        if let std::collections::hash_map::Entry::Vacant(entry) =
+            report.filters.entry(filter_key.clone())
+        {
             entry.insert(String::new());
             updated_filters = true;
         }
-        if let std::collections::hash_map::Entry::Vacant(entry) = report.filter_settings.entry(filter_key) {
+        if let std::collections::hash_map::Entry::Vacant(entry) =
+            report.filter_settings.entry(filter_key)
+        {
             entry.insert(FilterSettings::default());
             updated_filters = true;
         }
@@ -796,7 +809,11 @@ async fn main() -> Result<()> {
             existing_filters.extend(active_filters_global.clone());
 
             let report_conf = ReportConfig {
-                report_type: if active_report_type_global.is_empty() { existing_report_type } else { active_report_type_global.clone() },
+                report_type: if active_report_type_global.is_empty() {
+                    existing_report_type
+                } else {
+                    active_report_type_global.clone()
+                },
                 filters: existing_filters,
                 filter_options: existing_filter_options,
                 filter_settings: existing_filter_settings,
@@ -912,13 +929,20 @@ async fn main() -> Result<()> {
     let mut resolved_filters_by_report = HashMap::new();
     for report_name in &active_report_names {
         let report = config.reports.get(report_name).ok_or_else(|| {
-            anyhow::anyhow!("Report '{}' is not configured. Select a report with an existing configuration.", report_name)
+            anyhow::anyhow!(
+                "Report '{}' is not configured. Select a report with an existing configuration.",
+                report_name
+            )
         })?;
         let resolved = resolve_report_filters(report_name, report, &active_filters_global)?;
-        let resolved_start = report.start_date_key.as_ref()
+        let resolved_start = report
+            .start_date_key
+            .as_ref()
             .and_then(|key| resolved.get(&key.key))
             .map(String::as_str);
-        let resolved_end = report.end_date_key.as_ref()
+        let resolved_end = report
+            .end_date_key
+            .as_ref()
             .and_then(|key| resolved.get(&key.key))
             .map(String::as_str);
         validate_report_date_range(
@@ -940,7 +964,10 @@ async fn main() -> Result<()> {
 
     for active_report_name in active_report_names {
         let active_report_type = active_report_type_global.clone();
-        let active_filters = resolved_filters_by_report.get(&active_report_name).cloned().unwrap_or_default();
+        let active_filters = resolved_filters_by_report
+            .get(&active_report_name)
+            .cloned()
+            .unwrap_or_default();
         let start_date_str = start_date_str_global.clone();
         let end_date_str = end_date_str_global.clone();
         let cli_download_path = cli_download_path.clone();
@@ -997,16 +1024,20 @@ async fn main() -> Result<()> {
                     let mut run_filters = active_filters.clone();
                     let report_conf_opt = config.reports.get(&active_report_name);
                     let effective_start_date = start_date_str.clone().or_else(|| {
-                        report_conf_opt.and_then(|report| report.start_date_key.as_ref())
+                        report_conf_opt
+                            .and_then(|report| report.start_date_key.as_ref())
                             .and_then(|key| run_filters.get(&key.key).cloned())
                     });
                     let effective_end_date = end_date_str.clone().or_else(|| {
-                        report_conf_opt.and_then(|report| report.end_date_key.as_ref())
+                        report_conf_opt
+                            .and_then(|report| report.end_date_key.as_ref())
                             .and_then(|key| run_filters.get(&key.key).cloned())
                     });
                     // Map effective CLI/config/default dates into the report's configured format.
                     let s_dt = {
-                        if let (Some(st_str), Some(report_conf)) = (&effective_start_date, report_conf_opt) {
+                        if let (Some(st_str), Some(report_conf)) =
+                            (&effective_start_date, report_conf_opt)
+                        {
                             if let Some(sk) = &report_conf.start_date_key {
                                 if let Some(parsed) = crm_tool::utils::parse_flexible_date(st_str) {
                                     let parsed_dt = parsed.and_hms_opt(0, 0, 0).expect("midnight is valid");
@@ -1024,7 +1055,9 @@ async fn main() -> Result<()> {
 
                     let e_dt = {
                         // Re-format the input end date for this report.
-                        if let (Some(ed_str), Some(report_conf)) = (&effective_end_date, report_conf_opt) {
+                        if let (Some(ed_str), Some(report_conf)) =
+                            (&effective_end_date, report_conf_opt)
+                        {
                             if let Some(ek) = &report_conf.end_date_key {
                                 if let Some(parsed) = crm_tool::utils::parse_flexible_date(ed_str) {
                                     let parsed_dt = parsed.and_hms_opt(23, 59, 59).expect("23:59:59 is valid");
