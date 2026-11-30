@@ -179,7 +179,7 @@ The output is written under `scripts/yasweb/diagnostics/<run-id>/`, with `yasweb
 Analyze the newest run:
 
 ```powershell
-pwsh -File .\apps\yasweb\scripts\Yasweb-Diagnostics.ps1 -Action Analyze
+pwsh -File .\scripts\yasweb\Yasweb-Diagnostics.ps1 -Action Analyze
 ```
 
 Rebuild the summary and ZIP for a specific run:
