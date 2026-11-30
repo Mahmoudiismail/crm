@@ -119,7 +119,81 @@ function Invoke-DiagnosticRun {
         file_log_level = "TRACE"
         console_log_level = "TRACE"
         html_diagnostics = $true
-        arguments = $Arguments
+        arguments = @($Arguments | ForEach-Object {
+            if ($_ -match '^--[^=]+
+        note = "Review report data and HTML snapshots for sensitive business or patient information before sharing."
+    } | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $runDirectory "run.json") -Encoding UTF8
+
+    $summaryPath = Join-Path $runDirectory "summary.txt"
+    Write-DiagnosticSummary -Directory $runDirectory -OutputPath $summaryPath
+    [void](Export-DiagnosticBundle -Directory $runDirectory)
+    Write-Host "Run exit code: $exitCode"
+    Write-Host "Run directory: $runDirectory"
+}
+
+function Write-DiagnosticSummary {
+    param(
+        [Parameter(Mandatory = $true)][string]$Directory,
+        [string]$OutputPath = (Join-Path $Directory "summary.txt")
+    )
+    $files = Get-ChildItem -LiteralPath $Directory -File -Recurse |
+        Where-Object { $_.Extension -in @(".log", ".txt") }
+    $patterns = @(
+        "YASWEB HTTP REQUEST",
+        "YASWEB HTTP RESPONSE",
+        "YASWEB BROWSER NETWORK REQUEST",
+        "YASWEB BROWSER NETWORK RESPONSE",
+        "YASWEB BROWSER NETWORK RESPONSE BODY",
+        "YASWEB.*FAILED",
+        "ERROR",
+        "WARN",
+        "validation"
+    )
+    $matches = foreach ($file in $files) {
+        Select-String -LiteralPath $file.FullName -Pattern $patterns -CaseSensitive:$false |
+            ForEach-Object {
+                "{0}:{1}: {2}" -f $file.Name, $_.LineNumber, $_.Line.Trim()
+            }
+    }
+    @(
+        "YASWEB DIAGNOSTIC SUMMARY"
+        "Directory: $Directory"
+        "Generated: $([DateTime]::Now.ToString('o'))"
+        "Files:"
+        ($files | ForEach-Object { " - {0} ({1} bytes)" -f $_.Name, $_.Length })
+        ""
+        "Important TRACE / WARN / ERROR entries:"
+        $matches
+    ) | Set-Content -LiteralPath $OutputPath -Encoding UTF8
+    Write-Host "Summary written: $OutputPath"
+}
+
+switch ($Action) {
+    "Run" {
+        Invoke-DiagnosticRun
+    }
+    "Collect" {
+        if ([string]::IsNullOrWhiteSpace($RunDirectory)) {
+            $RunDirectory = Get-LatestRunDirectory
+        }
+        if (-not (Test-Path -LiteralPath $RunDirectory)) {
+            throw "Run directory does not exist: $RunDirectory"
+        }
+        Write-DiagnosticSummary -Directory $RunDirectory
+        [void](Export-DiagnosticBundle -Directory $RunDirectory)
+    }
+    "Analyze" {
+        if ([string]::IsNullOrWhiteSpace($RunDirectory)) {
+            $RunDirectory = Get-LatestRunDirectory
+        }
+        if (-not (Test-Path -LiteralPath $RunDirectory)) {
+            throw "Run directory does not exist: $RunDirectory"
+        }
+        Write-DiagnosticSummary -Directory $RunDirectory
+    }
+}
+) { $_ } else { '[ARG_VALUE_REDACTED]' }
+        })
         note = "Review report data and HTML snapshots for sensitive business or patient information before sharing."
     } | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $runDirectory "run.json") -Encoding UTF8
 
