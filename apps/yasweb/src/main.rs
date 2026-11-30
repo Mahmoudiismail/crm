@@ -1820,8 +1820,8 @@ mod tests_yasweb_finalization {
 
         let optional_dates = ReportConfig {
             filter_settings: HashMap::from([
-                ("From Date".to_string(), FilterSettings::default()),
-                ("To Date".to_string(), FilterSettings::default()),
+                ("From Date".to_string(), FilterSettings { mandatory: Some(false), default: None }),
+                ("To Date".to_string(), FilterSettings { mandatory: Some(false), default: None }),
             ]),
             ..report.clone()
         };
