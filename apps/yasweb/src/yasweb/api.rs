@@ -1405,7 +1405,7 @@ fn apply_filter_values(
         let configured_mandatory = configured_settings
             .iter()
             .find(|(key, _)| normalized_names.contains(&normalize_key(key)))
-            .map(|(_, settings)| settings.mandatory);
+            .and_then(|(_, settings)| settings.mandatory);
         let mandatory = configured_mandatory.unwrap_or_else(|| is_mandatory(&snapshot));
         let hospital_filter = is_hospital_filter(&snapshot);
         let mut stored_value = snapshot.get("storedValue").cloned().unwrap_or(Value::Null);
@@ -2071,7 +2071,7 @@ mod tests {
         let settings = HashMap::from([(
             "Department".to_string(),
             FilterSettings {
-                mandatory: false,
+                mandatory: Some(false),
                 default: None,
             },
         )]);
