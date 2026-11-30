@@ -1955,6 +1955,45 @@ mod tests {
     }
 
     #[test]
+    fn empty_api_unknown_config_filters_are_ignored_but_non_empty_values_fail() {
+        let session = ApiSession {
+            employee_id: "00003245".to_string(),
+            site_name: "Default Hospital".to_string(),
+            hospital_id: 1,
+            access_token: "test-token".to_string(),
+            generation: 0,
+        };
+        let mut metadata = vec![json!({
+            "labelName": "Hospital",
+            "spParamsName": "SITE",
+            "keyField": "HOSPITAL_ID",
+            "valueField": "NAME",
+            "controlTypeId": 8,
+            "isMandatory": false,
+            "storedValue": null,
+            "storedValueText": null,
+            "parameterSelectionData": [
+                {"HOSPITAL_ID": 1, "NAME": "Default Hospital"}
+            ]
+        })];
+        let empty_legacy = HashMap::from([
+            ("Hospital".to_string(), "Default Hospital".to_string()),
+            ("Region".to_string(), String::new()),
+            ("Reports".to_string(), String::new()),
+        ]);
+        assert!(apply_filter_values(&mut metadata, &empty_legacy, &session, true).is_ok());
+
+        let non_empty_legacy = HashMap::from([
+            ("Hospital".to_string(), "Default Hospital".to_string()),
+            ("Region".to_string(), "Jeddah".to_string()),
+        ]);
+        assert!(apply_filter_values(&mut metadata, &non_empty_legacy, &session, true)
+            .unwrap_err()
+            .to_string()
+            .contains("Region"));
+    }
+
+    #[test]
     fn mandatory_api_filters_without_values_fail_before_execution() {
         let session = ApiSession {
             employee_id: "00003245".to_string(),
