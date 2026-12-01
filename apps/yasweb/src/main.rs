@@ -506,11 +506,19 @@ fn persist_discovered_report(
                 download_path: None,
             },
         );
-        if !latest_config.report_order.iter().any(|name| name == report_name) {
+        if !latest_config
+            .report_order
+            .iter()
+            .any(|name| name == report_name)
+        {
             latest_config.report_order.push(report_name.to_string());
         }
         updated_filters = true;
-    } else if !latest_config.report_order.iter().any(|name| name == report_name) {
+    } else if !latest_config
+        .report_order
+        .iter()
+        .any(|name| name == report_name)
+    {
         let mut legacy_names = latest_config.reports.keys().cloned().collect::<Vec<_>>();
         legacy_names.sort();
         latest_config.report_order = legacy_names;
@@ -1886,7 +1894,9 @@ mod tests_yasweb_finalization {
             serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
         assert_eq!(saved.report_order, vec!["Existing", "New Report"]);
         assert_eq!(saved.reports["New Report"].report_type, "Standard Report");
-        assert!(saved.reports["New Report"].filters.contains_key("Department"));
+        assert!(saved.reports["New Report"]
+            .filters
+            .contains_key("Department"));
     }
 
     #[test]
