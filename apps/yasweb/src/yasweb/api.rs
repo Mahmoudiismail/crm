@@ -716,10 +716,7 @@ impl ApiClient {
             .map(str::trim)
             .map(str::to_string)
             .context("Yasweb SignIn response did not contain a valid access token")?;
-        let hospital_id = login_data
-            .get("hospitalId")
-            .and_then(value_as_i64)
-            .unwrap_or(site_id);
+        let hospital_id = resolve_hospital_id(&login_data, site_id);
         Ok(ApiSession {
             employee_id: self.employee_id.clone(),
             site_name,
@@ -975,12 +972,6 @@ impl ApiClient {
             .as_array()
             .cloned()
             .context("Yasweb GetreportColumns response was not a list")?;
-        columns.sort_by_key(|column| {
-            column
-                .get("displayOrder")
-                .and_then(Value::as_i64)
-                .unwrap_or(i64::MAX)
-        });
         if columns.is_empty() {
             bail!(
                 "Yasweb returned no column definitions for report '{}'",
@@ -1100,6 +1091,14 @@ fn value_as_i64(value: &Value) -> Option<i64> {
     value
         .as_i64()
         .or_else(|| value.as_str().and_then(|text| text.parse::<i64>().ok()))
+}
+
+fn resolve_hospital_id(login_data: &Value, selected_site_id: i64) -> i64 {
+    login_data
+        .get("hospitalId")
+        .and_then(value_as_i64)
+        .filter(|hospital_id| *hospital_id > 0)
+        .unwrap_or(selected_site_id)
 }
 
 fn select_default_site(sites: &[Value]) -> Result<&Value> {
@@ -1247,6 +1246,19 @@ fn local_naive_datetime_to_utc(value: NaiveDateTime) -> String {
 
 fn normalize_api_date(label: &str, value: &str) -> String {
     if let Ok(parsed) = DateTime::parse_from_rfc3339(value) {
+        let local = parsed.with_timezone(&Local);
+        // The CLI end-date represents a calendar day, not a time-of-day.
+        // Normalize the legacy 23:59:00 boundary to the browser's inclusive
+        // end-of-day value while preserving other explicit times.
+        if is_end_date_filter(label)
+            && local.format("%H:%M:%S%.3f").to_string() == "23:59:00.000"
+        {
+            let end_of_day = local
+                .date_naive()
+                .and_hms_milli_opt(23, 59, 59, 999)
+                .expect("valid end-of-day time");
+            return local_naive_datetime_to_utc(end_of_day);
+        }
         return parsed
             .with_timezone(&Utc)
             .to_rfc3339_opts(SecondsFormat::Millis, true);
@@ -1563,6 +1575,22 @@ fn normalize_filters_for_report_request(filters: Vec<Value>) -> Vec<Value> {
                         object.insert("storedValue".to_string(), Value::String(string_value));
                     }
                 }
+                // MIS single-select controls serialize the selected key as both
+                // storedValue and storedValueText (for example Resource Category).
+                // Preserve descriptive text for other control types such as Hospital.
+                if object
+                    .get("controlTypeId")
+                    .and_then(Value::as_i64)
+                    == Some(3)
+                {
+                    if let Some(value) = object.get("storedValue").filter(|value| !value.is_null()) {
+                        let text = value
+                            .as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| value.to_string());
+                        object.insert("storedValueText".to_string(), Value::String(text));
+                    }
+                }
                 object.insert("parameterSelectionData".to_string(), Value::Null);
                 object.insert("filteredParameterSelectionData".to_string(), Value::Null);
             }
@@ -1638,12 +1666,6 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         })
         .cloned()
         .collect::<Vec<_>>();
-    columns.sort_by_key(|column| {
-        column
-            .get("displayOrder")
-            .and_then(Value::as_i64)
-            .unwrap_or(i64::MAX)
-    });
     if columns.is_empty() {
         bail!("Yasweb report has no visible columns to export");
     }
@@ -1990,6 +2012,14 @@ mod tests {
     }
 
     #[test]
+    fn zero_hospital_id_falls_back_to_the_selected_site_id() {
+        assert_eq!(resolve_hospital_id(&json!({"hospitalId": 0}), 1), 1);
+        assert_eq!(resolve_hospital_id(&json!({"hospitalId": null}), 1), 1);
+        assert_eq!(resolve_hospital_id(&json!({"hospitalId": 9}), 1), 9);
+        assert_eq!(resolve_hospital_id(&json!({}), 1), 1);
+    }
+
+    #[test]
     fn default_site_must_be_unique() {
         let sites = vec![
             json!({"siteId": 1, "siteName": "Default", "isDefaultSite": true}),
@@ -2232,17 +2262,18 @@ mod tests {
     #[test]
     fn report_request_converts_numeric_stored_values_to_strings_without_mutating_source() {
         let source = vec![
-            json!({"storedValue": 1, "storedValueText": "Doctor", "parameterSelectionData": [{"id": 1}]}),
-            json!({"storedValue": null}),
+            json!({"controlTypeId": 3, "storedValue": 1, "storedValueText": "Doctor", "parameterSelectionData": [{"id": 1}]}),
+            json!({"controlTypeId": 8, "storedValue": "1", "storedValueText": "Hospital Name"}),
             json!({"storedValue": "2026-12-01T00:00:00.000Z"}),
             json!({"storedValue": true}),
         ];
         let request = normalize_filters_for_report_request(source.clone());
 
         assert_eq!(request[0]["storedValue"], "1");
-        assert_eq!(request[0]["storedValueText"], "Doctor");
+        assert_eq!(request[0]["storedValueText"], "1");
         assert!(request[0]["parameterSelectionData"].is_null());
-        assert!(request[1]["storedValue"].is_null());
+        assert_eq!(request[1]["storedValue"], "1");
+        assert_eq!(request[1]["storedValueText"], "Hospital Name");
         assert_eq!(request[2]["storedValue"], "2026-12-01T00:00:00.000Z");
         assert_eq!(request[3]["storedValue"], "true");
         assert_eq!(source[0]["storedValue"], 1);
@@ -2250,7 +2281,7 @@ mod tests {
     }
 
     #[test]
-    fn xlsx_export_preserves_visible_column_order_and_leading_zero_strings() {
+    fn xlsx_export_preserves_server_column_order_and_leading_zero_strings() {
         let report = ApiReportResult {
             columns: vec![
                 json!({"columnName":"NAME","displayName":"Name","displayOrder":2,"displayVisibility":1}),
@@ -2293,13 +2324,13 @@ mod tests {
             rows[2][0].to_string(),
             "FROM_DATE: 01-Dec-2026, TO_DATE: 01-Dec-2026"
         );
-        assert_eq!(headers[0].to_string(), "Employee ID");
-        assert_eq!(headers[1].to_string(), "Name");
-        assert_eq!(headers[2].to_string(), "S#");
+        assert_eq!(headers[0].to_string(), "Name");
+        assert_eq!(headers[1].to_string(), "S#");
+        assert_eq!(headers[2].to_string(), "Employee ID");
         assert_eq!(headers[3].to_string(), "Slots Booked");
-        assert_eq!(rows[5][0].to_string(), "00003245");
-        assert_eq!(rows[5][1].to_string(), "Test");
-        assert_eq!(rows[5][2].to_string(), "1");
+        assert_eq!(rows[5][0].to_string(), "Test");
+        assert_eq!(rows[5][1].to_string(), "1");
+        assert_eq!(rows[5][2].to_string(), "00003245");
         assert_eq!(rows[5][3].to_string(), "7");
         assert_eq!(headers.len(), 4);
         assert!(headers.iter().any(|header| header == "Slots Booked"));
@@ -2316,5 +2347,21 @@ mod tests {
         let end = local_naive_datetime_to_utc(date.and_hms_milli_opt(23, 59, 59, 999).unwrap());
         assert_eq!(normalize_api_date("FROM_DATE", "30-Nov-2026"), start);
         assert_eq!(normalize_api_date("TO_DATE", "30-Nov-2026"), end);
+    }
+
+    #[test]
+    fn api_end_date_normalizes_legacy_235900_to_inclusive_end_of_day() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        let legacy_local = date.and_hms_opt(23, 59, 0).unwrap();
+        let legacy_utc = Local
+            .from_local_datetime(&legacy_local)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
+            .to_rfc3339_opts(SecondsFormat::Millis, true);
+        let expected =
+            local_naive_datetime_to_utc(date.and_hms_milli_opt(23, 59, 59, 999).unwrap());
+
+        assert_eq!(normalize_api_date("To Date", &legacy_utc), expected);
     }
 }
