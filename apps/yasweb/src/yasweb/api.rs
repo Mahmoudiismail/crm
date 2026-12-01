@@ -1950,14 +1950,18 @@ mod tests {
                 let header_value = |wanted: &str| {
                     headers.lines().find_map(|line| {
                         let (name, value) = line.split_once(':')?;
-                        name.eq_ignore_ascii_case(wanted).then(|| value.trim().to_string())
+                        name.eq_ignore_ascii_case(wanted)
+                            .then(|| value.trim().to_string())
                     })
                 };
                 assert_eq!(
                     header_value("accept").as_deref(),
                     Some("application/json, text/plain, */*")
                 );
-                assert_eq!(header_value("origin").as_deref(), Some(expected_origin.as_str()));
+                assert_eq!(
+                    header_value("origin").as_deref(),
+                    Some(expected_origin.as_str())
+                );
                 assert_eq!(
                     header_value("referer").as_deref(),
                     Some(expected_referer.as_str())
