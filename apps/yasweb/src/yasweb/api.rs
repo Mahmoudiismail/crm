@@ -1010,16 +1010,7 @@ impl ApiClient {
         if let Some(unique_id) = associated.get("reportUniqueId") {
             report_object.insert("reportUniqueId".to_string(), unique_id.clone());
         }
-        let filters_for_request = report_filters
-            .into_iter()
-            .map(|mut filter| {
-                if let Some(object) = filter.as_object_mut() {
-                    object.insert("parameterSelectionData".to_string(), Value::Null);
-                    object.insert("filteredParameterSelectionData".to_string(), Value::Null);
-                }
-                filter
-            })
-            .collect::<Vec<_>>();
+        let filters_for_request = normalize_filters_for_report_request(report_filters);
         report_object.insert(
             "getReportFilters".to_string(),
             Value::Array(filters_for_request),
@@ -1557,6 +1548,27 @@ fn apply_filter_values(
         );
     }
     Ok(discovered)
+}
+
+/// Normalize values to the string contract required by MIS GetReportData.
+/// This operates on the outbound copy only; server metadata and filter state stay intact.
+fn normalize_filters_for_report_request(filters: Vec<Value>) -> Vec<Value> {
+    filters
+        .into_iter()
+        .map(|mut filter| {
+            if let Some(object) = filter.as_object_mut() {
+                if let Some(value) = object.get("storedValue") {
+                    if !value.is_null() && !value.is_string() {
+                        let string_value = value.to_string();
+                        object.insert("storedValue".to_string(), Value::String(string_value));
+                    }
+                }
+                object.insert("parameterSelectionData".to_string(), Value::Null);
+                object.insert("filteredParameterSelectionData".to_string(), Value::Null);
+            }
+            filter
+        })
+        .collect()
 }
 
 fn write_cell(
@@ -2215,6 +2227,26 @@ mod tests {
             map_filter_value(&filter, "Cardiology,Neurology", 2),
             Some(("'7','8'".to_string(), "Cardiology,Neurology".to_string()))
         );
+    }
+
+    #[test]
+    fn report_request_converts_numeric_stored_values_to_strings_without_mutating_source() {
+        let source = vec![
+            json!({"storedValue": 1, "storedValueText": "Doctor", "parameterSelectionData": [{"id": 1}]}),
+            json!({"storedValue": null}),
+            json!({"storedValue": "2026-12-01T00:00:00.000Z"}),
+            json!({"storedValue": true}),
+        ];
+        let request = normalize_filters_for_report_request(source.clone());
+
+        assert_eq!(request[0]["storedValue"], "1");
+        assert_eq!(request[0]["storedValueText"], "Doctor");
+        assert!(request[0]["parameterSelectionData"].is_null());
+        assert!(request[1]["storedValue"].is_null());
+        assert_eq!(request[2]["storedValue"], "2026-12-01T00:00:00.000Z");
+        assert_eq!(request[3]["storedValue"], "true");
+        assert_eq!(source[0]["storedValue"], 1);
+        assert_eq!(source[0]["parameterSelectionData"][0]["id"], 1);
     }
 
     #[test]
