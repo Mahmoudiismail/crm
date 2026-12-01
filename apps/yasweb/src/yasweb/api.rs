@@ -2264,6 +2264,7 @@ mod tests {
         let source = vec![
             json!({"controlTypeId": 3, "storedValue": 1, "storedValueText": "Doctor", "parameterSelectionData": [{"id": 1}]}),
             json!({"controlTypeId": 8, "storedValue": "1", "storedValueText": "Hospital Name"}),
+            json!({"storedValue": null}),
             json!({"storedValue": "2026-12-01T00:00:00.000Z"}),
             json!({"storedValue": true}),
         ];
@@ -2274,8 +2275,9 @@ mod tests {
         assert!(request[0]["parameterSelectionData"].is_null());
         assert_eq!(request[1]["storedValue"], "1");
         assert_eq!(request[1]["storedValueText"], "Hospital Name");
-        assert_eq!(request[2]["storedValue"], "2026-12-01T00:00:00.000Z");
-        assert_eq!(request[3]["storedValue"], "true");
+        assert!(request[2]["storedValue"].is_null());
+        assert_eq!(request[3]["storedValue"], "2026-12-01T00:00:00.000Z");
+        assert_eq!(request[4]["storedValue"], "true");
         assert_eq!(source[0]["storedValue"], 1);
         assert_eq!(source[0]["parameterSelectionData"][0]["id"], 1);
     }
