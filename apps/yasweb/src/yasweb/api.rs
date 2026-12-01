@@ -1250,9 +1250,7 @@ fn normalize_api_date(label: &str, value: &str) -> String {
         // The CLI end-date represents a calendar day, not a time-of-day.
         // Normalize the legacy 23:59:00 boundary to the browser's inclusive
         // end-of-day value while preserving other explicit times.
-        if is_end_date_filter(label)
-            && local.format("%H:%M:%S%.3f").to_string() == "23:59:00.000"
-        {
+        if is_end_date_filter(label) && local.format("%H:%M:%S%.3f").to_string() == "23:59:00.000" {
             let end_of_day = local
                 .date_naive()
                 .and_hms_milli_opt(23, 59, 59, 999)
