@@ -304,6 +304,12 @@ impl ApiClient {
         let mut request_builder = self
             .http
             .request(method, url)
+            .header(reqwest::header::ACCEPT, "application/json, text/plain, */*")
+            .header(
+                "origin",
+                self.endpoints.portal.origin().ascii_serialization(),
+            )
+            .header("referer", self.endpoints.portal.as_str())
             .header("x-tenant-id", &self.tenant_id);
         if auth_request {
             request_builder = request_builder.header("machinename", AUTH_MACHINE_NAME);
@@ -716,10 +722,7 @@ impl ApiClient {
             .map(str::trim)
             .map(str::to_string)
             .context("Yasweb SignIn response did not contain a valid access token")?;
-        let hospital_id = login_data
-            .get("hospitalId")
-            .and_then(value_as_i64)
-            .unwrap_or(site_id);
+        let hospital_id = resolve_hospital_id(&login_data, site_id);
         Ok(ApiSession {
             employee_id: self.employee_id.clone(),
             site_name,
@@ -971,16 +974,10 @@ impl ApiClient {
                 "MISManager/GetreportColumns",
             )
             .await?;
-        let mut columns = columns_data
+        let columns = columns_data
             .as_array()
             .cloned()
             .context("Yasweb GetreportColumns response was not a list")?;
-        columns.sort_by_key(|column| {
-            column
-                .get("displayOrder")
-                .and_then(Value::as_i64)
-                .unwrap_or(i64::MAX)
-        });
         if columns.is_empty() {
             bail!(
                 "Yasweb returned no column definitions for report '{}'",
@@ -1010,16 +1007,7 @@ impl ApiClient {
         if let Some(unique_id) = associated.get("reportUniqueId") {
             report_object.insert("reportUniqueId".to_string(), unique_id.clone());
         }
-        let filters_for_request = report_filters
-            .into_iter()
-            .map(|mut filter| {
-                if let Some(object) = filter.as_object_mut() {
-                    object.insert("parameterSelectionData".to_string(), Value::Null);
-                    object.insert("filteredParameterSelectionData".to_string(), Value::Null);
-                }
-                filter
-            })
-            .collect::<Vec<_>>();
+        let filters_for_request = normalize_filters_for_report_request(report_filters);
         report_object.insert(
             "getReportFilters".to_string(),
             Value::Array(filters_for_request),
@@ -1109,6 +1097,14 @@ fn value_as_i64(value: &Value) -> Option<i64> {
     value
         .as_i64()
         .or_else(|| value.as_str().and_then(|text| text.parse::<i64>().ok()))
+}
+
+fn resolve_hospital_id(login_data: &Value, selected_site_id: i64) -> i64 {
+    login_data
+        .get("hospitalId")
+        .and_then(value_as_i64)
+        .filter(|hospital_id| *hospital_id > 0)
+        .unwrap_or(selected_site_id)
 }
 
 fn select_default_site(sites: &[Value]) -> Result<&Value> {
@@ -1256,6 +1252,17 @@ fn local_naive_datetime_to_utc(value: NaiveDateTime) -> String {
 
 fn normalize_api_date(label: &str, value: &str) -> String {
     if let Ok(parsed) = DateTime::parse_from_rfc3339(value) {
+        let local = parsed.with_timezone(&Local);
+        // The CLI end-date represents a calendar day, not a time-of-day.
+        // Normalize the legacy 23:59:00 boundary to the browser's inclusive
+        // end-of-day value while preserving other explicit times.
+        if is_end_date_filter(label) && local.format("%H:%M:%S%.3f").to_string() == "23:59:00.000" {
+            let end_of_day = local
+                .date_naive()
+                .and_hms_milli_opt(23, 59, 59, 999)
+                .expect("valid end-of-day time");
+            return local_naive_datetime_to_utc(end_of_day);
+        }
         return parsed
             .with_timezone(&Utc)
             .to_rfc3339_opts(SecondsFormat::Millis, true);
@@ -1559,6 +1566,48 @@ fn apply_filter_values(
     Ok(discovered)
 }
 
+/// Normalize values to the string contract required by MIS GetReportData.
+/// This operates on the outbound copy only; server metadata and filter state stay intact.
+fn normalize_filters_for_report_request(filters: Vec<Value>) -> Vec<Value> {
+    filters
+        .into_iter()
+        .map(|mut filter| {
+            if let Some(object) = filter.as_object_mut() {
+                if let Some(value) = object.get("storedValue") {
+                    if !value.is_null() && !value.is_string() {
+                        let string_value = value.to_string();
+                        object.insert("storedValue".to_string(), Value::String(string_value));
+                    }
+                }
+                // MIS single-select controls serialize the selected key as both
+                // storedValue and storedValueText (for example Resource Category).
+                // Preserve descriptive text for other control types such as Hospital.
+                match object.get("controlTypeId").and_then(Value::as_i64) {
+                    Some(3) => {
+                        if let Some(value) =
+                            object.get("storedValue").filter(|value| !value.is_null())
+                        {
+                            let text = value
+                                .as_str()
+                                .map(str::to_string)
+                                .unwrap_or_else(|| value.to_string());
+                            object.insert("storedValueText".to_string(), Value::String(text));
+                        }
+                    }
+                    // The browser serializes an empty text control as null + "".
+                    Some(6) if object.get("storedValue").is_none_or(Value::is_null) => {
+                        object.insert("storedValueText".to_string(), Value::String(String::new()));
+                    }
+                    _ => {}
+                }
+                object.insert("parameterSelectionData".to_string(), Value::Null);
+                object.insert("filteredParameterSelectionData".to_string(), Value::Null);
+            }
+            filter
+        })
+        .collect()
+}
+
 fn write_cell(
     worksheet: &mut rust_xlsxwriter::Worksheet,
     row: u32,
@@ -1613,8 +1662,8 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         row.as_object()
             .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO")))
     });
-    // displayOrder is supplied by MIS and defines the Browser-visible column order.
-    let mut columns = report
+    // Keep the MIS response sequence intact; do not reorder columns locally.
+    let columns = report
         .columns
         .iter()
         .filter(|column| {
@@ -1626,12 +1675,6 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         })
         .cloned()
         .collect::<Vec<_>>();
-    columns.sort_by_key(|column| {
-        column
-            .get("displayOrder")
-            .and_then(Value::as_i64)
-            .unwrap_or(i64::MAX)
-    });
     if columns.is_empty() {
         bail!("Yasweb report has no visible columns to export");
     }
@@ -1823,6 +1866,8 @@ mod tests {
     async fn unauthorized_mis_request_relogs_in_and_retries_with_fresh_bearer_token() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
+        let expected_origin = format!("http://{address}");
+        let expected_referer = format!("{expected_origin}/");
         let server = tokio::spawn(async move {
             let expected = [
                 (
@@ -1902,6 +1947,25 @@ mod tests {
                         .then(|| value.trim().to_string())
                 });
                 assert_eq!(authorization.as_deref(), expected_auth);
+                let header_value = |wanted: &str| {
+                    headers.lines().find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case(wanted)
+                            .then(|| value.trim().to_string())
+                    })
+                };
+                assert_eq!(
+                    header_value("accept").as_deref(),
+                    Some("application/json, text/plain, */*")
+                );
+                assert_eq!(
+                    header_value("origin").as_deref(),
+                    Some(expected_origin.as_str())
+                );
+                assert_eq!(
+                    header_value("referer").as_deref(),
+                    Some(expected_referer.as_str())
+                );
 
                 let response = format!(
                     "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -1975,6 +2039,14 @@ mod tests {
             encrypt_signin_payload(&payload).unwrap(),
             "ulwo+Iv1t6UPpkb9s+qLXAMAkgtEFWI7fxrDDiRP4d4Hl4f7jh4zacpD735EsC84QGC/aW19CkDRDf20fILF8+g2yGhmXQ9Y1mqKggn2++0ewLqjzhmNP9e73deP42fR"
         );
+    }
+
+    #[test]
+    fn zero_hospital_id_falls_back_to_the_selected_site_id() {
+        assert_eq!(resolve_hospital_id(&json!({"hospitalId": 0}), 1), 1);
+        assert_eq!(resolve_hospital_id(&json!({"hospitalId": null}), 1), 1);
+        assert_eq!(resolve_hospital_id(&json!({"hospitalId": 9}), 1), 9);
+        assert_eq!(resolve_hospital_id(&json!({}), 1), 1);
     }
 
     #[test]
@@ -2218,7 +2290,33 @@ mod tests {
     }
 
     #[test]
-    fn xlsx_export_preserves_visible_column_order_and_leading_zero_strings() {
+    fn report_request_converts_numeric_stored_values_to_strings_without_mutating_source() {
+        let source = vec![
+            json!({"controlTypeId": 3, "storedValue": 1, "storedValueText": "Doctor", "parameterSelectionData": [{"id": 1}]}),
+            json!({"controlTypeId": 8, "storedValue": "1", "storedValueText": "Hospital Name"}),
+            json!({"storedValue": null}),
+            json!({"storedValue": "2026-12-01T00:00:00.000Z"}),
+            json!({"controlTypeId": 6, "storedValue": null, "storedValueText": null}),
+            json!({"storedValue": true}),
+        ];
+        let request = normalize_filters_for_report_request(source.clone());
+
+        assert_eq!(request[0]["storedValue"], "1");
+        assert_eq!(request[0]["storedValueText"], "1");
+        assert!(request[0]["parameterSelectionData"].is_null());
+        assert_eq!(request[1]["storedValue"], "1");
+        assert_eq!(request[1]["storedValueText"], "Hospital Name");
+        assert!(request[2]["storedValue"].is_null());
+        assert_eq!(request[3]["storedValue"], "2026-12-01T00:00:00.000Z");
+        assert!(request[4]["storedValue"].is_null());
+        assert_eq!(request[4]["storedValueText"], "");
+        assert_eq!(request[5]["storedValue"], "true");
+        assert_eq!(source[0]["storedValue"], 1);
+        assert_eq!(source[0]["parameterSelectionData"][0]["id"], 1);
+    }
+
+    #[test]
+    fn xlsx_export_preserves_server_column_order_and_leading_zero_strings() {
         let report = ApiReportResult {
             columns: vec![
                 json!({"columnName":"NAME","displayName":"Name","displayOrder":2,"displayVisibility":1}),
@@ -2261,13 +2359,13 @@ mod tests {
             rows[2][0].to_string(),
             "FROM_DATE: 01-Dec-2026, TO_DATE: 01-Dec-2026"
         );
-        assert_eq!(headers[0].to_string(), "Employee ID");
-        assert_eq!(headers[1].to_string(), "Name");
-        assert_eq!(headers[2].to_string(), "S#");
+        assert_eq!(headers[0].to_string(), "Name");
+        assert_eq!(headers[1].to_string(), "S#");
+        assert_eq!(headers[2].to_string(), "Employee ID");
         assert_eq!(headers[3].to_string(), "Slots Booked");
-        assert_eq!(rows[5][0].to_string(), "00003245");
-        assert_eq!(rows[5][1].to_string(), "Test");
-        assert_eq!(rows[5][2].to_string(), "1");
+        assert_eq!(rows[5][0].to_string(), "Test");
+        assert_eq!(rows[5][1].to_string(), "1");
+        assert_eq!(rows[5][2].to_string(), "00003245");
         assert_eq!(rows[5][3].to_string(), "7");
         assert_eq!(headers.len(), 4);
         assert!(headers.iter().any(|header| header == "Slots Booked"));
@@ -2284,5 +2382,21 @@ mod tests {
         let end = local_naive_datetime_to_utc(date.and_hms_milli_opt(23, 59, 59, 999).unwrap());
         assert_eq!(normalize_api_date("FROM_DATE", "30-Nov-2026"), start);
         assert_eq!(normalize_api_date("TO_DATE", "30-Nov-2026"), end);
+    }
+
+    #[test]
+    fn api_end_date_normalizes_legacy_235900_to_inclusive_end_of_day() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        let legacy_local = date.and_hms_opt(23, 59, 0).unwrap();
+        let legacy_utc = Local
+            .from_local_datetime(&legacy_local)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
+            .to_rfc3339_opts(SecondsFormat::Millis, true);
+        let expected =
+            local_naive_datetime_to_utc(date.and_hms_milli_opt(23, 59, 59, 999).unwrap());
+
+        assert_eq!(normalize_api_date("To Date", &legacy_utc), expected);
     }
 }
