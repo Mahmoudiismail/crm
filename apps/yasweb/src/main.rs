@@ -447,14 +447,6 @@ fn config_lock_path(config_path: &Path) -> PathBuf {
     PathBuf::from(lock_path)
 }
 
-fn persist_discovered_filters(
-    config_path: &Path,
-    report_name: &str,
-    discovered_filters: DiscoveredReportFilters,
-) -> Result<()> {
-    persist_discovered_report(config_path, report_name, "", discovered_filters)
-}
-
 fn persist_discovered_report(
     config_path: &Path,
     report_name: &str,
