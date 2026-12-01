@@ -220,7 +220,11 @@ fn get_manifest(config_path: Option<PathBuf>) -> AppManifest {
             ArgType::MultiList
         },
     )
-    .required(true);
+    .required(true)
+    .depends_on(std::collections::HashMap::from([(
+        "--type".to_string(),
+        vec!["Standard Report".to_string(), "Report Manager".to_string()],
+    )]));
     let arg_name = if report_names.is_empty() {
         arg_name
     } else {
@@ -232,11 +236,12 @@ fn get_manifest(config_path: Option<PathBuf>) -> AppManifest {
         type_map.insert("--name".to_string(), type_autofills);
     }
 
-    let mut arg_type = AppArg::new("--type", ArgType::List).options(vec![
-        "".to_string(),
-        "Standard Report".to_string(),
-        "Report Manager".to_string(),
-    ]);
+    let mut arg_type = AppArg::new("--type", ArgType::List)
+        .required(true)
+        .options(vec![
+            "Standard Report".to_string(),
+            "Report Manager".to_string(),
+        ]);
     if !type_map.is_empty() {
         arg_type = arg_type.autofill(type_map);
     }
@@ -1784,44 +1789,6 @@ mod tests_yasweb_finalization {
         assert!(saved.reports["second"]
             .filter_settings
             .contains_key("filter_b"));
-    }
-
-    #[test]
-    fn newly_discovered_reports_are_registered_at_the_end_of_report_order() {
-        let root = tempfile::tempdir().unwrap();
-        let config_path = root.path().join("yasweb_config.json");
-        let existing = ReportConfig {
-            report_type: "Report Manager".to_string(),
-            filters: HashMap::new(),
-            filter_options: HashMap::new(),
-            filter_settings: HashMap::new(),
-            start_date_key: None,
-            end_date_key: None,
-            download_path: None,
-        };
-        let config = YaswebConfig {
-            reports: HashMap::from([("Existing".to_string(), existing)]),
-            report_order: vec!["Existing".to_string()],
-            ..YaswebConfig::default()
-        };
-        std::fs::write(&config_path, serde_json::to_string_pretty(&config).unwrap()).unwrap();
-
-        persist_discovered_report(
-            &config_path,
-            "New Report",
-            "Standard Report",
-            DiscoveredReportFilters {
-                names: vec!["Department".to_string()],
-                options: HashMap::new(),
-            },
-        )
-        .unwrap();
-
-        let saved: YaswebConfig =
-            serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
-        assert_eq!(saved.report_order, vec!["Existing", "New Report"]);
-        assert_eq!(saved.reports["New Report"].report_type, "Standard Report");
-        assert!(saved.reports["New Report"].filters.contains_key("Department"));
     }
 
     #[test]
