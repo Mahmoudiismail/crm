@@ -265,8 +265,8 @@ fn get_manifest(config_path: Option<PathBuf>) -> AppManifest {
 
     let mut arguments = vec![
         AppArg::new("--config", ArgType::String),
-        arg_name,
         arg_type,
+        arg_name,
         AppArg::new("--start-date", ArgType::DateVar),
         AppArg::new("--end-date", ArgType::DateVar),
         AppArg::new("--add-time-to-file", ArgType::Boolean),
