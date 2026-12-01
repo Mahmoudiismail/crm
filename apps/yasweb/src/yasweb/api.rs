@@ -1653,7 +1653,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
         row.as_object()
             .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO")))
     });
-    // displayOrder is supplied by MIS and defines the Browser-visible column order.
+    // Keep the MIS response sequence intact; do not reorder columns locally.
     let mut columns = report
         .columns
         .iter()
