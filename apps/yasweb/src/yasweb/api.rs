@@ -1866,6 +1866,8 @@ mod tests {
     async fn unauthorized_mis_request_relogs_in_and_retries_with_fresh_bearer_token() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
+        let expected_origin = format!("http://{address}");
+        let expected_referer = format!("{expected_origin}/");
         let server = tokio::spawn(async move {
             let expected = [
                 (
@@ -1945,6 +1947,21 @@ mod tests {
                         .then(|| value.trim().to_string())
                 });
                 assert_eq!(authorization.as_deref(), expected_auth);
+                let header_value = |wanted: &str| {
+                    headers.lines().find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case(wanted).then(|| value.trim().to_string())
+                    })
+                };
+                assert_eq!(
+                    header_value("accept").as_deref(),
+                    Some("application/json, text/plain, */*")
+                );
+                assert_eq!(header_value("origin").as_deref(), Some(expected_origin.as_str()));
+                assert_eq!(
+                    header_value("referer").as_deref(),
+                    Some(expected_referer.as_str())
+                );
 
                 let response = format!(
                     "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
