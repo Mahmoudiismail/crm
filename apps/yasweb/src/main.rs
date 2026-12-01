@@ -131,25 +131,7 @@ fn get_manifest(config_path: Option<PathBuf>) -> AppManifest {
     if let Some(path) = config_path.clone() {
         if let Ok(config_str) = std::fs::read_to_string(&path) {
             if let Ok(config) = serde_json::from_str::<YaswebConfig>(&config_str) {
-                let mut ordered_names = config
-                    .report_order
-                    .iter()
-                    .filter(|name| config.reports.contains_key(*name))
-                    .cloned()
-                    .collect::<Vec<_>>();
-                let mut legacy_names = config
-                    .reports
-                    .keys()
-                    .filter(|name| !ordered_names.contains(name))
-                    .cloned()
-                    .collect::<Vec<_>>();
-                legacy_names.sort();
-                ordered_names.extend(legacy_names);
-
-                for name in ordered_names {
-                    let Some(report) = config.reports.get(&name) else {
-                        continue;
-                    };
+                for (name, report) in &config.reports {
                     report_names.push(name.clone());
 
                     if !report.report_type.trim().is_empty() {
@@ -220,6 +202,7 @@ fn get_manifest(config_path: Option<PathBuf>) -> AppManifest {
         }
     }
 
+    report_names.sort();
     for options in filter_options.values_mut() {
         options.sort();
         options.dedup();
@@ -447,15 +430,6 @@ fn persist_discovered_filters(
     report_name: &str,
     discovered_filters: DiscoveredReportFilters,
 ) -> Result<()> {
-    persist_discovered_report(config_path, report_name, "", discovered_filters)
-}
-
-fn persist_discovered_report(
-    config_path: &Path,
-    report_name: &str,
-    report_type: &str,
-    discovered_filters: DiscoveredReportFilters,
-) -> Result<()> {
     let lock_path = config_lock_path(config_path);
     let config_lock = std::fs::OpenOptions::new()
         .create(true)
@@ -481,40 +455,11 @@ fn persist_discovered_report(
             )
         })?;
 
+    let Some(report) = latest_config.reports.get_mut(report_name) else {
+        return Ok(());
+    };
+
     let mut updated_filters = false;
-    if !latest_config.reports.contains_key(report_name) {
-        if report_type.trim().is_empty() {
-            anyhow::bail!(
-                "Cannot register new Yasweb report '{}' without its report type.",
-                report_name
-            );
-        }
-        latest_config.reports.insert(
-            report_name.to_string(),
-            ReportConfig {
-                report_type: report_type.to_string(),
-                filters: HashMap::new(),
-                filter_options: HashMap::new(),
-                filter_settings: HashMap::new(),
-                start_date_key: None,
-                end_date_key: None,
-                download_path: None,
-            },
-        );
-        if !latest_config.report_order.iter().any(|name| name == report_name) {
-            latest_config.report_order.push(report_name.to_string());
-        }
-        updated_filters = true;
-    } else if !latest_config.report_order.iter().any(|name| name == report_name) {
-        let mut legacy_names = latest_config.reports.keys().cloned().collect::<Vec<_>>();
-        legacy_names.sort();
-        latest_config.report_order = legacy_names;
-        updated_filters = true;
-    }
-    let report = latest_config
-        .reports
-        .get_mut(report_name)
-        .expect("report was inserted or already existed");
     for filter in discovered_filters.names {
         let filter_key = report
             .filters
@@ -553,7 +498,7 @@ fn persist_discovered_report(
 
     if updated_filters {
         info!(
-            "Updating yasweb_config.json with discovered report/filter metadata for {}...",
+            "Updating yasweb_config.json with newly discovered filters for {}...",
             report_name
         );
         let serialized = serde_json::to_string_pretty(&latest_config)
@@ -1283,24 +1228,24 @@ async fn main() -> Result<()> {
                         .await
                         .context("Yasweb API export finalization task failed to join")??;
 
+                        if !discovered_filters.names.is_empty()
+                            || !discovered_filters.options.is_empty()
                         {
                             let persist_path = config_path_clone.clone();
                             let persist_report = active_report_name_clone.clone();
-                            let persist_report_type = active_report_type.clone();
                             let persist_result = tokio::task::spawn_blocking(move || {
-                                persist_discovered_report(
+                                persist_discovered_filters(
                                     &persist_path,
                                     &persist_report,
-                                    &persist_report_type,
                                     discovered_filters,
                                 )
                             })
                             .await
-                            .context("Failed to join API discovered-report persistence task")
+                            .context("Failed to join API discovered-filter persistence task")
                             .and_then(|result| result);
                             if let Err(error) = persist_result {
                                 tracing::warn!(
-                                    "Could not persist API-discovered report '{}' metadata: {:#}",
+                                    "Could not persist API-discovered filters for '{}': {:#}",
                                     active_report_name_clone,
                                     error
                                 );
@@ -1446,24 +1391,19 @@ async fn main() -> Result<()> {
                         format!("Failed to finalize Yasweb report '{}'", active_report_name_clone)
                     })?;
 
-                    {
+                    if !discovered_filters.names.is_empty() || !discovered_filters.options.is_empty() {
                         let persist_path = config_path_clone.clone();
                         let persist_report = active_report_name_clone.clone();
-                        let persist_report_type = active_report_type.clone();
                         let persist_result = tokio::task::spawn_blocking(move || {
-                            persist_discovered_report(
-                                &persist_path,
-                                &persist_report,
-                                &persist_report_type,
-                                discovered_filters,
-                            )
+                            persist_discovered_filters(&persist_path, &persist_report, discovered_filters)
                         })
                         .await
-                        .context("Failed to join discovered-report persistence task")
+                        .context("Failed to join discovered-filter persistence task")
                         .and_then(|result| result);
                         if let Err(e) = persist_result {
+                            // Filter discovery is optional; never overwrite a config that could not be read or parsed.
                             tracing::warn!(
-                                "Could not persist discovered report '{}' metadata: {:#}",
+                                "Could not persist discovered filters for '{}': {:#}",
                                 active_report_name_clone,
                                 e
                             );
@@ -1844,6 +1784,44 @@ mod tests_yasweb_finalization {
         assert!(saved.reports["second"]
             .filter_settings
             .contains_key("filter_b"));
+    }
+
+    #[test]
+    fn newly_discovered_reports_are_registered_at_the_end_of_report_order() {
+        let root = tempfile::tempdir().unwrap();
+        let config_path = root.path().join("yasweb_config.json");
+        let existing = ReportConfig {
+            report_type: "Report Manager".to_string(),
+            filters: HashMap::new(),
+            filter_options: HashMap::new(),
+            filter_settings: HashMap::new(),
+            start_date_key: None,
+            end_date_key: None,
+            download_path: None,
+        };
+        let config = YaswebConfig {
+            reports: HashMap::from([("Existing".to_string(), existing)]),
+            report_order: vec!["Existing".to_string()],
+            ..YaswebConfig::default()
+        };
+        std::fs::write(&config_path, serde_json::to_string_pretty(&config).unwrap()).unwrap();
+
+        persist_discovered_report(
+            &config_path,
+            "New Report",
+            "Standard Report",
+            DiscoveredReportFilters {
+                names: vec!["Department".to_string()],
+                options: HashMap::new(),
+            },
+        )
+        .unwrap();
+
+        let saved: YaswebConfig =
+            serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
+        assert_eq!(saved.report_order, vec!["Existing", "New Report"]);
+        assert_eq!(saved.reports["New Report"].report_type, "Standard Report");
+        assert!(saved.reports["New Report"].filters.contains_key("Department"));
     }
 
     #[test]
