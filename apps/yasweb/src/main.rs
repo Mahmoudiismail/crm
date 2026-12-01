@@ -447,14 +447,6 @@ fn config_lock_path(config_path: &Path) -> PathBuf {
     PathBuf::from(lock_path)
 }
 
-fn persist_discovered_filters(
-    config_path: &Path,
-    report_name: &str,
-    discovered_filters: DiscoveredReportFilters,
-) -> Result<()> {
-    persist_discovered_report(config_path, report_name, "", discovered_filters)
-}
-
 fn persist_discovered_report(
     config_path: &Path,
     report_name: &str,
@@ -1816,9 +1808,10 @@ mod tests_yasweb_finalization {
         let first_path = config_path.clone();
         let second_path = config_path.clone();
         let first = std::thread::spawn(move || {
-            persist_discovered_filters(
+            persist_discovered_report(
                 &first_path,
                 "first",
+                "Standard Report",
                 DiscoveredReportFilters {
                     names: vec!["filter_a".to_string(), "Hospital".to_string()],
                     options: HashMap::from([(
@@ -1829,9 +1822,10 @@ mod tests_yasweb_finalization {
             )
         });
         let second = std::thread::spawn(move || {
-            persist_discovered_filters(
+            persist_discovered_report(
                 &second_path,
                 "second",
+                "Standard Report",
                 DiscoveredReportFilters {
                     names: vec!["filter_b".to_string()],
                     options: HashMap::new(),
@@ -1905,9 +1899,10 @@ mod tests_yasweb_finalization {
         let config_path = root.path().join("yasweb_config.json");
         let invalid = "{ invalid json";
         std::fs::write(&config_path, invalid).unwrap();
-        assert!(persist_discovered_filters(
+        assert!(persist_discovered_report(
             &config_path,
             "first",
+            "Standard Report",
             DiscoveredReportFilters {
                 names: vec!["filter_a".to_string()],
                 options: HashMap::new()
