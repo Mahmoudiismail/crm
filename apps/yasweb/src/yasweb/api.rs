@@ -304,6 +304,12 @@ impl ApiClient {
         let mut request_builder = self
             .http
             .request(method, url)
+            .header(reqwest::header::ACCEPT, "application/json, text/plain, */*")
+            .header(
+                "origin",
+                self.endpoints.portal.origin().ascii_serialization(),
+            )
+            .header("referer", self.endpoints.portal.as_str())
             .header("x-tenant-id", &self.tenant_id);
         if auth_request {
             request_builder = request_builder.header("machinename", AUTH_MACHINE_NAME);
