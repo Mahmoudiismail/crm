@@ -974,7 +974,7 @@ impl ApiClient {
                 "MISManager/GetreportColumns",
             )
             .await?;
-        let mut columns = columns_data
+        let columns = columns_data
             .as_array()
             .cloned()
             .context("Yasweb GetreportColumns response was not a list")?;
@@ -1663,7 +1663,7 @@ pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result
             .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO")))
     });
     // Keep the MIS response sequence intact; do not reorder columns locally.
-    let mut columns = report
+    let columns = report
         .columns
         .iter()
         .filter(|column| {
