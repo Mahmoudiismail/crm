@@ -234,6 +234,9 @@ pub struct YaswebConfig {
     pub concurrency: usize,
     #[serde(default)]
     pub reports: HashMap<String, ReportConfig>,
+    /// Stable insertion order for configured and newly discovered reports.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub report_order: Vec<String>,
     #[serde(default = "default_stdout_log_level")]
     pub log_stdout_level: String,
     #[serde(default = "default_file_log_level")]
@@ -279,6 +282,7 @@ impl Default for YaswebConfig {
             timeout_minutes: 60,
             concurrency: 6,
             reports: HashMap::new(),
+            report_order: Vec::new(),
             log_stdout_level: "DEBUG".to_string(),
             log_file_level: "TRACE".to_string(),
             download_path: None,
