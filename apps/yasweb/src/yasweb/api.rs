@@ -2284,7 +2284,7 @@ mod tests {
         assert!(request[2]["storedValue"].is_null());
         assert_eq!(request[3]["storedValue"], "2026-12-01T00:00:00.000Z");
         assert_eq!(request[4]["storedValue"], "true");
-        assert_eq!(request[5]["storedValue"], null);
+        assert!(request[5]["storedValue"].is_null());
         assert_eq!(request[5]["storedValueText"], "");
         assert_eq!(source[0]["storedValue"], 1);
         assert_eq!(source[0]["parameterSelectionData"][0]["id"], 1);
