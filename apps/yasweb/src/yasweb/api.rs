@@ -1578,18 +1578,23 @@ fn normalize_filters_for_report_request(filters: Vec<Value>) -> Vec<Value> {
                 // MIS single-select controls serialize the selected key as both
                 // storedValue and storedValueText (for example Resource Category).
                 // Preserve descriptive text for other control types such as Hospital.
-                if object
-                    .get("controlTypeId")
-                    .and_then(Value::as_i64)
-                    == Some(3)
-                {
-                    if let Some(value) = object.get("storedValue").filter(|value| !value.is_null()) {
-                        let text = value
-                            .as_str()
-                            .map(str::to_string)
-                            .unwrap_or_else(|| value.to_string());
-                        object.insert("storedValueText".to_string(), Value::String(text));
+                match object.get("controlTypeId").and_then(Value::as_i64) {
+                    Some(3) => {
+                        if let Some(value) =
+                            object.get("storedValue").filter(|value| !value.is_null())
+                        {
+                            let text = value
+                                .as_str()
+                                .map(str::to_string)
+                                .unwrap_or_else(|| value.to_string());
+                            object.insert("storedValueText".to_string(), Value::String(text));
+                        }
                     }
+                    // The browser serializes an empty text control as null + "".
+                    Some(6) if object.get("storedValue").is_none_or(Value::is_null) => {
+                        object.insert("storedValueText".to_string(), Value::String(String::new()));
+                    }
+                    _ => {}
                 }
                 object.insert("parameterSelectionData".to_string(), Value::Null);
                 object.insert("filteredParameterSelectionData".to_string(), Value::Null);
@@ -2266,6 +2271,7 @@ mod tests {
             json!({"controlTypeId": 8, "storedValue": "1", "storedValueText": "Hospital Name"}),
             json!({"storedValue": null}),
             json!({"storedValue": "2026-12-01T00:00:00.000Z"}),
+            json!({"controlTypeId": 6, "storedValue": null, "storedValueText": null}),
             json!({"storedValue": true}),
         ];
         let request = normalize_filters_for_report_request(source.clone());
@@ -2278,6 +2284,8 @@ mod tests {
         assert!(request[2]["storedValue"].is_null());
         assert_eq!(request[3]["storedValue"], "2026-12-01T00:00:00.000Z");
         assert_eq!(request[4]["storedValue"], "true");
+        assert_eq!(request[5]["storedValue"], null);
+        assert_eq!(request[5]["storedValueText"], "");
         assert_eq!(source[0]["storedValue"], 1);
         assert_eq!(source[0]["parameterSelectionData"][0]["id"], 1);
     }
