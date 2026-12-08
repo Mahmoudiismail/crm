@@ -167,6 +167,66 @@ pub async fn fetch_reports(
     report_type: Vec<String>,
     download_dir: &Path,
 ) -> Result<Value> {
+    if report_type.is_empty() || report_type.iter().any(|report| report == "none") {
+        return Ok(Value::Object(serde_json::Map::new()));
+    }
+
+    let gui_enabled = config_mutex.lock().await.gui;
+    if !gui_enabled {
+        return fetch_reports_legacy(config_mutex, client, report_type, download_dir).await;
+    }
+
+    let gui_types = if report_type.iter().any(|report| report == "all") {
+        vec!["all".to_string()]
+    } else {
+        report_type
+            .iter()
+            .filter(|report| matches!(report.as_str(), "tickets" | "leads" | "users"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let legacy_types = if report_type.iter().any(|report| report == "all") {
+        vec!["calls".to_string(), "incomplete_reservation".to_string()]
+    } else {
+        report_type
+            .iter()
+            .filter(|report| matches!(report.as_str(), "calls" | "incomplete_reservation"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+
+    let mut combined = crate::crm::gui_fetcher::fetch_reports(
+        config_mutex.clone(),
+        client,
+        &gui_types,
+        download_dir,
+    )
+    .await?;
+
+    if !legacy_types.is_empty() {
+        let legacy =
+            fetch_reports_legacy(config_mutex.clone(), client, legacy_types, download_dir).await?;
+        if let (Value::Object(target), Value::Object(source)) = (&mut combined, legacy) {
+            target.extend(source);
+        }
+    } else {
+        let retention_days = { config_mutex.lock().await.retention_days };
+        if let Some(days) = retention_days {
+            if days > 0 {
+                cleanup_old_reports(download_dir, days).await;
+            }
+        }
+    }
+
+    Ok(combined)
+}
+
+async fn fetch_reports_legacy(
+    config_mutex: Arc<tokio::sync::Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    report_type: Vec<String>,
+    download_dir: &Path,
+) -> Result<Value> {
     let mut results = serde_json::Map::new();
 
     if report_type.is_empty() || report_type.iter().any(|r| r == "none") {
@@ -1745,7 +1805,10 @@ async fn has_recent_download(download_dir: &Path, prefix: &str, window_seconds: 
             if let Ok(metadata) = entry.metadata().await {
                 if metadata.is_file() {
                     if let Some(name) = entry.file_name().to_str() {
-                        if name.starts_with(prefix) && name.ends_with(".csv") {
+                        if name.starts_with(prefix)
+                            && name.ends_with(".csv")
+                            && !name.contains("_gui_")
+                        {
                             if let Ok(modified) = metadata.modified() {
                                 if modified >= threshold {
                                     return true;
@@ -1804,6 +1867,11 @@ mod tests {
 
         // With window = 0, should always return false
         assert!(!has_recent_download(path, "ticket_report_", 0).await);
+
+        // GUI exports must not suppress a legacy-mode users download.
+        let gui_users = path.join("users_gui_all_20261208.csv");
+        std::fs::write(&gui_users, "gui").unwrap();
+        assert!(!has_recent_download(path, "users_", 30).await);
 
         // Different prefix should not match
         assert!(!has_recent_download(path, "call_logs_", 30).await);

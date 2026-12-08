@@ -14,6 +14,20 @@ Fetcher retrieves report metadata JSON from CRM endpoints using the Cognito bear
 - `users` -> endpoint `users/download-user-data` (Direct Base64 response)
 - `incomplete_reservation` -> endpoint `task/bulk-ticket` (Executes bulk patch operation instead of downloading file)
 
+## GUI API mode
+
+The optional CRM config field `gui` selects the extraction engine for Tickets, Leads, and Users:
+
+- `false` (default, including older config files): retain the existing signed-URL ticket/lead flow and Base64 users flow.
+- `true`: use the JSON endpoints used by `crm_manager-v62.html`:
+  - Tickets: `GET task/ticket`
+  - Leads: `GET task/lead`
+  - Users: `GET users` and `GET task/ticket/agent-profile`, merged by `user_id`.
+- GUI-mode ticket and lead requests send offset/limit, configured date boundaries when present, and one `status_id` per status defined by the HTML flow (five Ticket statuses, including Closed, and both Lead statuses). They deliberately omit `branch_id`, so each status is fetched across all branches. Follow-up Tickets retain the HTML flow's `sort_column=follow_up_date&sort_val=ASC` ordering.
+- Pagination follows the API's `data.total` when available, deduplicates records by `id`, and fails explicitly if a reported total cannot be reached or the safety page limit is hit. It does not silently return a partial export.
+- Calls and incomplete-reservation operations remain on the existing fetch path in either mode.
+- The output retains the Tasker-required ticket fields (`Ticket Id`, `Assignee`, `Ticket Type`, `Ticket Sub-Type`, `Ticket Category`, `Branch`, `Created At`) and lead identifiers (`Lead Id`, `Assignee`). Users output retains `cognito_username` and `UserDepartmentName / Team Name` for Tasker mapping.
+
 ## Selection Logic
 
 Based on `ReportType`:
@@ -56,8 +70,8 @@ Example:
   - `2026-02-01`..`2026-02-28`
   - `2026-03-01`..`2026-03-15`
 
-## Direct Fetch logic
-`users` uses a direct `GET` request via `fetch_users_report` which does not require query parameters (such as `from_date` or `to_date`) and returns the CSV content as a Base64-encoded string instead of returning a signed URL.
+## Legacy Direct Fetch logic
+When `gui=false`, `users` uses a direct `GET` request via `fetch_users_report` which does not require query parameters (such as `from_date` or `to_date`) and returns the CSV content as a Base64-encoded string instead of returning a signed URL. In `gui=true` mode, Users and Agent Profiles are fetched as paginated JSON and merged.
 
 ## Ticket Date Batching
 
