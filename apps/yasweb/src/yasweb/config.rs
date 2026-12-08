@@ -410,16 +410,22 @@ mod tests {
 
     #[test]
     fn invalid_api_export_format_is_rejected_only_in_api_mode() {
-        let mut config = YaswebConfig {
+        let mut browser_config = YaswebConfig {
+            api: false,
+            ..YaswebConfig::default()
+        };
+        browser_config.export.format = "pdf".to_string();
+        assert!(
+            browser_config.validate().is_ok(),
+            "Browser mode must ignore API export settings"
+        );
+
+        let mut api_config = YaswebConfig {
             api: true,
             ..YaswebConfig::default()
         };
-        config.export.format = "pdf".to_string();
-        assert!(
-            config.validate().is_ok(),
-            "Browser mode must ignore API export settings"
-        );
-        assert!(config.validate().is_err());
+        api_config.export.format = "pdf".to_string();
+        assert!(api_config.validate().is_err());
     }
 
     #[test]
