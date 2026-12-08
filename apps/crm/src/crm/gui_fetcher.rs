@@ -171,7 +171,7 @@ pub async fn fetch_reports(
             cfg.recent_download_window_seconds,
         )
     };
-    let context = Arc::new(GuiFetchContext { config });
+    let context = GuiFetchContext { config };
     let mut results = Map::new();
 
     let selected = |name: &str| {
@@ -480,10 +480,8 @@ async fn fetch_all_pages(
             )
         })?;
         let item_count = items.len();
-        if let Some(reported_total) = response_total(&payload) {
-            if reported_total > 0 {
-                total = Some(reported_total);
-            }
+        if let Some(reported_total) = response_total(&payload).filter(|total| *total > 0) {
+            total = Some(reported_total);
         }
 
         if item_count > 0 {
@@ -650,17 +648,19 @@ fn merge_users_and_profiles(users: Vec<Value>, profiles: Vec<Value>) -> Vec<Valu
     let mut profiles_by_user: HashMap<String, Value> = HashMap::new();
     let mut profile_order = Vec::new();
     for profile in profiles {
-        if let Some(user_id) = profile.get("user_id").and_then(Value::as_str) {
-            if !user_id.is_empty() {
-                let id = user_id.to_string();
-                match profiles_by_user.entry(id.clone()) {
-                    std::collections::hash_map::Entry::Vacant(entry) => {
-                        profile_order.push(id);
-                        entry.insert(profile);
-                    }
-                    std::collections::hash_map::Entry::Occupied(mut entry) => {
-                        entry.insert(profile);
-                    }
+        if let Some(user_id) = profile
+            .get("user_id")
+            .and_then(Value::as_str)
+            .filter(|user_id| !user_id.is_empty())
+        {
+            let id = user_id.to_string();
+            match profiles_by_user.entry(id.clone()) {
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    profile_order.push(id);
+                    entry.insert(profile);
+                }
+                std::collections::hash_map::Entry::Occupied(mut entry) => {
+                    entry.insert(profile);
                 }
             }
         }
@@ -995,6 +995,7 @@ async fn write_users_csv(download_dir: &Path, users: &[Value]) -> Result<()> {
                 joined_names(profile_user, "branch_mappings", "branch.name", "branch_id");
             let active =
                 string_at(user, &["active"]).if_empty_then(|| string_at(profile_user, &["active"]));
+            let user_phone = phone(user, "").if_empty_then(|| phone(profile_user, ""));
             let agent_active = if profile.is_null() {
                 "No Profile".to_string()
             } else if profile
@@ -1016,7 +1017,7 @@ async fn write_users_csv(download_dir: &Path, users: &[Value]) -> Result<()> {
                     full_name
                 },
                 email.if_empty_then(|| string_at(user, &["ad_username"])),
-                phone(user, ""),
+                user_phone,
                 active,
                 string_at(user, &["type"]),
                 string_at(user, &["ad_username"]),
