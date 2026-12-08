@@ -454,10 +454,15 @@ fn response_total(payload: &Value) -> Option<usize> {
 
 fn merge_users_and_profiles(users: Vec<Value>, profiles: Vec<Value>) -> Vec<Value> {
     let mut profiles_by_user: HashMap<String, Value> = HashMap::new();
+    let mut profile_order = Vec::new();
     for profile in profiles {
         if let Some(user_id) = profile.get("user_id").and_then(Value::as_str) {
             if !user_id.is_empty() {
-                profiles_by_user.insert(user_id.to_string(), profile);
+                let id = user_id.to_string();
+                if !profiles_by_user.contains_key(&id) {
+                    profile_order.push(id.clone());
+                }
+                profiles_by_user.insert(id, profile);
             }
         }
     }
@@ -476,16 +481,22 @@ fn merge_users_and_profiles(users: Vec<Value>, profiles: Vec<Value>) -> Vec<Valu
         }));
     }
 
-    for (user_id, profile) in profiles_by_user {
+    for user_id in profile_order {
         if seen_users.contains(&user_id) {
             continue;
         }
+        let Some(profile) = profiles_by_user.get(&user_id) else {
+            continue;
+        };
         let mut user = profile
             .get("user")
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
         user.insert("id".to_string(), Value::String(user_id));
+        if let Some(created_at) = profile.get("created_at") {
+            user.insert("created_at".to_string(), created_at.clone());
+        }
         if let Some(active) = profile.get("active") {
             user.insert(
                 "active".to_string(),
