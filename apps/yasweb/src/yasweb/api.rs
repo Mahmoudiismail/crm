@@ -1740,11 +1740,12 @@ pub fn write_report_csv(report: &ApiReportResult, output_path: &Path) -> Result<
             output_path.display()
         )
     })?;
+    // UTF-8 BOM keeps Arabic text readable when opened directly in desktop Excel.
+    let mut file = file;
+    file.write_all(b"\xEF\xBB\xBF")?;
     let mut writer = csv::WriterBuilder::new()
         .has_headers(false)
         .from_writer(BufWriter::new(file));
-    // UTF-8 BOM keeps Arabic text readable when opened directly in desktop Excel.
-    writer.get_mut().write_all(b"\xEF\xBB\xBF")?;
     let mut headers = Vec::with_capacity(columns.len() + usize::from(add_synthetic_serial));
     if add_synthetic_serial {
         headers.push("S#".to_string());
