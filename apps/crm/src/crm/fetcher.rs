@@ -204,9 +204,13 @@ pub async fn fetch_reports(
     .await?;
 
     if !legacy_types.is_empty() {
-        let legacy = fetch_reports_legacy(config_mutex, client, legacy_types, download_dir).await?;
+        let legacy = fetch_reports_legacy(config_mutex.clone(), client, legacy_types, download_dir).await?;
         if let (Value::Object(target), Value::Object(source)) = (&mut combined, legacy) {
             target.extend(source);
+        }
+    } else if let Some(days) = config_mutex.lock().await.retention_days {
+        if days > 0 {
+            cleanup_old_reports(download_dir, days).await;
         }
     }
 
