@@ -2584,15 +2584,27 @@ mod tests {
         let csv_contents = contents.trim_start_matches('\u{feff}');
         let mut reader = csv::ReaderBuilder::new().from_reader(csv_contents.as_bytes());
         let headers = reader.headers().unwrap().clone();
-        assert_eq!(headers.iter().collect::<Vec<_>>(), vec!["Patient Name", "Employee ID"]);
+        assert_eq!(
+            headers.iter().collect::<Vec<_>>(),
+            vec!["Patient Name", "Employee ID"]
+        );
         let records = reader
             .records()
             .collect::<std::result::Result<Vec<_>, _>>()
             .unwrap();
         assert_eq!(records.len(), 3);
-        assert_eq!(records[0].iter().collect::<Vec<_>>(), vec!["Smith, John", "00003245"]);
-        assert_eq!(records[1].iter().collect::<Vec<_>>(), vec!["Line one\nLine two", "00003246"]);
-        assert_eq!(records[2].iter().collect::<Vec<_>>(), vec!["He said \"hello\"", "00003247"]);
+        assert_eq!(
+            records[0].iter().collect::<Vec<_>>(),
+            vec!["Smith, John", "00003245"]
+        );
+        assert_eq!(
+            records[1].iter().collect::<Vec<_>>(),
+            vec!["Line one\nLine two", "00003246"]
+        );
+        assert_eq!(
+            records[2].iter().collect::<Vec<_>>(),
+            vec!["He said \"hello\"", "00003247"]
+        );
     }
 
     #[test]
