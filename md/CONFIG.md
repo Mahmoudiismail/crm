@@ -41,7 +41,7 @@ This file controls the GUI, global timing, task scheduling, and process-plugin r
 
 ## CRM Fetch Range Behavior
 
-Ticket exports are automatically split into requests covering at most three calendar months each, with up to three initial ranges processed concurrently. This behavior does not require a configuration option. If ticket date values cannot be parsed for batching, CRM attempts the original range directly; non-ticket endpoints keep their existing range behavior.
+When `gui=false`, legacy ticket exports are automatically split into requests covering at most three calendar months each, with up to three initial ranges processed concurrently. When `gui=true`, the GUI API path sends the configured date range to each Ticket status request and paginates the JSON response; it does not use the legacy three-month signed-URL batching.
 
 ## Application Configurations
 
@@ -54,7 +54,7 @@ Executables spawned via Runner or run manually have their own configurations. Ea
 
 - **`config.json` (CRM):** Cognito user pool, API endpoints, credentials. Override the default with `crm.exe --config <PATH>`; relative paths are resolved from the executable directory and absolute paths are used unchanged. Can override the standard `Downloads` folder using `custom_download_folder`. The CLI argument `--custom-download-folder` overrides this config key for a single run without persisting to `config.json`. Includes CRM-specific download configuration properties:
   - `gui`: (Default: `false`) Uses the CRM Manager JSON API pagination flow for Tickets, Leads, and Users. When enabled, all branches and all statuses are fetched; Calls and incomplete reservations retain the existing fetcher.
-  - `recent_download_window_seconds`: (Default: 30) Recent completed-report suppression window in seconds. Set to `0` to always fetch. For date-ranged tickets, calls, and leads, suppression requires a completion marker for the same requested range and all files recorded by that marker to still exist; a lone recent chunk file is not proof of completion. Users are fetched as one direct Base64 payload and retain the recent-file check. This is not a general CRM execution cooldown.
+  - `recent_download_window_seconds`: (Default: 30) Recent completed-report suppression window in seconds. Set to `0` to always fetch. For date-ranged tickets, calls, and leads, suppression requires a completion marker for the same requested range and all files recorded by that marker to still exist; a lone recent chunk file is not proof of completion. In legacy mode, Users are fetched as one direct Base64 payload. In GUI mode, Users and Agent Profiles are paginated JSON requests and the recent-file check applies to the GUI export. This is not a general CRM execution cooldown.
   - `remember_secrets`: (Default: `false`) Controls where CRM secrets are persisted. With `false` (default), passwords and tokens are omitted from the JSON config; token cache is protected separately with Windows DPAPI and passwords are never cached. With `true`, the password and tokens are stored in JSON for compatibility.
   - `retention_days`: (Optional) If configured with a value greater than `0`, the CRM process will clean up older downloaded CRM reports (`ticket_report_*`, `call_logs_*`, `lead_report_*`, `users_*`) modified longer than `retention_days` days ago. Missing, `null` or `0` disables cleanup. Unrelated files in the directory are safely preserved.
 
