@@ -2625,7 +2625,7 @@ mod tests {
             max_rows_per_sheet: 1,
         };
         write_report_xlsx_with_options(&report, &path, &options).unwrap();
-        let mut workbook = calamine::open_workbook_auto(&path).unwrap();
+        let workbook = calamine::open_workbook_auto(&path).unwrap();
         assert_eq!(workbook.sheet_names(), vec!["MIS_Report"]);
     }
 
