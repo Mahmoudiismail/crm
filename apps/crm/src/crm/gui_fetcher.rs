@@ -486,7 +486,7 @@ async fn fetch_all_pages(
 
         if item_count > 0 {
             fetched = fetched.saturating_add(item_count);
-            append_unique_records(&items, &mut records, &mut seen_ids);
+            append_unique_records(items, &mut records, &mut seen_ids);
             offset = offset.saturating_add(item_count);
         }
         if page_should_stop(item_count, page_size, fetched, total)
