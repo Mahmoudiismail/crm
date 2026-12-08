@@ -178,8 +178,8 @@ pub async fn fetch_reports(
             info!("Skipping GUI Users: a recent completed GUI export already exists");
             results.insert("users".to_string(), serde_json::json!({"skipped": true}));
         } else {
-        let users_query = pagination_query(USER_PAGE_SIZE, 0);
-        let profiles_query = pagination_query(USER_PAGE_SIZE, 0);
+        let users_query = Vec::new();
+        let profiles_query = Vec::new();
         let (users, profiles) = tokio::try_join!(
             fetch_all_pages(
                 client,
