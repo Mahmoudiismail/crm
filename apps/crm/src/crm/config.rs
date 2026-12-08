@@ -47,6 +47,9 @@ pub struct AppConfig {
     pub to_date: String,
     #[serde(default)]
     pub download_csv: bool,
+    /// Use the CRM manager GUI JSON endpoints for Tickets, Leads, and Users.
+    #[serde(default = "default_false")]
+    pub gui: bool,
     #[serde(default)]
     pub account_id: String,
     #[serde(default = "default_incomplete_reservation_limit")]
@@ -134,6 +137,7 @@ impl Default for AppConfig {
             calls_from_date: "2026-02-01".into(),
             to_date: String::new(),
             download_csv: true,
+            gui: false,
             account_id: "233b5ff5-8aff-4445-815b-39d7916a1d46".into(),
             incomplete_reservation_limit: 10000,
             report_date_range_days: 30,
@@ -363,6 +367,7 @@ impl std::fmt::Debug for AppConfig {
             .field("calls_from_date", &self.calls_from_date)
             .field("to_date", &self.to_date)
             .field("download_csv", &self.download_csv)
+            .field("gui", &self.gui)
             .field("account_id", &self.account_id)
             .field("report_date_range_days", &self.report_date_range_days)
             .field("application_id", &self.application_id)
