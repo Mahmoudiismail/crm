@@ -13,7 +13,7 @@ use crm_tool::utils::{
 };
 use tokio::fs;
 use tracing::{error, info};
-use yasweb_app::yasweb::api::{write_report_xlsx, ApiClient};
+use yasweb_app::yasweb::api::{write_report_export, ApiClient};
 use yasweb_app::yasweb::browser::run_browser_tab;
 use yasweb_app::yasweb::config::{
     resolve_report_filters, DiscoveredReportFilters, FilterSettings, ReportConfig, YaswebConfig,
@@ -1252,12 +1252,22 @@ async fn main() -> Result<()> {
                                 temp_dl_dir
                             )
                         })?;
-                        let xlsx_path = temp_dl_dir.join("api-report.xlsx");
+                        let export_options = config_clone.export.clone();
+                        let export_format = export_options.format.trim().to_ascii_lowercase();
+                        let export_path = match export_format.as_str() {
+                            "xlsx" => temp_dl_dir.join("api-report.xlsx"),
+                            "csv" => temp_dl_dir.join("api-report.csv"),
+                            other => anyhow::bail!(
+                                "Unsupported Yasweb API export format '{}'; expected 'xlsx' or 'csv'",
+                                other
+                            ),
+                        };
+                        let export_path_for_write = export_path.clone();
                         tokio::task::spawn_blocking(move || {
-                            write_report_xlsx(&report_result, &xlsx_path)
+                            write_report_export(&report_result, &export_path_for_write, &export_options)
                         })
                         .await
-                        .context("Yasweb API XLSX generation task failed to join")??;
+                        .context("Yasweb API report export task failed to join")??;
 
                         let final_out_dir = if let Some(ref path) = cli_download_path_clone {
                             PathBuf::from(path)
@@ -1313,8 +1323,9 @@ async fn main() -> Result<()> {
                         }
 
                         info!(
-                            "YASWEB API export completed: report='{}' file='{}'",
+                            "YASWEB API export completed: report='{}' format='{}' file='{}'",
                             active_report_name_clone,
+                            export_format,
                             final_filename
                         );
                         return Ok::<(), anyhow::Error>(());

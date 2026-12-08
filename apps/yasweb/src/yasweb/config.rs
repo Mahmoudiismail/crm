@@ -100,6 +100,24 @@ impl YaswebConfig {
         if self.url.trim().is_empty() {
             anyhow::bail!("url cannot be empty");
         }
+        // Export settings are deliberately ignored by Browser mode.
+        if self.api {
+            match self.export.format.trim().to_ascii_lowercase().as_str() {
+                "xlsx" | "csv" => {}
+                other => anyhow::bail!(
+                    "Unsupported Yasweb API export format '{}'; expected 'xlsx' or 'csv'.",
+                    other
+                ),
+            }
+            if self.export.format.trim().eq_ignore_ascii_case("xlsx") {
+                let max_rows = self.export.xlsx.max_rows_per_sheet;
+                if !(1..=1_048_568).contains(&max_rows) {
+                    anyhow::bail!(
+                        "Yasweb API XLSX max_rows_per_sheet must be between 1 and 1048568."
+                    );
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -208,12 +226,46 @@ impl DiscoveredReportFilters {
     }
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(default)]
+pub struct ApiExportConfig {
+    /// API-generated report format: "xlsx" (default) or "csv".
+    pub format: String,
+    pub xlsx: XlsxExportConfig,
+}
+impl Default for ApiExportConfig {
+    fn default() -> Self {
+        Self {
+            format: "xlsx".to_string(),
+            xlsx: XlsxExportConfig::default(),
+        }
+    }
+}
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(default)]
+pub struct XlsxExportConfig {
+    /// Split oversized API reports across worksheets instead of failing.
+    pub split_worksheets: bool,
+    /// Maximum report data rows per worksheet, excluding metadata/header/footer.
+    pub max_rows_per_sheet: usize,
+}
+impl Default for XlsxExportConfig {
+    fn default() -> Self {
+        Self {
+            split_worksheets: true,
+            max_rows_per_sheet: 1_000_000,
+        }
+    }
+}
 #[derive(Serialize, Deserialize, Clone)]
 pub struct YaswebConfig {
     pub url: String,
     /// Select the direct MIS API engine instead of browser/iframe automation.
     #[serde(default, rename = "Api", alias = "api")]
     pub api: bool,
+    /// Output options used only by the direct MIS API engine.
+    #[serde(default)]
+    pub export: ApiExportConfig,
     pub username: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
@@ -274,6 +326,7 @@ impl Default for YaswebConfig {
         Self {
             url: "https://example.com/".to_string(),
             api: false,
+            export: ApiExportConfig::default(),
             username: "".to_string(),
             password: None,
             headless: false,
@@ -295,6 +348,7 @@ impl std::fmt::Debug for YaswebConfig {
         f.debug_struct("YaswebConfig")
             .field("url", &self.url)
             .field("api", &self.api)
+            .field("export", &self.export)
             .field(
                 "username",
                 &if self.username.is_empty() {
@@ -323,6 +377,66 @@ impl std::fmt::Debug for YaswebConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn api_export_defaults_and_legacy_config_compatibility() {
+        assert_eq!(ApiExportConfig::default().format, "xlsx");
+        assert!(ApiExportConfig::default().xlsx.split_worksheets);
+        assert_eq!(
+            ApiExportConfig::default().xlsx.max_rows_per_sheet,
+            1_000_000
+        );
+        let legacy: YaswebConfig = serde_json::from_str(
+            r#"{ "url": "https://example.test/", "username": "test", "reports": {} }"#,
+        )
+        .unwrap();
+        assert_eq!(legacy.export, ApiExportConfig::default());
+    }
+
+    #[test]
+    fn api_export_config_accepts_csv_and_xlsx_split_options() {
+        let config: YaswebConfig = serde_json::from_str(
+            r#"{
+                "url":"https://example.test/","username":"test","Api":true,
+                "export":{"format":"csv","xlsx":{"split_worksheets":false,"max_rows_per_sheet":500000}},
+                "reports":{}
+            }"#,
+        ).unwrap();
+        assert_eq!(config.export.format, "csv");
+        assert!(!config.export.xlsx.split_worksheets);
+        assert_eq!(config.export.xlsx.max_rows_per_sheet, 500_000);
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn invalid_api_export_format_is_rejected_only_in_api_mode() {
+        let mut browser_config = YaswebConfig {
+            api: false,
+            ..YaswebConfig::default()
+        };
+        browser_config.export.format = "pdf".to_string();
+        assert!(
+            browser_config.validate().is_ok(),
+            "Browser mode must ignore API export settings"
+        );
+
+        let mut api_config = YaswebConfig {
+            api: true,
+            ..YaswebConfig::default()
+        };
+        api_config.export.format = "pdf".to_string();
+        assert!(api_config.validate().is_err());
+    }
+
+    #[test]
+    fn api_xlsx_row_limit_must_be_valid_when_xlsx_is_selected() {
+        let mut config = YaswebConfig {
+            api: true,
+            ..YaswebConfig::default()
+        };
+        config.export.xlsx.max_rows_per_sheet = 0;
+        assert!(config.validate().is_err());
+    }
 
     #[test]
     fn api_mode_defaults_to_browser_for_legacy_configs_and_accepts_api_key() {
