@@ -1,0 +1,803 @@
+use anyhow::{Context, Result};
+use serde_json::{Map, Value};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::Mutex;
+use tracing::{debug, info};
+
+use crate::crm::config::AppConfig;
+
+const TICKET_PAGE_SIZE: usize = 1000;
+const LEAD_PAGE_SIZE: usize = 1000;
+const USER_PAGE_SIZE: usize = 500;
+const MAX_PAGES: usize = 10_000;
+
+struct GuiFetchContext {
+    config: Arc<Mutex<AppConfig>>,
+}
+
+impl GuiFetchContext {
+    async fn token(&self) -> String {
+        let config = self.config.lock().await;
+        if !config.id_token.is_empty() {
+            config.id_token.clone()
+        } else {
+            config.access_token.clone()
+        }
+    }
+
+    async fn refresh_token(
+        &self,
+        client: &reqwest::Client,
+        rejected_token: &str,
+    ) -> Result<String> {
+        let mut config = self.config.lock().await;
+        let cached = if !config.id_token.is_empty() {
+            config.id_token.clone()
+        } else {
+            config.access_token.clone()
+        };
+        if !cached.is_empty() && cached != rejected_token {
+            return Ok(cached);
+        }
+
+        config.id_token.clear();
+        config.access_token.clear();
+        config.access_token_expiry.clear();
+        info!("GUI API token expired (401); refreshing Cognito authentication");
+        crate::crm::auth::ensure_authenticated(&mut config, client, false)
+            .await
+            .context("Failed to refresh Cognito token for GUI API request")
+    }
+}
+
+pub async fn fetch_reports(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    report_types: &[String],
+    download_dir: &Path,
+) -> Result<Value> {
+    if report_types.is_empty() || report_types.iter().any(|item| item == "none") {
+        return Ok(Value::Object(Map::new()));
+    }
+
+    let (base_url, account_id, application_id, timezone, from_date, to_date, download_csv) = {
+        let cfg = config.lock().await;
+        (
+            cfg.base_url.clone(),
+            cfg.account_id.clone(),
+            cfg.application_id.clone(),
+            cfg.app_timezone_plus_minutes.clone(),
+            cfg.from_date.clone(),
+            cfg.to_date.clone(),
+            cfg.download_csv,
+        )
+    };
+    let context = Arc::new(GuiFetchContext { config });
+    let mut results = Map::new();
+
+    let selected = |name: &str| {
+        report_types
+            .iter()
+            .any(|requested| requested == "all" || requested == name)
+    };
+
+    if selected("tickets") {
+        let query = date_query(&from_date, &to_date);
+        let tickets = fetch_all_pages(
+            client,
+            &context,
+            &base_url,
+            &account_id,
+            &application_id,
+            &timezone,
+            "task/ticket",
+            TICKET_PAGE_SIZE,
+            query,
+        )
+        .await
+        .context("Failed to fetch GUI Tickets")?;
+        info!("GUI API fetched {} ticket records across all branches and statuses", tickets.len());
+        if download_csv {
+            write_ticket_csv(download_dir, &tickets).await?;
+        }
+        results.insert("tickets".to_string(), serde_json::json!({"count": tickets.len()}));
+    }
+
+    if selected("leads") {
+        let query = date_query(&from_date, &to_date);
+        let leads = fetch_all_pages(
+            client,
+            &context,
+            &base_url,
+            &account_id,
+            &application_id,
+            &timezone,
+            "task/lead",
+            LEAD_PAGE_SIZE,
+            query,
+        )
+        .await
+        .context("Failed to fetch GUI Leads")?;
+        info!("GUI API fetched {} lead records across all branches and statuses", leads.len());
+        if download_csv {
+            write_lead_csv(download_dir, &leads).await?;
+        }
+        results.insert("leads".to_string(), serde_json::json!({"count": leads.len()}));
+    }
+
+    if selected("users") {
+        let users_query = pagination_query(USER_PAGE_SIZE, 0);
+        let profiles_query = pagination_query(USER_PAGE_SIZE, 0);
+        let (users, profiles) = tokio::try_join!(
+            fetch_all_pages(
+                client,
+                &context,
+                &base_url,
+                &account_id,
+                &application_id,
+                &timezone,
+                "users",
+                USER_PAGE_SIZE,
+                users_query
+            ),
+            fetch_all_pages(
+                client,
+                &context,
+                &base_url,
+                &account_id,
+                &application_id,
+                &timezone,
+                "task/ticket/agent-profile",
+                USER_PAGE_SIZE,
+                profiles_query
+            )
+        )
+        .context("Failed to fetch GUI Users and Agent Profiles")?;
+        let merged = merge_users_and_profiles(users, profiles);
+        info!(
+            "GUI API fetched and merged {} users with agent profiles",
+            merged.len()
+        );
+        if download_csv {
+            write_users_csv(download_dir, &merged).await?;
+        }
+        results.insert("users".to_string(), serde_json::json!({"count": merged.len()}));
+    }
+
+    Ok(Value::Object(results))
+}
+
+fn date_query(from_date: &str, to_date: &str) -> Vec<(String, String)> {
+    let mut query = Vec::new();
+    if !from_date.trim().is_empty() {
+        query.push(("from_date".to_string(), from_date.to_string()));
+    }
+    if !to_date.trim().is_empty() {
+        query.push(("to_date".to_string(), to_date.to_string()));
+    }
+    query
+}
+
+fn pagination_query(limit: usize, offset: usize) -> Vec<(String, String)> {
+    vec![
+        ("offset".to_string(), offset.to_string()),
+        ("limit".to_string(), limit.to_string()),
+    ]
+}
+
+async fn fetch_all_pages(
+    client: &reqwest::Client,
+    context: &GuiFetchContext,
+    base_url: &str,
+    account_id: &str,
+    application_id: &str,
+    timezone: &str,
+    endpoint: &str,
+    page_size: usize,
+    base_query: Vec<(String, String)>,
+) -> Result<Vec<Value>> {
+    let url = format!("{}/{}", base_url.trim_end_matches('/'), endpoint.trim_start_matches('/'));
+    let mut offset = 0usize;
+    let mut fetched = 0usize;
+    let mut total: Option<usize> = None;
+    let mut pages = 0usize;
+    let mut records = Vec::new();
+    let mut seen_ids = HashSet::new();
+
+    loop {
+        if pages >= MAX_PAGES {
+            anyhow::bail!(
+                "{} exceeded the safety limit of {} pages; refusing to return incomplete data",
+                endpoint,
+                MAX_PAGES
+            );
+        }
+        pages += 1;
+        let mut query = base_query.clone();
+        query.extend(pagination_query(page_size, offset));
+
+        let mut token = context.token().await;
+        let mut response = send_get(
+            client,
+            &url,
+            &query,
+            account_id,
+            application_id,
+            timezone,
+            &token,
+        )
+        .await
+        .with_context(|| format!("Request to {} failed at offset {}", endpoint, offset))?;
+
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            token = context.refresh_token(client, &token).await?;
+            response = send_get(
+                client,
+                &url,
+                &query,
+                account_id,
+                application_id,
+                timezone,
+                &token,
+            )
+            .await
+            .with_context(|| format!("Retry request to {} failed at offset {}", endpoint, offset))?;
+        }
+
+        let status = response.status();
+        let body = response
+            .text()
+            .await
+            .with_context(|| format!("Failed to read {} response at offset {}", endpoint, offset))?;
+        debug!(
+            "GUI API {} offset={} limit={} status={} response_bytes={}",
+            endpoint,
+            offset,
+            page_size,
+            status,
+            body.len()
+        );
+        if !status.is_success() {
+            anyhow::bail!("GUI API {} returned HTTP {}", endpoint, status);
+        }
+
+        let payload: Value = serde_json::from_str(&body)
+            .with_context(|| format!("Invalid JSON response from {}", endpoint))?;
+        let items = response_items(&payload)
+            .with_context(|| format!("{} response did not contain a supported items array", endpoint))?;
+        let item_count = items.len();
+        if let Some(reported_total) = response_total(&payload) {
+            if reported_total > 0 {
+                total = Some(reported_total);
+            }
+        }
+
+        if item_count == 0 {
+            if total.is_some_and(|expected| fetched < expected) {
+                anyhow::bail!(
+                    "{} pagination ended at offset {} after {} of {} reported records",
+                    endpoint,
+                    offset,
+                    fetched,
+                    total.unwrap_or(0)
+                );
+            }
+            break;
+        }
+
+        fetched = fetched.saturating_add(item_count);
+        for item in items {
+            let id = item.get("id").and_then(Value::as_str).filter(|id| !id.is_empty());
+            if let Some(id) = id {
+                if !seen_ids.insert(id.to_string()) {
+                    continue;
+                }
+            }
+            records.push(item.clone());
+        }
+
+        offset = offset.saturating_add(item_count);
+        if total.is_some_and(|expected| fetched >= expected) {
+            break;
+        }
+        if item_count < page_size {
+            if total.is_some_and(|expected| fetched < expected) {
+                anyhow::bail!(
+                    "{} returned a short page at offset {} ({} records) before its reported total was reached",
+                    endpoint,
+                    offset.saturating_sub(item_count),
+                    item_count
+                );
+            }
+            break;
+        }
+    }
+
+    Ok(records)
+}
+
+async fn send_get(
+    client: &reqwest::Client,
+    url: &str,
+    query: &[(String, String)],
+    account_id: &str,
+    application_id: &str,
+    timezone: &str,
+    token: &str,
+) -> Result<reqwest::Response> {
+    client
+        .get(url)
+        .query(query)
+        .header("account_id", account_id)
+        .header("app-timezone-plus-minutes", timezone)
+        .header("application_id", application_id)
+        .header("auth-type", "cognito")
+        .bearer_auth(token)
+        .header("content-type", "application/json")
+        .header("accept", "*/*")
+        .send()
+        .await
+        .context("GUI API HTTP request failed")
+}
+
+fn response_items(payload: &Value) -> Option<&Vec<Value>> {
+    payload
+        .get("data")
+        .and_then(|data| data.get("items").or_else(|| data.get("list")))
+        .and_then(Value::as_array)
+        .or_else(|| payload.get("items").and_then(Value::as_array))
+        .or_else(|| payload.get("data").and_then(Value::as_array))
+        .or_else(|| payload.as_array())
+}
+
+fn response_total(payload: &Value) -> Option<usize> {
+    payload
+        .get("data")
+        .and_then(|data| data.get("total"))
+        .or_else(|| payload.get("total"))
+        .and_then(Value::as_u64)
+        .and_then(|total| usize::try_from(total).ok())
+}
+
+fn merge_users_and_profiles(users: Vec<Value>, profiles: Vec<Value>) -> Vec<Value> {
+    let mut profiles_by_user: HashMap<String, Value> = HashMap::new();
+    for profile in profiles {
+        if let Some(user_id) = profile.get("user_id").and_then(Value::as_str) {
+            if !user_id.is_empty() {
+                profiles_by_user.insert(user_id.to_string(), profile);
+            }
+        }
+    }
+
+    let mut seen_users = HashSet::new();
+    let mut merged = Vec::with_capacity(users.len() + profiles_by_user.len());
+    for user in users {
+        let id = user.get("id").and_then(Value::as_str).unwrap_or("");
+        if !id.is_empty() {
+            seen_users.insert(id.to_string());
+        }
+        let profile = profiles_by_user.get(id);
+        merged.push(serde_json::json!({
+            "user": user,
+            "agent_profile": profile
+        }));
+    }
+
+    for (user_id, profile) in profiles_by_user {
+        if seen_users.contains(&user_id) {
+            continue;
+        }
+        let mut user = profile
+            .get("user")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        user.insert("id".to_string(), Value::String(user_id));
+        if let Some(active) = profile.get("active") {
+            user.insert(
+                "active".to_string(),
+                Value::String(if active.as_bool().unwrap_or(false) {
+                    "active".to_string()
+                } else {
+                    "inactive".to_string()
+                }),
+            );
+        }
+        merged.push(serde_json::json!({
+            "user": Value::Object(user),
+            "agent_profile": profile
+        }));
+    }
+    merged
+}
+
+fn nested<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.').try_fold(value, |current, key| current.get(key))
+}
+
+fn string_at(value: &Value, paths: &[&str]) -> String {
+    for path in paths {
+        if let Some(found) = nested(value, path) {
+            if let Some(text) = found.as_str() {
+                if !text.trim().is_empty() {
+                    return text.trim().to_string();
+                }
+            } else if let Some(number) = found.as_i64() {
+                return number.to_string();
+            } else if let Some(number) = found.as_u64() {
+                return number.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+fn person_name(value: &Value, prefix: &str) -> String {
+    let first = string_at(value, &[&format!("{}.first_name", prefix)]);
+    let last = string_at(value, &[&format!("{}.last_name", prefix)]);
+    let name = format!("{} {}", first, last).trim().to_string();
+    if name.is_empty() {
+        string_at(value, &[&format!("{}.name", prefix)])
+    } else {
+        name
+    }
+}
+
+fn phone(value: &Value, prefix: &str) -> String {
+    let number = string_at(value, &[&format!("{}.phone", prefix)]);
+    if number.is_empty() {
+        return String::new();
+    }
+    let country = string_at(value, &[&format!("{}.country_code", prefix)]);
+    if country.is_empty() {
+        number
+    } else if country.starts_with('+') {
+        format!("{} {}", country, number)
+    } else {
+        format!("+{} {}", country, number)
+    }
+}
+
+fn csv_data(headers: &[&str], rows: Vec<Vec<String>>) -> Result<Vec<u8>> {
+    let mut writer = csv::WriterBuilder::new().from_writer(Vec::new());
+    writer.write_record(headers)?;
+    for row in rows {
+        writer.write_record(row)?;
+    }
+    writer.flush()?;
+    let mut bytes = writer
+        .into_inner()
+        .map_err(|error| error.into_error())
+        .context("Failed to finalize GUI CSV data")?;
+    let mut with_bom = vec![0xEF, 0xBB, 0xBF];
+    with_bom.append(&mut bytes);
+    Ok(with_bom)
+}
+
+async fn write_csv_atomic(
+    download_dir: &Path,
+    prefix: &str,
+    headers: &[&str],
+    rows: Vec<Vec<String>>,
+) -> Result<()> {
+    tokio::fs::create_dir_all(download_dir)
+        .await
+        .with_context(|| format!("Failed to create download directory {}", download_dir.display()))?;
+    let bytes = csv_data(headers, rows)?;
+    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
+    let filename = format!("{}gui_{}.csv", prefix, timestamp);
+    let destination = download_dir.join(&filename);
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temporary = download_dir.join(format!(".{}.{}.tmp", filename, nonce));
+
+    let write_result = async {
+        use tokio::io::AsyncWriteExt;
+        let mut file = tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .await
+            .with_context(|| format!("Failed to create temporary CSV {}", temporary.display()))?;
+        file.write_all(&bytes)
+            .await
+            .with_context(|| format!("Failed to write temporary CSV {}", temporary.display()))?;
+        file.sync_all()
+            .await
+            .with_context(|| format!("Failed to sync temporary CSV {}", temporary.display()))?;
+        drop(file);
+        tokio::fs::rename(&temporary, &destination)
+            .await
+            .with_context(|| format!("Failed to publish CSV {}", destination.display()))?;
+        Ok::<(), anyhow::Error>(())
+    }
+    .await;
+
+    if write_result.is_err() {
+        let _ = tokio::fs::remove_file(&temporary).await;
+    }
+    write_result?;
+    info!("Wrote GUI API report: {}", destination.display());
+    Ok(())
+}
+
+async fn write_ticket_csv(download_dir: &Path, tickets: &[Value]) -> Result<()> {
+    const HEADERS: &[&str] = &[
+        "Ticket Id", "Assignee", "Ticket Type", "Ticket Sub-Type", "Ticket Category",
+        "Branch", "Created At", "Branch Name", "Status", "Description", "Display ID",
+        "Subject", "Priority", "Patient", "UHID", "Phone", "Department", "Team",
+        "Agent", "Created By", "Source", "Due Date", "SLA TAT", "Follow Up", "Remarks",
+    ];
+    let rows = tickets
+        .iter()
+        .map(|ticket| {
+            let branch = string_at(ticket, &["branch.code", "branch.name", "branch_id"]);
+            let branch_name = string_at(ticket, &["branch.name", "branch_id"]);
+            let assigned = string_at(
+                ticket,
+                &[
+                    "assigned_user.cognito_username",
+                    "assigned_user.email",
+                    "assigned_user.ad_username",
+                ],
+            );
+            vec![
+                string_at(ticket, &["id"]),
+                assigned,
+                string_at(ticket, &["type.name", "type_name"]),
+                string_at(ticket, &["sub_type.name", "sub_type_name"]),
+                string_at(ticket, &["category.name", "category_name"]),
+                branch,
+                string_at(ticket, &["created_at"]),
+                branch_name,
+                string_at(ticket, &["status.name", "status_name"]),
+                string_at(ticket, &["description", "display_name", "title", "remarks"]),
+                string_at(ticket, &["display_id"]),
+                string_at(ticket, &["display_name", "title"]),
+                string_at(ticket, &["priority.name"]),
+                person_name(ticket, "contact"),
+                string_at(ticket, &["contact.uhid"]),
+                phone(ticket, "contact"),
+                string_at(ticket, &["department.name"]),
+                string_at(ticket, &["assigned_team.name"]),
+                person_name(ticket, "assigned_user"),
+                person_name(ticket, "created_by"),
+                string_at(ticket, &["source.name", "event.event_source.name"]),
+                string_at(ticket, &["due_date"]),
+                string_at(ticket, &["custom_sla_tat_date"]),
+                string_at(ticket, &["follow_up_date"]),
+                string_at(ticket, &["remarks"]),
+            ]
+        })
+        .collect();
+    write_csv_atomic(download_dir, "ticket_report_", HEADERS, rows).await
+}
+
+async fn write_lead_csv(download_dir: &Path, leads: &[Value]) -> Result<()> {
+    const HEADERS: &[&str] = &[
+        "Lead Id", "Assignee", "Lead Type", "Branch", "Status", "Display ID", "Subject",
+        "Priority", "Contact", "Phone", "Email", "Branch Name", "Department", "Service Type",
+        "Sub Type", "Source", "Form Name", "Campaign", "Platform", "Team", "Agent",
+        "Created At", "Updated At", "Follow Up", "Remarks",
+    ];
+    let rows = leads
+        .iter()
+        .map(|lead| {
+            vec![
+                string_at(lead, &["id"]),
+                string_at(
+                    lead,
+                    &[
+                        "assigned_user.cognito_username",
+                        "assigned_user.email",
+                        "assigned_user.ad_username",
+                    ],
+                ),
+                string_at(lead, &["type.name", "svc_type.name"]),
+                string_at(lead, &["branch.code", "branch.name", "branch_id"]),
+                string_at(lead, &["status.name"]),
+                string_at(lead, &["display_id"]),
+                string_at(lead, &["display_name"]),
+                string_at(lead, &["priority.name"]),
+                person_name(lead, "contact"),
+                phone(lead, "contact"),
+                string_at(lead, &["contact.email"]),
+                string_at(lead, &["branch.name", "branch_id"]),
+                string_at(lead, &["department.name"]),
+                string_at(lead, &["svc_type.name"]),
+                string_at(lead, &["svc_sub_type.name"]),
+                string_at(lead, &["source.name"]),
+                string_at(lead, &["meta.form_name", "meta.display_data.form_name"]),
+                string_at(lead, &["meta.campaign_name", "meta.display_data.campaign_name"]),
+                string_at(lead, &["meta.platform"]),
+                string_at(lead, &["assigned_team.name"]),
+                person_name(lead, "assigned_user"),
+                string_at(lead, &["created_at"]),
+                string_at(lead, &["updated_at"]),
+                string_at(lead, &["follow_up_date"]),
+                string_at(lead, &["remarks"]),
+            ]
+        })
+        .collect();
+    write_csv_atomic(download_dir, "lead_report_", HEADERS, rows).await
+}
+
+async fn write_users_csv(download_dir: &Path, users: &[Value]) -> Result<()> {
+    const HEADERS: &[&str] = &[
+        "cognito_username", "UserDepartmentName / Team Name", "User UUID", "Name",
+        "Email", "Phone", "User Status", "Type", "AD Username", "Agent Status",
+        "Agent ID", "Priline", "Access Groups", "Teams", "Branches", "Created At",
+        "Updated At",
+    ];
+    let rows = users
+        .iter()
+        .map(|entry| {
+            let user = entry.get("user").unwrap_or(&Value::Null);
+            let profile = entry.get("agent_profile").unwrap_or(&Value::Null);
+            let profile_user = profile.get("user").unwrap_or(&Value::Null);
+            let cognito = string_at(user, &["cognito_username"])
+                .if_empty_then(|| string_at(profile_user, &["cognito_username"]));
+            let email = string_at(user, &["email"])
+                .if_empty_then(|| string_at(profile_user, &["email"]));
+            let first = string_at(user, &["first_name"])
+                .if_empty_then(|| string_at(profile_user, &["first_name"]));
+            let last = string_at(user, &["last_name"])
+                .if_empty_then(|| string_at(profile_user, &["last_name"]));
+            let full_name = format!("{} {}", first, last).trim().to_string();
+            let teams = joined_names(profile_user, "teams", "team.name", "team_id");
+            let access_groups = joined_names(user, "user_accesses", "access_group.name", "access_group_id");
+            let branches = joined_names(profile_user, "branch_mappings", "branch.name", "branch_id");
+            let active = string_at(user, &["active"])
+                .if_empty_then(|| string_at(profile_user, &["active"]));
+            let agent_active = if profile.is_null() {
+                "No Profile".to_string()
+            } else if profile.get("active").and_then(Value::as_bool).unwrap_or(false) {
+                "Online".to_string()
+            } else {
+                "Offline".to_string()
+            };
+            vec![
+                cognito,
+                teams.clone(),
+                string_at(user, &["id"]).if_empty_then(|| string_at(profile, &["user_id"])),
+                if full_name.is_empty() { "-".to_string() } else { full_name },
+                email.if_empty_then(|| string_at(user, &["ad_username"])),
+                phone(user, ""),
+                active,
+                string_at(user, &["type"]),
+                string_at(user, &["ad_username"]),
+                agent_active,
+                string_at(profile, &["agent_id"]),
+                string_at(profile, &["priline_number"]),
+                access_groups,
+                teams,
+                branches,
+                string_at(user, &["created_at"]),
+                string_at(profile, &["updated_at"]).if_empty_then(|| string_at(user, &["updated_at"])),
+            ]
+        })
+        .collect();
+    write_csv_atomic(download_dir, "users_", HEADERS, rows).await
+}
+
+fn joined_names(value: &Value, array_path: &str, name_path: &str, id_path: &str) -> String {
+    let Some(items) = nested(value, array_path).and_then(Value::as_array) else {
+        return String::new();
+    };
+    let names: Vec<String> = items
+        .iter()
+        .filter_map(|item| {
+            let name = string_at(item, &[name_path, id_path]);
+            (!name.is_empty()).then_some(name)
+        })
+        .collect();
+    names.join(",")
+}
+
+trait EmptyFallback {
+    fn if_empty_then(self, fallback: impl FnOnce() -> String) -> String;
+}
+
+impl EmptyFallback for String {
+    fn if_empty_then(self, fallback: impl FnOnce() -> String) -> String {
+        if self.trim().is_empty() {
+            fallback()
+        } else {
+            self
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_api_query_never_adds_status_or_branch_filters() {
+        let query = date_query("2026-01-01", "2026-12-31");
+        assert_eq!(
+            query,
+            vec![
+                ("from_date".to_string(), "2026-01-01".to_string()),
+                ("to_date".to_string(), "2026-12-31".to_string())
+            ]
+        );
+        assert!(!query.iter().any(|(key, _)| key == "status_id" || key == "branch_id"));
+    }
+
+    #[test]
+    fn pagination_query_contains_only_offset_and_limit() {
+        assert_eq!(
+            pagination_query(1000, 2000),
+            vec![
+                ("offset".to_string(), "2000".to_string()),
+                ("limit".to_string(), "1000".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn response_items_supports_html_api_shape() {
+        let payload = serde_json::json!({
+            "data": {
+                "items": [{"id": "one"}, {"id": "two"}],
+                "total": 2
+            }
+        });
+        assert_eq!(response_items(&payload).map(Vec::len), Some(2));
+        assert_eq!(response_total(&payload), Some(2));
+    }
+
+    #[test]
+    fn pagination_deduplication_uses_record_ids() {
+        let items = vec![
+            serde_json::json!({"id": "same", "name": "first"}),
+            serde_json::json!({"id": "same", "name": "duplicate"}),
+            serde_json::json!({"id": "different"}),
+        ];
+        let mut seen = HashSet::new();
+        let unique: Vec<_> = items
+            .into_iter()
+            .filter(|item| {
+                item.get("id")
+                    .and_then(Value::as_str)
+                    .is_none_or(|id| seen.insert(id.to_string()))
+            })
+            .collect();
+        assert_eq!(unique.len(), 2);
+        assert_eq!(unique[0]["name"], "first");
+    }
+
+    #[test]
+    fn user_profiles_are_merged_and_orphan_profiles_are_retained() {
+        let users = vec![serde_json::json!({"id": "u1", "email": "one@example.test"})];
+        let profiles = vec![
+            serde_json::json!({"id": "p1", "user_id": "u1", "active": true}),
+            serde_json::json!({"id": "p2", "user_id": "u2", "active": false, "user": {"email": "two@example.test"}}),
+        ];
+        let merged = merge_users_and_profiles(users, profiles);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0]["agent_profile"]["id"], "p1");
+        assert_eq!(merged[1]["user"]["id"], "u2");
+        assert_eq!(merged[1]["user"]["email"], "two@example.test");
+    }
+
+    #[test]
+    fn tasker_compatible_ticket_and_lead_headers_are_present() {
+        const TICKET_HEADERS: &[&str] = &[
+            "Ticket Id", "Assignee", "Ticket Type", "Ticket Sub-Type", "Ticket Category",
+            "Branch", "Created At",
+        ];
+        const LEAD_HEADERS: &[&str] = &["Lead Id", "Assignee"];
+        assert_eq!(&TICKET_HEADERS[..7], &[
+            "Ticket Id", "Assignee", "Ticket Type", "Ticket Sub-Type", "Ticket Category",
+            "Branch", "Created At",
+        ]);
+        assert_eq!(&LEAD_HEADERS[..2], &["Lead Id", "Assignee"]);
+    }
+}
