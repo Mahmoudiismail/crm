@@ -1871,9 +1871,21 @@ pub fn write_report_xlsx_with_options(
         };
         worksheet.set_name(&sheet_name)?;
 
-        worksheet.merge_range(1, 0, 1, last_column, &report.hospital_name, &title_format)?;
-        worksheet.merge_range(2, 0, 2, last_column, &report.report_name, &subtitle_format)?;
-        worksheet.merge_range(3, 0, 3, last_column, &report.date_range, &date_format)?;
+        if last_column == 0 {
+            worksheet.write_string_with_format(1, 0, &report.hospital_name, &title_format)?;
+        } else {
+            worksheet.merge_range(1, 0, 1, last_column, &report.hospital_name, &title_format)?;
+        }
+        if last_column == 0 {
+            worksheet.write_string_with_format(2, 0, &report.report_name, &subtitle_format)?;
+        } else {
+            worksheet.merge_range(2, 0, 2, last_column, &report.report_name, &subtitle_format)?;
+        }
+        if last_column == 0 {
+            worksheet.write_string_with_format(3, 0, &report.date_range, &date_format)?;
+        } else {
+            worksheet.merge_range(3, 0, 3, last_column, &report.date_range, &date_format)?;
+        }
         let header_row = 5u32;
         let first_data_row = header_row + 1;
         let mut output_column = 0u16;
@@ -1960,14 +1972,18 @@ pub fn write_report_xlsx_with_options(
             .context("Yasweb report footer row exceeds Excel limits")?;
         let timestamp = Local::now().format("%d-%b-%Y %H:%M");
         let footer = format!("{}   {}", timestamp, report.employee_id);
-        worksheet.merge_range(
-            footer_row,
-            0,
-            footer_row,
-            last_column,
-            &footer,
-            &footer_format,
-        )?;
+        if last_column == 0 {
+            worksheet.write_string_with_format(footer_row, 0, &footer, &footer_format)?;
+        } else {
+            worksheet.merge_range(
+                footer_row,
+                0,
+                footer_row,
+                last_column,
+                &footer,
+                &footer_format,
+            )?;
+        }
         worksheet.set_row_height(1, 30)?;
         worksheet.set_freeze_panes(first_data_row, 0)?;
     }
