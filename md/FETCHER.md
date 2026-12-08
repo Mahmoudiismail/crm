@@ -23,7 +23,7 @@ The optional CRM config field `gui` selects the extraction engine for Tickets, L
   - Tickets: `GET task/ticket`
   - Leads: `GET task/lead`
   - Users: `GET users` and `GET task/ticket/agent-profile`, merged by `user_id`.
-- GUI-mode ticket and lead requests send offset/limit and configured date boundaries when present. They deliberately omit both `status_id` and `branch_id`, so all statuses and all branches are included.
+- GUI-mode ticket and lead requests send offset/limit, configured date boundaries when present, and one `status_id` per status defined by the HTML flow (five Ticket statuses, including Closed, and both Lead statuses). They deliberately omit `branch_id`, so each status is fetched across all branches. Follow-up Tickets retain the HTML flow's `sort_column=follow_up_date&sort_val=ASC` ordering.
 - Pagination follows the API's `data.total` when available, deduplicates records by `id`, and fails explicitly if a reported total cannot be reached or the safety page limit is hit. It does not silently return a partial export.
 - Calls and incomplete-reservation operations remain on the existing fetch path in either mode.
 - The output retains the Tasker-required ticket fields (`Ticket Id`, `Assignee`, `Ticket Type`, `Ticket Sub-Type`, `Ticket Category`, `Branch`, `Created At`) and lead identifiers (`Lead Id`, `Assignee`). Users output retains `cognito_username` and `UserDepartmentName / Team Name` for Tasker mapping.
