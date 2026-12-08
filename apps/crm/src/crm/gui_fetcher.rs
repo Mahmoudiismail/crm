@@ -429,6 +429,8 @@ fn string_at(value: &Value, paths: &[&str]) -> String {
                 return number.to_string();
             } else if let Some(number) = found.as_u64() {
                 return number.to_string();
+            } else if let Some(boolean) = found.as_bool() {
+                return boolean.to_string();
             }
         }
     }
@@ -447,11 +449,13 @@ fn person_name(value: &Value, prefix: &str) -> String {
 }
 
 fn phone(value: &Value, prefix: &str) -> String {
-    let number = string_at(value, &[&format!("{}.phone", prefix)]);
+    let number_path = if prefix.is_empty() { "phone".to_string() } else { format!("{}.phone", prefix) };
+    let country_path = if prefix.is_empty() { "country_code".to_string() } else { format!("{}.country_code", prefix) };
+    let number = string_at(value, &[&number_path]);
     if number.is_empty() {
         return String::new();
     }
-    let country = string_at(value, &[&format!("{}.country_code", prefix)]);
+    let country = string_at(value, &[&country_path]);
     if country.is_empty() {
         number
     } else if country.starts_with('+') {
@@ -637,9 +641,10 @@ async fn write_users_csv(download_dir: &Path, users: &[Value]) -> Result<()> {
     let rows = users
         .iter()
         .map(|entry| {
-            let user = entry.get("user").unwrap_or(&Value::Null);
-            let profile = entry.get("agent_profile").unwrap_or(&Value::Null);
-            let profile_user = profile.get("user").unwrap_or(&Value::Null);
+            let null = Value::Null;
+            let user = entry.get("user").unwrap_or(&null);
+            let profile = entry.get("agent_profile").unwrap_or(&null);
+            let profile_user = profile.get("user").unwrap_or(&null);
             let cognito = string_at(user, &["cognito_username"])
                 .if_empty_then(|| string_at(profile_user, &["cognito_username"]));
             let email = string_at(user, &["email"])
