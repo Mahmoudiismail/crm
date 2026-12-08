@@ -14,6 +14,25 @@ const LEAD_PAGE_SIZE: usize = 1000;
 const USER_PAGE_SIZE: usize = 500;
 const MAX_PAGES: usize = 10_000;
 
+const TICKET_HEADERS: &[&str] = &[
+    "Ticket Id", "Assignee", "Ticket Type", "Ticket Sub-Type", "Ticket Category",
+    "Branch", "Created At", "Branch Name", "Status", "Description", "Display ID",
+    "Subject", "Priority", "Patient", "UHID", "Phone", "Department", "Team",
+    "Agent", "Created By", "Source", "Due Date", "SLA TAT", "Follow Up", "Remarks",
+];
+const LEAD_HEADERS: &[&str] = &[
+    "Lead Id", "Assignee", "Lead Type", "Branch", "Status", "Display ID", "Subject",
+    "Priority", "Contact", "Phone", "Email", "Branch Name", "Department", "Service Type",
+    "Sub Type", "Source", "Form Name", "Campaign", "Platform", "Team", "Agent",
+    "Created At", "Updated At", "Follow Up", "Remarks",
+];
+const USER_HEADERS: &[&str] = &[
+    "cognito_username", "UserDepartmentName / Team Name", "User UUID", "Name",
+    "Email", "Phone", "User Status", "Type", "AD Username", "Agent Status",
+    "Agent ID", "Priline", "Access Groups", "Teams", "Branches", "Created At",
+    "Updated At",
+];
+
 struct GuiFetchContext {
     config: Arc<Mutex<AppConfig>>,
 }
@@ -289,15 +308,7 @@ async fn fetch_all_pages(
         }
 
         fetched = fetched.saturating_add(item_count);
-        for item in items {
-            let id = item.get("id").and_then(Value::as_str).filter(|id| !id.is_empty());
-            if let Some(id) = id {
-                if !seen_ids.insert(id.to_string()) {
-                    continue;
-                }
-            }
-            records.push(item.clone());
-        }
+        append_unique_records(&items, &mut records, &mut seen_ids);
 
         offset = offset.saturating_add(item_count);
         if total.is_some_and(|expected| fetched >= expected) {
@@ -341,6 +352,22 @@ async fn send_get(
         .send()
         .await
         .context("GUI API HTTP request failed")
+}
+
+fn append_unique_records(
+    items: &[Value],
+    records: &mut Vec<Value>,
+    seen_ids: &mut HashSet<String>,
+) {
+    for item in items {
+        let id = item.get("id").and_then(Value::as_str).filter(|id| !id.is_empty());
+        if let Some(id) = id {
+            if !seen_ids.insert(id.to_string()) {
+                continue;
+            }
+        }
+        records.push(item.clone());
+    }
 }
 
 fn response_items(payload: &Value) -> Option<&Vec<Value>> {
@@ -531,12 +558,6 @@ async fn write_csv_atomic(
 }
 
 async fn write_ticket_csv(download_dir: &Path, tickets: &[Value]) -> Result<()> {
-    const HEADERS: &[&str] = &[
-        "Ticket Id", "Assignee", "Ticket Type", "Ticket Sub-Type", "Ticket Category",
-        "Branch", "Created At", "Branch Name", "Status", "Description", "Display ID",
-        "Subject", "Priority", "Patient", "UHID", "Phone", "Department", "Team",
-        "Agent", "Created By", "Source", "Due Date", "SLA TAT", "Follow Up", "Remarks",
-    ];
     let rows = tickets
         .iter()
         .map(|ticket| {
@@ -579,16 +600,10 @@ async fn write_ticket_csv(download_dir: &Path, tickets: &[Value]) -> Result<()> 
             ]
         })
         .collect();
-    write_csv_atomic(download_dir, "ticket_report_", HEADERS, rows).await
+    write_csv_atomic(download_dir, "ticket_report_", TICKET_HEADERS, rows).await
 }
 
 async fn write_lead_csv(download_dir: &Path, leads: &[Value]) -> Result<()> {
-    const HEADERS: &[&str] = &[
-        "Lead Id", "Assignee", "Lead Type", "Branch", "Status", "Display ID", "Subject",
-        "Priority", "Contact", "Phone", "Email", "Branch Name", "Department", "Service Type",
-        "Sub Type", "Source", "Form Name", "Campaign", "Platform", "Team", "Agent",
-        "Created At", "Updated At", "Follow Up", "Remarks",
-    ];
     let rows = leads
         .iter()
         .map(|lead| {
@@ -628,16 +643,10 @@ async fn write_lead_csv(download_dir: &Path, leads: &[Value]) -> Result<()> {
             ]
         })
         .collect();
-    write_csv_atomic(download_dir, "lead_report_", HEADERS, rows).await
+    write_csv_atomic(download_dir, "lead_report_", LEAD_HEADERS, rows).await
 }
 
 async fn write_users_csv(download_dir: &Path, users: &[Value]) -> Result<()> {
-    const HEADERS: &[&str] = &[
-        "cognito_username", "UserDepartmentName / Team Name", "User UUID", "Name",
-        "Email", "Phone", "User Status", "Type", "AD Username", "Agent Status",
-        "Agent ID", "Priline", "Access Groups", "Teams", "Branches", "Created At",
-        "Updated At",
-    ];
     let rows = users
         .iter()
         .map(|entry| {
@@ -687,7 +696,7 @@ async fn write_users_csv(download_dir: &Path, users: &[Value]) -> Result<()> {
             ]
         })
         .collect();
-    write_csv_atomic(download_dir, "users_", HEADERS, rows).await
+    write_csv_atomic(download_dir, "users_", USER_HEADERS, rows).await
 }
 
 fn joined_names(value: &Value, array_path: &str, name_path: &str, id_path: &str) -> String {
@@ -759,23 +768,42 @@ mod tests {
     }
 
     #[test]
-    fn pagination_deduplication_uses_record_ids() {
+    fn pagination_deduplication_uses_the_same_helper_as_live_fetches() {
         let items = vec![
             serde_json::json!({"id": "same", "name": "first"}),
             serde_json::json!({"id": "same", "name": "duplicate"}),
             serde_json::json!({"id": "different"}),
+            serde_json::json!({"name": "without-id"}),
         ];
         let mut seen = HashSet::new();
-        let unique: Vec<_> = items
-            .into_iter()
-            .filter(|item| {
-                item.get("id")
-                    .and_then(Value::as_str)
-                    .is_none_or(|id| seen.insert(id.to_string()))
-            })
-            .collect();
-        assert_eq!(unique.len(), 2);
-        assert_eq!(unique[0]["name"], "first");
+        let mut records = Vec::new();
+        append_unique_records(&items, &mut records, &mut seen);
+        assert_eq!(records.len(), 3);
+        assert_eq!(records[0]["name"], "first");
+        assert_eq!(records[2]["name"], "without-id");
+    }
+
+    #[test]
+    fn csv_headers_keep_tasker_contract_fields_and_fixed_order() {
+        let bytes = csv_data(TICKET_HEADERS, Vec::new()).unwrap();
+        let mut reader = csv::ReaderBuilder::new().from_reader(bytes.as_slice());
+        let headers = reader.headers().unwrap();
+        assert_eq!(headers.get(0), Some("Ticket Id"));
+        assert_eq!(headers.get(1), Some("Assignee"));
+        assert_eq!(headers.get(2), Some("Ticket Type"));
+        assert_eq!(headers.get(6), Some("Created At"));
+
+        let lead_bytes = csv_data(LEAD_HEADERS, Vec::new()).unwrap();
+        let mut lead_reader = csv::ReaderBuilder::new().from_reader(lead_bytes.as_slice());
+        let lead_headers = lead_reader.headers().unwrap();
+        assert_eq!(lead_headers.get(0), Some("Lead Id"));
+        assert_eq!(lead_headers.get(1), Some("Assignee"));
+
+        let user_bytes = csv_data(USER_HEADERS, Vec::new()).unwrap();
+        let mut user_reader = csv::ReaderBuilder::new().from_reader(user_bytes.as_slice());
+        let user_headers = user_reader.headers().unwrap();
+        assert_eq!(user_headers.get(0), Some("cognito_username"));
+        assert_eq!(user_headers.get(1), Some("UserDepartmentName / Team Name"));
     }
 
     #[test]
