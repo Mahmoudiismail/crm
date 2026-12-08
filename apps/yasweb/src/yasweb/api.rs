@@ -1658,32 +1658,56 @@ fn write_cell(
 const MAX_EXCEL_DATA_ROWS: usize = 1_048_568;
 
 fn visible_report_columns(report: &ApiReportResult) -> Result<Vec<Value>> {
-    let columns = report.columns.iter()
-        .filter(|column| column.get("displayVisibility").and_then(Value::as_i64).unwrap_or(1) == 1)
-        .cloned().collect::<Vec<_>>();
-    if columns.is_empty() { bail!("Yasweb report has no visible columns to export"); }
+    let columns = report
+        .columns
+        .iter()
+        .filter(|column| {
+            column
+                .get("displayVisibility")
+                .and_then(Value::as_i64)
+                .unwrap_or(1)
+                == 1
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    if columns.is_empty() {
+        bail!("Yasweb report has no visible columns to export");
+    }
     for column in &columns {
-        column.get("columnName").and_then(Value::as_str)
+        column
+            .get("columnName")
+            .and_then(Value::as_str)
             .context("Yasweb column metadata is missing columnName")?;
     }
     Ok(columns)
 }
 
 fn export_column_name(column: &Value) -> Result<&str> {
-    let field = column.get("columnName").and_then(Value::as_str)
+    let field = column
+        .get("columnName")
+        .and_then(Value::as_str)
         .context("Yasweb column metadata is missing columnName")?;
     if field.eq_ignore_ascii_case("SLNO") {
         Ok("S#")
     } else {
-        Ok(column.get("displayName").and_then(Value::as_str)
-            .filter(|value| !value.trim().is_empty()).unwrap_or(field))
+        Ok(column
+            .get("displayName")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(field))
     }
 }
 
-fn report_cell_value<'a>(object: &'a serde_json::Map<String, Value>, field: &str) -> Option<&'a Value> {
-    object.get(field).or_else(|| object.iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(field))
-        .map(|(_, value)| value))
+fn report_cell_value<'a>(
+    object: &'a serde_json::Map<String, Value>,
+    field: &str,
+) -> Option<&'a Value> {
+    object.get(field).or_else(|| {
+        object
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(field))
+            .map(|(_, value)| value)
+    })
 }
 
 fn csv_cell_value(value: Option<&Value>, fallback: Option<String>) -> Result<String> {
@@ -1698,47 +1722,76 @@ fn csv_cell_value(value: Option<&Value>, fallback: Option<String>) -> Result<Str
 
 pub fn write_report_csv(report: &ApiReportResult, output_path: &Path) -> Result<()> {
     let columns = visible_report_columns(report)?;
-    let has_serial_values = report.rows.first().is_some_and(|row| row.as_object()
-        .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO"))));
-    let server_has_serial_column = columns.iter().any(|column| column.get("columnName")
-        .and_then(Value::as_str).is_some_and(|name| name.eq_ignore_ascii_case("SLNO")));
+    let has_serial_values = report.rows.first().is_some_and(|row| {
+        row.as_object()
+            .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO")))
+    });
+    let server_has_serial_column = columns.iter().any(|column| {
+        column
+            .get("columnName")
+            .and_then(Value::as_str)
+            .is_some_and(|name| name.eq_ignore_ascii_case("SLNO"))
+    });
     let add_synthetic_serial = has_serial_values && !server_has_serial_column;
 
-    let file = File::create(output_path)
-        .with_context(|| format!("Could not create Yasweb CSV output at {}", output_path.display()))?;
-    let mut writer = csv::WriterBuilder::new().has_headers(false)
+    let file = File::create(output_path).with_context(|| {
+        format!(
+            "Could not create Yasweb CSV output at {}",
+            output_path.display()
+        )
+    })?;
+    let mut writer = csv::WriterBuilder::new()
+        .has_headers(false)
         .from_writer(BufWriter::new(file));
     // UTF-8 BOM keeps Arabic text readable when opened directly in desktop Excel.
     writer.get_mut().write_all(b"\xEF\xBB\xBF")?;
     let mut headers = Vec::with_capacity(columns.len() + usize::from(add_synthetic_serial));
-    if add_synthetic_serial { headers.push("S#".to_string()); }
-    for column in &columns { headers.push(export_column_name(column)?.to_string()); }
+    if add_synthetic_serial {
+        headers.push("S#".to_string());
+    }
+    for column in &columns {
+        headers.push(export_column_name(column)?.to_string());
+    }
     writer.write_record(&headers)?;
 
     for (row_index, row) in report.rows.iter().enumerate() {
-        let object = row.as_object().context("Yasweb reportData contained a non-object row")?;
+        let object = row
+            .as_object()
+            .context("Yasweb reportData contained a non-object row")?;
         let mut record = Vec::with_capacity(headers.len());
         if add_synthetic_serial {
-            let serial = object.iter().find(|(key, _)| key.eq_ignore_ascii_case("SLNO"))
+            let serial = object
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case("SLNO"))
                 .map(|(_, value)| value);
             record.push(csv_cell_value(serial, Some((row_index + 1).to_string()))?);
         }
         for column in &columns {
-            let field = column.get("columnName").and_then(Value::as_str)
+            let field = column
+                .get("columnName")
+                .and_then(Value::as_str)
                 .context("Yasweb column metadata is missing columnName")?;
             let value = report_cell_value(object, field);
-            let fallback = field.eq_ignore_ascii_case("SLNO").then(|| (row_index + 1).to_string());
+            let fallback = field
+                .eq_ignore_ascii_case("SLNO")
+                .then(|| (row_index + 1).to_string());
             record.push(csv_cell_value(value, fallback)?);
         }
         writer.write_record(&record)?;
     }
-    writer.flush().context("Failed to flush Yasweb CSV output")?;
+    writer
+        .flush()
+        .context("Failed to flush Yasweb CSV output")?;
     Ok(())
 }
 
 /// Compatibility wrapper for callers/tests that use the default XLSX layout.
 pub fn write_report_xlsx(report: &ApiReportResult, output_path: &Path) -> Result<()> {
-    write_report_xlsx_with_options(report, output_path, &crate::yasweb::config::XlsxExportConfig::default())
+    write_report_xlsx_with_options(
+        report,
+        output_path,
+        &crate::yasweb::config::XlsxExportConfig::default(),
+    )
 }
 
 pub fn write_report_xlsx_with_options(
@@ -1757,28 +1810,50 @@ pub fn write_report_xlsx_with_options(
     } else {
         MAX_EXCEL_DATA_ROWS
     };
-    let has_serial_values = report.rows.first().is_some_and(|row| row.as_object()
-        .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO"))));
+    let has_serial_values = report.rows.first().is_some_and(|row| {
+        row.as_object()
+            .is_some_and(|object| object.keys().any(|key| key.eq_ignore_ascii_case("SLNO")))
+    });
     // Preserve the exact visible-column sequence returned by MIS metadata.
     let columns = visible_report_columns(report)?;
-    let server_has_serial_column = columns.iter().any(|column| column.get("columnName")
-        .and_then(Value::as_str).is_some_and(|name| name.eq_ignore_ascii_case("SLNO")));
+    let server_has_serial_column = columns.iter().any(|column| {
+        column
+            .get("columnName")
+            .and_then(Value::as_str)
+            .is_some_and(|name| name.eq_ignore_ascii_case("SLNO"))
+    });
     let add_synthetic_serial = has_serial_values && !server_has_serial_column;
     let output_column_count = columns.len() + usize::from(add_synthetic_serial);
     let last_column = u16::try_from(output_column_count - 1)
         .context("Yasweb report contains too many Excel columns")?;
 
-    let title_format = Format::new().set_font_name("Segoe UI Light").set_font_size(22.0)
+    let title_format = Format::new()
+        .set_font_name("Segoe UI Light")
+        .set_font_size(22.0)
         .set_align(FormatAlign::Center);
-    let subtitle_format = Format::new().set_font_name("Segoe UI").set_font_size(14.0)
+    let subtitle_format = Format::new()
+        .set_font_name("Segoe UI")
+        .set_font_size(14.0)
         .set_align(FormatAlign::Center);
-    let date_format = Format::new().set_font_name("Segoe UI").set_font_size(12.0)
-        .set_italic().set_align(FormatAlign::Left).set_text_wrap();
-    let header_format = Format::new().set_bold().set_align(FormatAlign::Center)
-        .set_align(FormatAlign::Top).set_text_wrap();
-    let data_format = Format::new().set_font_name("Calibri").set_font_size(11.0)
-        .set_align(FormatAlign::Top).set_text_wrap();
-    let footer_format = Format::new().set_italic().set_font_color(Color::RGB(0xBFBFBF))
+    let date_format = Format::new()
+        .set_font_name("Segoe UI")
+        .set_font_size(12.0)
+        .set_italic()
+        .set_align(FormatAlign::Left)
+        .set_text_wrap();
+    let header_format = Format::new()
+        .set_bold()
+        .set_align(FormatAlign::Center)
+        .set_align(FormatAlign::Top)
+        .set_text_wrap();
+    let data_format = Format::new()
+        .set_font_name("Calibri")
+        .set_font_size(11.0)
+        .set_align(FormatAlign::Top)
+        .set_text_wrap();
+    let footer_format = Format::new()
+        .set_italic()
+        .set_font_color(Color::RGB(0xBFBFBF))
         .set_align(FormatAlign::Right);
 
     let mut workbook = Workbook::new();
@@ -1788,8 +1863,11 @@ pub fn write_report_xlsx_with_options(
         let end = (start + rows_per_sheet).min(report.rows.len());
         let rows = &report.rows[start..end];
         let worksheet = workbook.add_worksheet();
-        let sheet_name = if sheet_index == 0 { "MIS_Report".to_string() }
-            else { format!("MIS_Report_{}", sheet_index + 1) };
+        let sheet_name = if sheet_index == 0 {
+            "MIS_Report".to_string()
+        } else {
+            format!("MIS_Report_{}", sheet_index + 1)
+        };
         worksheet.set_name(&sheet_name)?;
 
         worksheet.merge_range(1, 0, 1, last_column, &report.hospital_name, &title_format)?;
@@ -1804,56 +1882,99 @@ pub fn write_report_xlsx_with_options(
             output_column += 1;
         }
         for column in &columns {
-            let field = column.get("columnName").and_then(Value::as_str)
+            let field = column
+                .get("columnName")
+                .and_then(Value::as_str)
                 .context("Yasweb column metadata is missing columnName")?;
             let name = export_column_name(column)?;
             worksheet.write_string_with_format(header_row, output_column, name, &header_format)?;
-            let data_width = rows.iter().filter_map(Value::as_object)
+            let data_width = rows
+                .iter()
+                .filter_map(Value::as_object)
                 .filter_map(|object| report_cell_value(object, field))
-                .map(|value| value.to_string().chars().count()).max().unwrap_or_default();
-            let width = ((name.chars().count().max(data_width) as f64) * 0.8 + 2.0).clamp(10.0, 50.0);
+                .map(|value| value.to_string().chars().count())
+                .max()
+                .unwrap_or_default();
+            let width =
+                ((name.chars().count().max(data_width) as f64) * 0.8 + 2.0).clamp(10.0, 50.0);
             worksheet.set_column_width(output_column, width)?;
-            output_column = output_column.checked_add(1)
+            output_column = output_column
+                .checked_add(1)
                 .context("Yasweb report contains too many Excel columns")?;
         }
         for (local_index, row) in rows.iter().enumerate() {
             let global_index = start + local_index;
-            let row_number = first_data_row.checked_add(u32::try_from(local_index)
-                .context("Yasweb report row index exceeds Excel limits")?)
+            let row_number = first_data_row
+                .checked_add(
+                    u32::try_from(local_index)
+                        .context("Yasweb report row index exceeds Excel limits")?,
+                )
                 .context("Yasweb report row index exceeds Excel limits")?;
-            let object = row.as_object().context("Yasweb reportData contained a non-object row")?;
+            let object = row
+                .as_object()
+                .context("Yasweb reportData contained a non-object row")?;
             let mut column_index = 0u16;
             if add_synthetic_serial {
-                let serial = object.iter().find(|(key, _)| key.eq_ignore_ascii_case("SLNO"))
+                let serial = object
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case("SLNO"))
                     .map(|(_, value)| value);
-                write_cell(worksheet, row_number, column_index, serial,
-                    Some((global_index + 1).to_string()))?;
+                write_cell(
+                    worksheet,
+                    row_number,
+                    column_index,
+                    serial,
+                    Some((global_index + 1).to_string()),
+                )?;
                 worksheet.set_cell_format(row_number, column_index, &data_format)?;
                 column_index += 1;
             }
             for column in &columns {
-                let field = column.get("columnName").and_then(Value::as_str)
+                let field = column
+                    .get("columnName")
+                    .and_then(Value::as_str)
                     .context("Yasweb column metadata is missing columnName")?;
                 let value = report_cell_value(object, field);
-                write_cell(worksheet, row_number, column_index, value,
-                    field.eq_ignore_ascii_case("SLNO").then(|| (global_index + 1).to_string()))?;
+                write_cell(
+                    worksheet,
+                    row_number,
+                    column_index,
+                    value,
+                    field
+                        .eq_ignore_ascii_case("SLNO")
+                        .then(|| (global_index + 1).to_string()),
+                )?;
                 worksheet.set_cell_format(row_number, column_index, &data_format)?;
-                column_index = column_index.checked_add(1)
+                column_index = column_index
+                    .checked_add(1)
                     .context("Yasweb report contains too many Excel columns")?;
             }
         }
-        let footer_row = first_data_row.checked_add(u32::try_from(rows.len())
-            .context("Yasweb report row count exceeds Excel limits")?)
+        let footer_row = first_data_row
+            .checked_add(
+                u32::try_from(rows.len())
+                    .context("Yasweb report row count exceeds Excel limits")?,
+            )
             .and_then(|row| row.checked_add(1))
             .context("Yasweb report footer row exceeds Excel limits")?;
         let timestamp = Local::now().format("%d-%b-%Y %H:%M");
         let footer = format!("{}   {}", timestamp, report.employee_id);
-        worksheet.merge_range(footer_row, 0, footer_row, last_column, &footer, &footer_format)?;
+        worksheet.merge_range(
+            footer_row,
+            0,
+            footer_row,
+            last_column,
+            &footer,
+            &footer_format,
+        )?;
         worksheet.set_row_height(1, 30)?;
         worksheet.set_freeze_panes(first_data_row, 0)?;
     }
     workbook.save(output_path).with_context(|| {
-        format!("Could not write Yasweb XLSX output to {}", output_path.display())
+        format!(
+            "Could not write Yasweb XLSX output to {}",
+            output_path.display()
+        )
     })
 }
 
@@ -1865,7 +1986,10 @@ pub fn write_report_export(
     match options.format.trim().to_ascii_lowercase().as_str() {
         "xlsx" => write_report_xlsx_with_options(report, output_path, &options.xlsx),
         "csv" => write_report_csv(report, output_path),
-        other => bail!("Unsupported Yasweb API export format '{}'; expected 'xlsx' or 'csv'", other),
+        other => bail!(
+            "Unsupported Yasweb API export format '{}'; expected 'xlsx' or 'csv'",
+            other
+        ),
     }
 }
 
@@ -2427,7 +2551,9 @@ mod tests {
         assert_eq!(first.rows().nth(6).unwrap()[1].to_string(), "0002");
         assert_eq!(second.rows().nth(4).unwrap()[0].to_string(), "Name");
         assert_eq!(second.rows().nth(5).unwrap()[0].to_string(), "Third");
-        assert!(second.rows().last().unwrap()[0].to_string().contains("0001"));
+        assert!(second.rows().last().unwrap()[0]
+            .to_string()
+            .contains("0001"));
     }
 
     #[test]
@@ -2459,7 +2585,10 @@ mod tests {
         let mut reader = csv::ReaderBuilder::new().from_reader(csv_contents.as_bytes());
         let headers = reader.headers().unwrap().clone();
         assert_eq!(&headers, &["Patient Name", "Employee ID"]);
-        let records = reader.records().collect::<std::result::Result<Vec<_>, _>>().unwrap();
+        let records = reader
+            .records()
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .unwrap();
         assert_eq!(records.len(), 3);
         assert_eq!(&records[0], &["Smith, John", "00003245"]);
         assert_eq!(&records[1], &["Line one\nLine two", "00003246"]);

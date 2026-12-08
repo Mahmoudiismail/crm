@@ -235,7 +235,10 @@ pub struct ApiExportConfig {
 }
 impl Default for ApiExportConfig {
     fn default() -> Self {
-        Self { format: "xlsx".to_string(), xlsx: XlsxExportConfig::default() }
+        Self {
+            format: "xlsx".to_string(),
+            xlsx: XlsxExportConfig::default(),
+        }
     }
 }
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -248,7 +251,10 @@ pub struct XlsxExportConfig {
 }
 impl Default for XlsxExportConfig {
     fn default() -> Self {
-        Self { split_worksheets: true, max_rows_per_sheet: 1_000_000 }
+        Self {
+            split_worksheets: true,
+            max_rows_per_sheet: 1_000_000,
+        }
     }
 }
 #[derive(Serialize, Deserialize, Clone)]
@@ -376,10 +382,14 @@ mod tests {
     fn api_export_defaults_and_legacy_config_compatibility() {
         assert_eq!(ApiExportConfig::default().format, "xlsx");
         assert!(ApiExportConfig::default().xlsx.split_worksheets);
-        assert_eq!(ApiExportConfig::default().xlsx.max_rows_per_sheet, 1_000_000);
+        assert_eq!(
+            ApiExportConfig::default().xlsx.max_rows_per_sheet,
+            1_000_000
+        );
         let legacy: YaswebConfig = serde_json::from_str(
             r#"{ "url": "https://example.test/", "username": "test", "reports": {} }"#,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(legacy.export, ApiExportConfig::default());
     }
 
@@ -402,7 +412,10 @@ mod tests {
     fn invalid_api_export_format_is_rejected_only_in_api_mode() {
         let mut config = YaswebConfig::default();
         config.export.format = "pdf".to_string();
-        assert!(config.validate().is_ok(), "Browser mode must ignore API export settings");
+        assert!(
+            config.validate().is_ok(),
+            "Browser mode must ignore API export settings"
+        );
         config.api = true;
         assert!(config.validate().is_err());
     }
