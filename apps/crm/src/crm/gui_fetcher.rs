@@ -485,40 +485,52 @@ async fn fetch_all_pages(
             }
         }
 
-        if item_count == 0 {
-            if total.is_some_and(|expected| fetched < expected) {
-                anyhow::bail!(
-                    "{} pagination ended at offset {} after {} of {} reported records",
-                    endpoint,
-                    offset,
-                    fetched,
-                    total.unwrap_or(0)
-                );
-            }
-            break;
+        if item_count > 0 {
+            fetched = fetched.saturating_add(item_count);
+            append_unique_records(&items, &mut records, &mut seen_ids);
+            offset = offset.saturating_add(item_count);
         }
-
-        fetched = fetched.saturating_add(item_count);
-        append_unique_records(&items, &mut records, &mut seen_ids);
-
-        offset = offset.saturating_add(item_count);
-        if total.is_some_and(|expected| fetched >= expected) {
-            break;
-        }
-        if item_count < page_size {
-            if total.is_some_and(|expected| fetched < expected) {
-                anyhow::bail!(
-                    "{} returned a short page at offset {} ({} records) before its reported total was reached",
-                    endpoint,
-                    offset.saturating_sub(item_count),
-                    item_count
-                );
-            }
+        if page_should_stop(item_count, page_size, fetched, total)
+            .with_context(|| format!("Invalid pagination state for {}", endpoint))?
+        {
             break;
         }
     }
 
     Ok(records)
+}
+
+fn page_should_stop(
+    item_count: usize,
+    page_size: usize,
+    fetched: usize,
+    total: Option<usize>,
+) -> Result<bool> {
+    if item_count == 0 {
+        if total.is_some_and(|expected| fetched < expected) {
+            anyhow::bail!(
+                "Pagination ended after {} of {} reported records",
+                fetched,
+                total.unwrap_or(0)
+            );
+        }
+        return Ok(true);
+    }
+    if total.is_some_and(|expected| fetched >= expected) {
+        return Ok(true);
+    }
+    if item_count < page_size {
+        if total.is_some_and(|expected| fetched < expected) {
+            anyhow::bail!(
+                "A short page contained {} records after {} of {} reported records",
+                item_count,
+                fetched,
+                total.unwrap_or(0)
+            );
+        }
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 async fn send_get(
@@ -563,7 +575,9 @@ async fn has_recent_gui_download(download_dir: &Path, prefix: &str, window_secon
     if window_seconds == 0 {
         return false;
     }
-    let threshold = SystemTime::now() - std::time::Duration::from_secs(window_seconds);
+    let threshold = SystemTime::now()
+        .checked_sub(std::time::Duration::from_secs(window_seconds))
+        .unwrap_or(UNIX_EPOCH);
     let Ok(mut entries) = tokio::fs::read_dir(download_dir).await else {
         return false;
     };
@@ -745,7 +759,9 @@ fn phone(value: &Value, prefix: &str) -> String {
         return String::new();
     }
     let country = string_at(value, &[&country_path]);
-    if country.is_empty() {
+    if country.is_empty() && prefix.is_empty() {
+        format!("+966 {}", number)
+    } else if country.is_empty() {
         number
     } else if country.starts_with('+') {
         format!("{} {}", country, number)
@@ -1047,9 +1063,23 @@ mod tests {
 
     #[test]
     fn all_known_statuses_are_requested_without_branch_filter() {
-        assert_eq!(TICKET_STATUS_IDS.len(), 5);
-        assert!(TICKET_STATUS_IDS.contains(&"46282444-7951-42eb-a27e-b2bc65c53727"));
-        assert_eq!(LEAD_STATUS_IDS.len(), 2);
+        assert_eq!(
+            TICKET_STATUS_IDS,
+            [
+                "275688a4-df41-4725-ae56-fd2deab9c1c9",
+                "f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0",
+                "a1405c6e-50eb-4c65-a1ac-d2142c190bb0",
+                "399a4f01-af8c-4272-8255-a3c9996066bf",
+                "46282444-7951-42eb-a27e-b2bc65c53727",
+            ]
+        );
+        assert_eq!(
+            LEAD_STATUS_IDS,
+            [
+                "18475e12-5da6-4680-aa76-6bf94703c0a6",
+                "eabeb5a3-b853-40ae-b7b4-927964cc993a",
+            ]
+        );
 
         let base = date_query("2026-01-01", "2026-12-31");
         let ticket_query = status_query(&base, TICKET_STATUS_IDS[4], true);
@@ -1057,6 +1087,16 @@ mod tests {
             key == "status_id" && value == "46282444-7951-42eb-a27e-b2bc65c53727"
         }));
         assert!(!ticket_query.iter().any(|(key, _)| key == "branch_id"));
+    }
+
+    #[test]
+    fn pagination_stops_only_when_complete_and_rejects_short_incomplete_pages() {
+        assert!(page_should_stop(1000, 1000, 1000, Some(1000)).unwrap());
+        assert!(!page_should_stop(1000, 1000, 1000, Some(2000)).unwrap());
+        assert!(page_should_stop(10, 1000, 10, None).unwrap());
+        assert!(page_should_stop(0, 1000, 10, Some(10)).unwrap());
+        assert!(page_should_stop(0, 1000, 10, Some(20)).is_err());
+        assert!(page_should_stop(10, 1000, 10, Some(20)).is_err());
     }
 
     #[test]
