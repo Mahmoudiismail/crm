@@ -1802,7 +1802,7 @@ pub fn write_report_xlsx_with_options(
     if report.rows.len() > MAX_EXCEL_DATA_ROWS && !options.split_worksheets {
         bail!("Yasweb report exceeds the maximum number of Excel data rows and XLSX worksheet splitting is disabled");
     }
-    if options.max_rows_per_sheet == 0 || options.max_rows_per_sheet > MAX_EXCEL_DATA_ROWS {
+    if !(1..=MAX_EXCEL_DATA_ROWS).contains(&options.max_rows_per_sheet) {
         bail!("Yasweb XLSX max_rows_per_sheet must be between 1 and 1048568");
     }
     let rows_per_sheet = if options.split_worksheets {
