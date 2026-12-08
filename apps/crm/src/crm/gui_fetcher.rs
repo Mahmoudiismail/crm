@@ -115,7 +115,11 @@ pub async fn fetch_reports(
 
     if selected("tickets") {
         if download_csv
-            && has_recent_gui_download(download_dir, "ticket_report_gui_", recent_download_window_seconds).await
+            && has_recent_gui_download(
+                download_dir,
+                &format!("ticket_report_gui_{}_", report_scope(&from_date, &to_date)),
+                recent_download_window_seconds,
+            ).await
         {
             info!("Skipping GUI Tickets: a recent completed GUI export already exists");
             results.insert("tickets".to_string(), serde_json::json!({"skipped": true}));
@@ -136,7 +140,7 @@ pub async fn fetch_reports(
         .context("Failed to fetch GUI Tickets")?;
         info!("GUI API fetched {} ticket records across all branches and statuses", tickets.len());
         if download_csv {
-            write_ticket_csv(download_dir, &tickets).await?;
+            write_ticket_csv(download_dir, &tickets, &from_date, &to_date).await?;
         }
         results.insert("tickets".to_string(), serde_json::json!({"count": tickets.len()}));
         }
@@ -144,7 +148,11 @@ pub async fn fetch_reports(
 
     if selected("leads") {
         if download_csv
-            && has_recent_gui_download(download_dir, "lead_report_gui_", recent_download_window_seconds).await
+            && has_recent_gui_download(
+                download_dir,
+                &format!("lead_report_gui_{}_", report_scope(&from_date, &to_date)),
+                recent_download_window_seconds,
+            ).await
         {
             info!("Skipping GUI Leads: a recent completed GUI export already exists");
             results.insert("leads".to_string(), serde_json::json!({"skipped": true}));
@@ -165,7 +173,7 @@ pub async fn fetch_reports(
         .context("Failed to fetch GUI Leads")?;
         info!("GUI API fetched {} lead records across all branches and statuses", leads.len());
         if download_csv {
-            write_lead_csv(download_dir, &leads).await?;
+            write_lead_csv(download_dir, &leads, &from_date, &to_date).await?;
         }
         results.insert("leads".to_string(), serde_json::json!({"count": leads.len()}));
         }
@@ -173,7 +181,7 @@ pub async fn fetch_reports(
 
     if selected("users") {
         if download_csv
-            && has_recent_gui_download(download_dir, "users_gui_", recent_download_window_seconds).await
+            && has_recent_gui_download(download_dir, "users_gui_all_", recent_download_window_seconds).await
         {
             info!("Skipping GUI Users: a recent completed GUI export already exists");
             results.insert("users".to_string(), serde_json::json!({"skipped": true}));
@@ -385,6 +393,20 @@ async fn send_get(
         .context("GUI API HTTP request failed")
 }
 
+fn report_scope(from_date: &str, to_date: &str) -> String {
+    let safe = |value: &str| {
+        if value.trim().is_empty() {
+            "all".to_string()
+        } else {
+            value
+                .chars()
+                .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
+                .collect::<String>()
+        }
+    };
+    format!("{}_{}", safe(from_date), safe(to_date))
+}
+
 async fn has_recent_gui_download(download_dir: &Path, prefix: &str, window_seconds: u64) -> bool {
     if window_seconds == 0 {
         return false;
@@ -585,6 +607,7 @@ fn csv_data(headers: &[&str], rows: Vec<Vec<String>>) -> Result<Vec<u8>> {
 async fn write_csv_atomic(
     download_dir: &Path,
     prefix: &str,
+    scope: &str,
     headers: &[&str],
     rows: Vec<Vec<String>>,
 ) -> Result<()> {
@@ -593,7 +616,7 @@ async fn write_csv_atomic(
         .with_context(|| format!("Failed to create download directory {}", download_dir.display()))?;
     let bytes = csv_data(headers, rows)?;
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
-    let filename = format!("{}gui_{}.csv", prefix, chrono::Local::now().format("%Y%m%d_%H%M%S_%f"));
+    let filename = format!("{}gui_{}_{}.csv", prefix, scope, chrono::Local::now().format("%Y%m%d_%H%M%S_%f"));
     let destination = download_dir.join(&filename);
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -631,7 +654,12 @@ async fn write_csv_atomic(
     Ok(())
 }
 
-async fn write_ticket_csv(download_dir: &Path, tickets: &[Value]) -> Result<()> {
+async fn write_ticket_csv(
+    download_dir: &Path,
+    tickets: &[Value],
+    from_date: &str,
+    to_date: &str,
+) -> Result<()> {
     let rows = tickets
         .iter()
         .map(|ticket| {
@@ -674,10 +702,22 @@ async fn write_ticket_csv(download_dir: &Path, tickets: &[Value]) -> Result<()> 
             ]
         })
         .collect();
-    write_csv_atomic(download_dir, "ticket_report_", TICKET_HEADERS, rows).await
+    write_csv_atomic(
+        download_dir,
+        "ticket_report_",
+        &report_scope(from_date, to_date),
+        TICKET_HEADERS,
+        rows,
+    )
+    .await
 }
 
-async fn write_lead_csv(download_dir: &Path, leads: &[Value]) -> Result<()> {
+async fn write_lead_csv(
+    download_dir: &Path,
+    leads: &[Value],
+    from_date: &str,
+    to_date: &str,
+) -> Result<()> {
     let rows = leads
         .iter()
         .map(|lead| {
@@ -717,7 +757,14 @@ async fn write_lead_csv(download_dir: &Path, leads: &[Value]) -> Result<()> {
             ]
         })
         .collect();
-    write_csv_atomic(download_dir, "lead_report_", LEAD_HEADERS, rows).await
+    write_csv_atomic(
+        download_dir,
+        "lead_report_",
+        &report_scope(from_date, to_date),
+        LEAD_HEADERS,
+        rows,
+    )
+    .await
 }
 
 async fn write_users_csv(download_dir: &Path, users: &[Value]) -> Result<()> {
@@ -770,7 +817,7 @@ async fn write_users_csv(download_dir: &Path, users: &[Value]) -> Result<()> {
             ]
         })
         .collect();
-    write_csv_atomic(download_dir, "users_", USER_HEADERS, rows).await
+    write_csv_atomic(download_dir, "users_", "all", USER_HEADERS, rows).await
 }
 
 fn joined_names(value: &Value, array_path: &str, name_path: &str, id_path: &str) -> String {
@@ -859,6 +906,7 @@ mod tests {
 
     #[test]
     fn csv_headers_keep_tasker_contract_fields_and_fixed_order() {
+        assert_eq!(report_scope("2026-01-01", "2026-12-31"), "2026_01_01_2026_12_31");
         let bytes = csv_data(TICKET_HEADERS, Vec::new()).unwrap();
         let mut reader = csv::ReaderBuilder::new().from_reader(&bytes[3..]);
         let headers = reader.headers().unwrap();
