@@ -111,7 +111,7 @@ impl YaswebConfig {
             }
             if self.export.format.trim().eq_ignore_ascii_case("xlsx") {
                 let max_rows = self.export.xlsx.max_rows_per_sheet;
-                if max_rows == 0 || max_rows > 1_048_568 {
+                if !(1..=1_048_568).contains(&max_rows) {
                     anyhow::bail!(
                         "Yasweb API XLSX max_rows_per_sheet must be between 1 and 1048568."
                     );
