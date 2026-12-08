@@ -209,9 +209,12 @@ pub async fn fetch_reports(
         if let (Value::Object(target), Value::Object(source)) = (&mut combined, legacy) {
             target.extend(source);
         }
-    } else if let Some(days) = config_mutex.lock().await.retention_days {
-        if days > 0 {
-            cleanup_old_reports(download_dir, days).await;
+    } else {
+        let retention_days = { config_mutex.lock().await.retention_days };
+        if let Some(days) = retention_days {
+            if days > 0 {
+                cleanup_old_reports(download_dir, days).await;
+            }
         }
     }
 
