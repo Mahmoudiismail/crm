@@ -13,6 +13,18 @@ const TICKET_PAGE_SIZE: usize = 1000;
 const LEAD_PAGE_SIZE: usize = 1000;
 const USER_PAGE_SIZE: usize = 500;
 const MAX_PAGES: usize = 10_000;
+const FOLLOW_UP_STATUS_ID: &str = "f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0";
+const TICKET_STATUS_IDS: [&str; 5] = [
+    "275688a4-df41-4725-ae56-fd2deab9c1c9",
+    FOLLOW_UP_STATUS_ID,
+    "a1405c6e-50eb-4c65-a1ac-d2142c190bb0",
+    "399a4f01-af8c-4272-8255-a3c9996066bf",
+    "46282444-7951-42eb-a27e-b2bc65c53727",
+];
+const LEAD_STATUS_IDS: [&str; 2] = [
+    "18475e12-5da6-4680-aa76-6bf94703c0a6",
+    "eabeb5a3-b853-40ae-b7b4-927964cc993a",
+];
 
 const TICKET_HEADERS: &[&str] = &[
     "Ticket Id", "Assignee", "Ticket Type", "Ticket Sub-Type", "Ticket Category",
@@ -125,7 +137,7 @@ pub async fn fetch_reports(
             results.insert("tickets".to_string(), serde_json::json!({"skipped": true}));
         } else {
         let query = date_query(&from_date, &to_date);
-        let tickets = fetch_all_pages(
+        let tickets = fetch_all_statuses(
             client,
             &context,
             &base_url,
@@ -135,6 +147,8 @@ pub async fn fetch_reports(
             "task/ticket",
             TICKET_PAGE_SIZE,
             query,
+            &TICKET_STATUS_IDS,
+            true,
         )
         .await
         .context("Failed to fetch GUI Tickets")?;
@@ -158,7 +172,7 @@ pub async fn fetch_reports(
             results.insert("leads".to_string(), serde_json::json!({"skipped": true}));
         } else {
         let query = date_query(&from_date, &to_date);
-        let leads = fetch_all_pages(
+        let leads = fetch_all_statuses(
             client,
             &context,
             &base_url,
@@ -168,6 +182,8 @@ pub async fn fetch_reports(
             "task/lead",
             LEAD_PAGE_SIZE,
             query,
+            &LEAD_STATUS_IDS,
+            false,
         )
         .await
         .context("Failed to fetch GUI Leads")?;
@@ -244,6 +260,56 @@ fn pagination_query(limit: usize, offset: usize) -> Vec<(String, String)> {
         ("offset".to_string(), offset.to_string()),
         ("limit".to_string(), limit.to_string()),
     ]
+}
+
+fn status_query(
+    base_query: &[(String, String)],
+    status_id: &str,
+    sort_follow_up: bool,
+) -> Vec<(String, String)> {
+    let mut query = base_query.to_vec();
+    query.push(("status_id".to_string(), status_id.to_string()));
+    if sort_follow_up && status_id == FOLLOW_UP_STATUS_ID {
+        query.push(("sort_column".to_string(), "follow_up_date".to_string()));
+        query.push(("sort_val".to_string(), "ASC".to_string()));
+    }
+    query
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn fetch_all_statuses(
+    client: &reqwest::Client,
+    context: &GuiFetchContext,
+    base_url: &str,
+    account_id: &str,
+    application_id: &str,
+    timezone: &str,
+    endpoint: &str,
+    page_size: usize,
+    base_query: Vec<(String, String)>,
+    status_ids: &[&str],
+    sort_follow_up: bool,
+) -> Result<Vec<Value>> {
+    let mut merged = Vec::new();
+    let mut seen_ids = HashSet::new();
+    for status_id in status_ids {
+        let query = status_query(&base_query, status_id, sort_follow_up);
+        let records = fetch_all_pages(
+            client,
+            context,
+            base_url,
+            account_id,
+            application_id,
+            timezone,
+            endpoint,
+            page_size,
+            query,
+        )
+        .await
+        .with_context(|| format!("Failed to fetch {} status {}", endpoint, status_id))?;
+        append_unique_records(&records, &mut merged, &mut seen_ids);
+    }
+    Ok(merged)
 }
 
 async fn fetch_all_pages(
@@ -852,16 +918,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn direct_api_query_never_adds_status_or_branch_filters() {
-        let query = date_query("2026-01-01", "2026-12-31");
-        assert_eq!(
-            query,
-            vec![
-                ("from_date".to_string(), "2026-01-01".to_string()),
-                ("to_date".to_string(), "2026-12-31".to_string())
-            ]
-        );
-        assert!(!query.iter().any(|(key, _)| key == "status_id" || key == "branch_id"));
+    fn all_known_statuses_are_requested_without_branch_filter() {
+        assert_eq!(TICKET_STATUS_IDS.len(), 5);
+        assert!(TICKET_STATUS_IDS.contains(&"46282444-7951-42eb-a27e-b2bc65c53727"));
+        assert_eq!(LEAD_STATUS_IDS.len(), 2);
+
+        let base = date_query("2026-01-01", "2026-12-31");
+        let ticket_query = status_query(&base, TICKET_STATUS_IDS[4], true);
+        assert!(ticket_query.iter().any(|(key, value)| {
+            key == "status_id" && value == "46282444-7951-42eb-a27e-b2bc65c53727"
+        }));
+        assert!(!ticket_query.iter().any(|(key, _)| key == "branch_id"));
+    }
+
+    #[test]
+    fn follow_up_ticket_query_keeps_html_sort_order() {
+        let query = status_query(&[], FOLLOW_UP_STATUS_ID, true);
+        assert!(query.contains(&("sort_column".to_string(), "follow_up_date".to_string())));
+        assert!(query.contains(&("sort_val".to_string(), "ASC".to_string())));
     }
 
     #[test]
