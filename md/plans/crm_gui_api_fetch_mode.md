@@ -5,7 +5,7 @@ Add an opt-in `gui` setting to CRM. When enabled, Tickets, Leads, and Users are 
 
 ## Agreed request behavior
 - Do not send `branch_id`; retrieve records across all branches.
-- Do not send `status_id`; retrieve every status for Tickets and Leads.
+- Send a separate request for every status ID defined in the HTML flow: all five Ticket statuses (including Closed) and both Lead statuses.
 - Tickets and Leads retain the configured date range when present.
 - Users are loaded from both `/users` and `/task/ticket/agent-profile`, then merged by `user_id`, including profiles whose user record is absent.
 - Calls and incomplete-reservation behavior remain on the existing fetch path.
