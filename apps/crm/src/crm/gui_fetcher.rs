@@ -422,7 +422,7 @@ async fn has_recent_gui_download(download_dir: &Path, prefix: &str, window_secon
         if !metadata.is_file() {
             continue;
         }
-        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+        let Some(name) = entry.file_name().to_str().map(|name| name.to_string()) else {
             continue;
         };
         if name.starts_with(prefix)
@@ -615,7 +615,6 @@ async fn write_csv_atomic(
         .await
         .with_context(|| format!("Failed to create download directory {}", download_dir.display()))?;
     let bytes = csv_data(headers, rows)?;
-    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
     let filename = format!("{}gui_{}_{}.csv", prefix, scope, chrono::Local::now().format("%Y%m%d_%H%M%S_%f"));
     let destination = download_dir.join(&filename);
     let nonce = SystemTime::now()
