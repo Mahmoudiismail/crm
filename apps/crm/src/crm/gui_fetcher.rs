@@ -389,6 +389,7 @@ async fn fetch_all_statuses(
     Ok(merged)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn fetch_all_pages(
     client: &reqwest::Client,
     context: &GuiFetchContext,
@@ -652,10 +653,15 @@ fn merge_users_and_profiles(users: Vec<Value>, profiles: Vec<Value>) -> Vec<Valu
         if let Some(user_id) = profile.get("user_id").and_then(Value::as_str) {
             if !user_id.is_empty() {
                 let id = user_id.to_string();
-                if !profiles_by_user.contains_key(&id) {
-                    profile_order.push(id.clone());
+                match profiles_by_user.entry(id.clone()) {
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        profile_order.push(id);
+                        entry.insert(profile);
+                    }
+                    std::collections::hash_map::Entry::Occupied(mut entry) => {
+                        entry.insert(profile);
+                    }
                 }
-                profiles_by_user.insert(id, profile);
             }
         }
     }
