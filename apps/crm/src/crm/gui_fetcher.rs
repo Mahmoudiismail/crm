@@ -82,7 +82,16 @@ pub async fn fetch_reports(
         return Ok(Value::Object(Map::new()));
     }
 
-    let (base_url, account_id, application_id, timezone, from_date, to_date, download_csv) = {
+    let (
+        base_url,
+        account_id,
+        application_id,
+        timezone,
+        from_date,
+        to_date,
+        download_csv,
+        recent_download_window_seconds,
+    ) = {
         let cfg = config.lock().await;
         (
             cfg.base_url.clone(),
@@ -92,6 +101,7 @@ pub async fn fetch_reports(
             cfg.from_date.clone(),
             cfg.to_date.clone(),
             cfg.download_csv,
+            cfg.recent_download_window_seconds,
         )
     };
     let context = Arc::new(GuiFetchContext { config });
@@ -104,6 +114,12 @@ pub async fn fetch_reports(
     };
 
     if selected("tickets") {
+        if download_csv
+            && has_recent_gui_download(download_dir, "ticket_report_gui_", recent_download_window_seconds).await
+        {
+            info!("Skipping GUI Tickets: a recent completed GUI export already exists");
+            results.insert("tickets".to_string(), serde_json::json!({"skipped": true}));
+        } else {
         let query = date_query(&from_date, &to_date);
         let tickets = fetch_all_pages(
             client,
@@ -123,9 +139,16 @@ pub async fn fetch_reports(
             write_ticket_csv(download_dir, &tickets).await?;
         }
         results.insert("tickets".to_string(), serde_json::json!({"count": tickets.len()}));
+        }
     }
 
     if selected("leads") {
+        if download_csv
+            && has_recent_gui_download(download_dir, "lead_report_gui_", recent_download_window_seconds).await
+        {
+            info!("Skipping GUI Leads: a recent completed GUI export already exists");
+            results.insert("leads".to_string(), serde_json::json!({"skipped": true}));
+        } else {
         let query = date_query(&from_date, &to_date);
         let leads = fetch_all_pages(
             client,
@@ -145,9 +168,16 @@ pub async fn fetch_reports(
             write_lead_csv(download_dir, &leads).await?;
         }
         results.insert("leads".to_string(), serde_json::json!({"count": leads.len()}));
+        }
     }
 
     if selected("users") {
+        if download_csv
+            && has_recent_gui_download(download_dir, "users_gui_", recent_download_window_seconds).await
+        {
+            info!("Skipping GUI Users: a recent completed GUI export already exists");
+            results.insert("users".to_string(), serde_json::json!({"skipped": true}));
+        } else {
         let users_query = pagination_query(USER_PAGE_SIZE, 0);
         let profiles_query = pagination_query(USER_PAGE_SIZE, 0);
         let (users, profiles) = tokio::try_join!(
@@ -184,6 +214,7 @@ pub async fn fetch_reports(
             write_users_csv(download_dir, &merged).await?;
         }
         results.insert("users".to_string(), serde_json::json!({"count": merged.len()}));
+        }
     }
 
     Ok(Value::Object(results))
@@ -354,6 +385,34 @@ async fn send_get(
         .context("GUI API HTTP request failed")
 }
 
+async fn has_recent_gui_download(download_dir: &Path, prefix: &str, window_seconds: u64) -> bool {
+    if window_seconds == 0 {
+        return false;
+    }
+    let threshold = SystemTime::now() - std::time::Duration::from_secs(window_seconds);
+    let Ok(mut entries) = tokio::fs::read_dir(download_dir).await else {
+        return false;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let Ok(metadata) = entry.metadata().await else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        if name.starts_with(prefix)
+            && name.ends_with(".csv")
+            && metadata.modified().is_ok_and(|modified| modified >= threshold)
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn append_unique_records(
     items: &[Value],
     records: &mut Vec<Value>,
@@ -385,7 +444,11 @@ fn response_total(payload: &Value) -> Option<usize> {
         .get("data")
         .and_then(|data| data.get("total"))
         .or_else(|| payload.get("total"))
-        .and_then(Value::as_u64)
+        .and_then(|value| {
+            value
+                .as_u64()
+                .or_else(|| value.as_str().and_then(|text| text.parse::<u64>().ok()))
+        })
         .and_then(|total| usize::try_from(total).ok())
 }
 
@@ -519,7 +582,7 @@ async fn write_csv_atomic(
         .with_context(|| format!("Failed to create download directory {}", download_dir.display()))?;
     let bytes = csv_data(headers, rows)?;
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
-    let filename = format!("{}gui_{}.csv", prefix, timestamp);
+    let filename = format!("{}gui_{}.csv", prefix, chrono::Local::now().format("%Y%m%d_%H%M%S_%f"));
     let destination = download_dir.join(&filename);
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -786,7 +849,7 @@ mod tests {
     #[test]
     fn csv_headers_keep_tasker_contract_fields_and_fixed_order() {
         let bytes = csv_data(TICKET_HEADERS, Vec::new()).unwrap();
-        let mut reader = csv::ReaderBuilder::new().from_reader(bytes.as_slice());
+        let mut reader = csv::ReaderBuilder::new().from_reader(&bytes[3..]);
         let headers = reader.headers().unwrap();
         assert_eq!(headers.get(0), Some("Ticket Id"));
         assert_eq!(headers.get(1), Some("Assignee"));
@@ -794,13 +857,13 @@ mod tests {
         assert_eq!(headers.get(6), Some("Created At"));
 
         let lead_bytes = csv_data(LEAD_HEADERS, Vec::new()).unwrap();
-        let mut lead_reader = csv::ReaderBuilder::new().from_reader(lead_bytes.as_slice());
+        let mut lead_reader = csv::ReaderBuilder::new().from_reader(&lead_bytes[3..]);
         let lead_headers = lead_reader.headers().unwrap();
         assert_eq!(lead_headers.get(0), Some("Lead Id"));
         assert_eq!(lead_headers.get(1), Some("Assignee"));
 
         let user_bytes = csv_data(USER_HEADERS, Vec::new()).unwrap();
-        let mut user_reader = csv::ReaderBuilder::new().from_reader(user_bytes.as_slice());
+        let mut user_reader = csv::ReaderBuilder::new().from_reader(&user_bytes[3..]);
         let user_headers = user_reader.headers().unwrap();
         assert_eq!(user_headers.get(0), Some("cognito_username"));
         assert_eq!(user_headers.get(1), Some("UserDepartmentName / Team Name"));
