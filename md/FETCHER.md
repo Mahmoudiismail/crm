@@ -70,8 +70,8 @@ Example:
   - `2026-02-01`..`2026-02-28`
   - `2026-03-01`..`2026-03-15`
 
-## Direct Fetch logic
-`users` uses a direct `GET` request via `fetch_users_report` which does not require query parameters (such as `from_date` or `to_date`) and returns the CSV content as a Base64-encoded string instead of returning a signed URL.
+## Legacy Direct Fetch logic
+When `gui=false`, `users` uses a direct `GET` request via `fetch_users_report` which does not require query parameters (such as `from_date` or `to_date`) and returns the CSV content as a Base64-encoded string instead of returning a signed URL. In `gui=true` mode, Users and Agent Profiles are fetched as paginated JSON and merged.
 
 ## Ticket Date Batching
 
