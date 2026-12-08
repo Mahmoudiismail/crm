@@ -2552,7 +2552,7 @@ mod tests {
         assert_eq!(first.rows().nth(6).unwrap()[1].to_string(), "0002");
         assert_eq!(second.rows().nth(4).unwrap()[0].to_string(), "Name");
         assert_eq!(second.rows().nth(5).unwrap()[0].to_string(), "Third");
-        assert!(second.rows().last().unwrap()[0]
+        assert!(second.rows().next_back().unwrap()[0]
             .to_string()
             .contains("0001"));
     }
