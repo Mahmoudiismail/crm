@@ -1802,7 +1802,10 @@ async fn has_recent_download(download_dir: &Path, prefix: &str, window_seconds: 
             if let Ok(metadata) = entry.metadata().await {
                 if metadata.is_file() {
                     if let Some(name) = entry.file_name().to_str() {
-                        if name.starts_with(prefix) && name.ends_with(".csv") {
+                        if name.starts_with(prefix)
+                            && name.ends_with(".csv")
+                            && !name.contains("_gui_")
+                        {
                             if let Ok(modified) = metadata.modified() {
                                 if modified >= threshold {
                                     return true;
@@ -1861,6 +1864,11 @@ mod tests {
 
         // With window = 0, should always return false
         assert!(!has_recent_download(path, "ticket_report_", 0).await);
+
+        // GUI exports must not suppress a legacy-mode users download.
+        let gui_users = path.join("users_gui_all_20261208.csv");
+        std::fs::write(&gui_users, "gui").unwrap();
+        assert!(!has_recent_download(path, "users_", 30).await);
 
         // Different prefix should not match
         assert!(!has_recent_download(path, "call_logs_", 30).await);
