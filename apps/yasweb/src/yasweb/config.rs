@@ -410,20 +410,24 @@ mod tests {
 
     #[test]
     fn invalid_api_export_format_is_rejected_only_in_api_mode() {
-        let mut config = YaswebConfig::default();
+        let mut config = YaswebConfig {
+            api: true,
+            ..YaswebConfig::default()
+        };
         config.export.format = "pdf".to_string();
         assert!(
             config.validate().is_ok(),
             "Browser mode must ignore API export settings"
         );
-        config.api = true;
         assert!(config.validate().is_err());
     }
 
     #[test]
     fn api_xlsx_row_limit_must_be_valid_when_xlsx_is_selected() {
-        let mut config = YaswebConfig::default();
-        config.api = true;
+        let mut config = YaswebConfig {
+            api: true,
+            ..YaswebConfig::default()
+        };
         config.export.xlsx.max_rows_per_sheet = 0;
         assert!(config.validate().is_err());
     }
