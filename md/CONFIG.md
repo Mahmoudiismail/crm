@@ -53,6 +53,7 @@ Executables spawned via Runner or run manually have their own configurations. Ea
 - **`yasweb_config.json` (Yasweb):** Selected with `--config <PATH>`; the CLI default is `yasweb_config.json`.
 
 - **`config.json` (CRM):** Cognito user pool, API endpoints, credentials. Override the default with `crm.exe --config <PATH>`; relative paths are resolved from the executable directory and absolute paths are used unchanged. Can override the standard `Downloads` folder using `custom_download_folder`. The CLI argument `--custom-download-folder` overrides this config key for a single run without persisting to `config.json`. Includes CRM-specific download configuration properties:
+  - `gui`: (Default: `false`) Uses the CRM Manager JSON API pagination flow for Tickets, Leads, and Users. When enabled, all branches and all statuses are fetched; Calls and incomplete reservations retain the existing fetcher.
   - `recent_download_window_seconds`: (Default: 30) Recent completed-report suppression window in seconds. Set to `0` to always fetch. For date-ranged tickets, calls, and leads, suppression requires a completion marker for the same requested range and all files recorded by that marker to still exist; a lone recent chunk file is not proof of completion. Users are fetched as one direct Base64 payload and retain the recent-file check. This is not a general CRM execution cooldown.
   - `remember_secrets`: (Default: `false`) Controls where CRM secrets are persisted. With `false` (default), passwords and tokens are omitted from the JSON config; token cache is protected separately with Windows DPAPI and passwords are never cached. With `true`, the password and tokens are stored in JSON for compatibility.
   - `retention_days`: (Optional) If configured with a value greater than `0`, the CRM process will clean up older downloaded CRM reports (`ticket_report_*`, `call_logs_*`, `lead_report_*`, `users_*`) modified longer than `retention_days` days ago. Missing, `null` or `0` disables cleanup. Unrelated files in the directory are safely preserved.
@@ -60,6 +61,7 @@ Executables spawned via Runner or run manually have their own configurations. Ea
   ```json
   {
     "username": "my_user",
+    "gui": true,
     "recent_download_window_seconds": 60,
     "retention_days": 14
   }
