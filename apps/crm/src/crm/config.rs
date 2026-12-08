@@ -446,6 +446,13 @@ mod tests {
         assert_eq!(config.username, "");
         assert!(!config.no_verify_ssl);
         assert_eq!(config.report_date_range_days, 30);
+        assert!(!config.gui, "legacy config files must default GUI mode to false");
+    }
+
+    #[test]
+    fn gui_mode_is_read_from_config_when_explicitly_enabled() {
+        let config: AppConfig = serde_json::from_str(r#"{"gui": true}"#).unwrap();
+        assert!(config.gui);
     }
 
     #[test]
