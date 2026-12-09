@@ -146,7 +146,7 @@ fn manifest_arg_dependencies_satisfied(
                 values
                     .iter()
                     .filter_map(serde_json::Value::as_str)
-                    .any(|allowed| actual_values.iter().any(|actual| *actual == allowed))
+                    .any(|allowed| actual_values.contains(&allowed))
             })
         })
 }
