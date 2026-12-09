@@ -47,6 +47,10 @@ pub fn process_files(
             None => continue,
         };
         let headers: csv::StringRecord = ticket_reader.headers.clone();
+        let is_gui_export = file_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("ticket_report_gui_"));
 
         let mut assignee_idx = None;
         let mut type_idx = None;
@@ -55,6 +59,7 @@ pub fn process_files(
         let mut ticket_id_idx = None;
         let mut branch_idx = None;
         let mut created_at_idx = None;
+        let mut team_idx = None;
 
         for (i, h) in headers.iter().enumerate() {
             let h_trim = h.trim();
@@ -70,6 +75,8 @@ pub fn process_files(
                 ticket_id_idx = Some(i);
             } else if h_trim == "Branch" {
                 branch_idx = Some(i);
+            } else if h_trim.eq_ignore_ascii_case("team") {
+                team_idx = Some(i);
             } else if h_trim.eq_ignore_ascii_case("created at")
                 || h_trim.eq_ignore_ascii_case("creation date")
             {
@@ -87,7 +94,9 @@ pub fn process_files(
         if out_headers.is_none() {
             let mut h = headers.clone();
             h.push_field("Position");
-            h.push_field("team");
+            if !is_gui_export || team_idx.is_none() {
+                h.push_field("team");
+            }
             h.push_field("Is Exception");
             h.push_field("Month");
             out_headers = Some(h);
@@ -118,9 +127,16 @@ pub fn process_files(
                 }
             }
 
+            let gui_team_is_set = is_gui_export
+                && team_idx
+                    .and_then(|index| record.get(index))
+                    .is_some_and(|team| !team.trim().is_empty());
+
             new_record.clear();
             for (i, field) in record.iter().enumerate() {
-                if Some(i) == assignee_idx {
+                if gui_team_is_set {
+                    new_record.push_field(field);
+                } else if Some(i) == assignee_idx {
                     new_record.push_field(field.trim());
                 } else if Some(i) == type_idx || Some(i) == subtype_idx || Some(i) == cat_idx {
                     if field.contains('_') {
@@ -163,7 +179,14 @@ pub fn process_files(
 
             let team2 = assignment_map.get(&(t_cat, t_type, t_subtype)).cloned();
 
-            let (position, mut team) = if let Some(user_info) = assignee_map.get(&assignee) {
+            let (position, mut team) = if gui_team_is_set {
+                let value = team_idx
+                    .and_then(|index| record.get(index))
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                (None, Some(value))
+            } else if let Some(user_info) = assignee_map.get(&assignee) {
                 let pos = if user_info.positions.is_empty() {
                     None
                 } else if let Some(t2) = &team2 {
@@ -249,8 +272,24 @@ pub fn process_files(
                 continue;
             }
 
+            if is_gui_export {
+                if let Some(index) = team_idx {
+                    let mut updated_record = StringRecord::new();
+                    for (field_index, field) in record.iter().enumerate() {
+                        if field_index == index {
+                            updated_record.push_field(team.as_deref().unwrap_or(""));
+                        } else {
+                            updated_record.push_field(field);
+                        }
+                    }
+                    record = updated_record;
+                }
+            }
+
             record.push_field(position.as_deref().unwrap_or(""));
-            record.push_field(team.as_deref().unwrap_or(""));
+            if !is_gui_export || team_idx.is_none() {
+                record.push_field(team.as_deref().unwrap_or(""));
+            }
             record.push_field(is_exception_val);
             record.push_field(&month_val);
 
