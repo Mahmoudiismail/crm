@@ -236,3 +236,52 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod manifest_status_tests {
+    use super::*;
+
+    #[test]
+    fn gui_manifest_exposes_status_options_only_for_selected_reports() {
+        let manifest = get_manifest(
+            true,
+            &["open".to_string(), "closed".to_string()],
+            &["new".to_string(), "follow-up".to_string()],
+        );
+        let ticket = manifest.arguments.iter().find(|arg| arg.name == "--ticket-status").unwrap();
+        assert_eq!(ticket.arg_type, ArgType::MultiList);
+        assert_eq!(ticket.options.as_ref().unwrap(), &vec!["open".to_string(), "closed".to_string()]);
+        assert_eq!(
+            ticket.depends_on.as_ref().unwrap().get("--report").unwrap(),
+            &vec!["tickets".to_string(), "all".to_string()]
+        );
+        let lead = manifest.arguments.iter().find(|arg| arg.name == "--lead-status").unwrap();
+        assert_eq!(lead.options.as_ref().unwrap(), &vec!["new".to_string(), "follow-up".to_string()]);
+        assert_eq!(
+            lead.depends_on.as_ref().unwrap().get("--report").unwrap(),
+            &vec!["leads".to_string(), "all".to_string()]
+        );
+    }
+
+    #[test]
+    fn non_gui_manifest_does_not_expose_status_arguments() {
+        let manifest = get_manifest(false, &[], &[]);
+        assert!(!manifest.arguments.iter().any(|arg| {
+            arg.name == "--ticket-status" || arg.name == "--lead-status"
+        }));
+    }
+
+    #[test]
+    fn status_cli_arguments_accept_comma_delimited_selections() {
+        let options = CrmCliOptions::try_parse_from([
+            "crm",
+            "--ticket-status",
+            "open,closed",
+            "--lead-status",
+            "new",
+        ])
+        .unwrap();
+        assert_eq!(options.ticket_status, vec!["open", "closed"]);
+        assert_eq!(options.lead_status, vec!["new"]);
+    }
+}
