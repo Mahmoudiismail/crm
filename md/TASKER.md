@@ -2,6 +2,10 @@
 
 `tasker` is a lightweight, stateless task runner binary part of the CRM Tool suite. It is designed to be executed by the `runner` and can process various configured tasks in a single pass before exiting. Because it operates cleanly and exits, it can safely be invoked multiple times in parallel by the runner scheduler without deadlocks, provided tasks are configured with different targets.
 
+### Final report column visibility
+
+Tasker retains source Ticket and Lead fields through filtering, assignment, deduplication, and email generation. After email processing, the final ticket CSV removes `Ticket Id`, `Assignee`, `Due Date`, `SLA TAT`, and `Follow Up`; operational fields such as Ticket Type, Branch, Status, and the derived Team/Month fields remain. Ticket CSV/XLSX email attachments omit those same internal columns. The Call Center leads XLSX attachment omits `Lead Id`, `Assignee`, `Updated At`, and `Follow Up`. The underlying downloaded source exports and `lead_result.csv` remain unchanged so identifiers and assignment fields are still available to internal processing.
+
 ## Excel workbook dependency
 
 Tasker uses the `calamine` crate to read Excel workbooks for report processing and user/department mappings. Keep this dependency on a patched release (`0.38.0` or newer) because older releases are affected by a malformed CFB/OLE2 parser denial-of-service vulnerability. The workspace lockfile is refreshed by the dependency-lock CI step.
