@@ -1221,7 +1221,7 @@ pub(crate) async fn handle_api_apps_manifest(
             return Ok((
                 400,
                 "application/json",
-                "{\\\"error\\\": \\\"App executable path is missing\\\"}".to_string(),
+                "{\"error\": \"App executable path is missing\"}".to_string(),
             ));
         }
 
