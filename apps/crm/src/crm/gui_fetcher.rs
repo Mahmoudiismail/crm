@@ -1443,6 +1443,21 @@ mod tests {
     }
 
     #[test]
+    fn branch_filter_is_omitted_when_no_branch_id_is_selected() {
+        let mut query = date_query("2026-01-01", "2026-12-31");
+        append_branch_filter(&mut query, None);
+        append_branch_filter(&mut query, Some(""));
+        assert!(!query.iter().any(|(key, _)| key == "branch_id"));
+    }
+
+    #[test]
+    fn branch_filter_sends_the_selected_branch_id() {
+        let mut query = date_query("", "");
+        append_branch_filter(&mut query, Some("branch-id-1"));
+        assert_eq!(query, vec![("branch_id".to_string(), "branch-id-1".to_string())]);
+    }
+
+    #[test]
     fn pagination_stops_only_when_complete_and_rejects_short_incomplete_pages() {
         assert!(page_should_stop(1000, 1000, 1000, Some(1000)).unwrap());
         assert!(!page_should_stop(1000, 1000, 1000, Some(2000)).unwrap());
@@ -1630,6 +1645,50 @@ mod status_option_tests {
                 .collect::<Vec<_>>(),
             vec!["new", "follow-up"]
         );
+    }
+
+    #[test]
+    fn branch_parser_keeps_only_active_unique_branches_with_ids_and_names() {
+        let payload = json!({
+            "statusCode": 200,
+            "data": {"items": [
+                {"id":"branch-1","name":"DSFMC-Nuzha","code":"nzh","is_active":true},
+                {"id":"branch-2","name":"DSFMC-Basateen","code":"bst","is_active":true},
+                {"id":"branch-off","name":"Inactive","code":"off","is_active":false},
+                {"id":"branch-no-id","name":"Missing ID","is_active":true},
+                {"id":"branch-1","name":"Duplicate","is_active":true}
+            ]}
+        });
+        let branches = super::parse_branch_options(&payload).unwrap();
+        assert_eq!(branches.len(), 2);
+        assert_eq!(branches[0].id, "branch-1");
+        assert_eq!(branches[0].name, "DSFMC-Nuzha");
+        assert_eq!(branches[0].code, "nzh");
+    }
+
+    #[test]
+    fn selected_branch_resolves_name_id_or_code_and_empty_means_no_filter() {
+        let branches = vec![
+            super::BranchOption {
+                id: "branch-1".to_string(),
+                name: "DSFMC-Nuzha".to_string(),
+                code: "nzh".to_string(),
+            }
+        ];
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, Some("DSFMC-Nuzha")).unwrap(),
+            Some("branch-1".to_string())
+        );
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, Some("nzh")).unwrap(),
+            Some("branch-1".to_string())
+        );
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, Some("branch-1")).unwrap(),
+            Some("branch-1".to_string())
+        );
+        assert_eq!(super::resolve_selected_branch_id(&branches, Some("")).unwrap(), None);
+        assert_eq!(super::resolve_selected_branch_id(&branches, None).unwrap(), None);
     }
 
     #[test]
