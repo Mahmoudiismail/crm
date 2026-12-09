@@ -23,8 +23,8 @@ struct CrmCliOptions {
     ticket_status: Vec<String>,
     #[arg(long, value_delimiter = ',')]
     lead_status: Vec<String>,
-    #[arg(long, value_delimiter = ',')]
-    branch: Vec<String>,
+    #[arg(long)]
+    branch: Option<String>,
     #[arg(long, hide = true)]
     manifest: bool,
 }
@@ -43,6 +43,7 @@ async fn main() -> Result<()> {
 }
 
 async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
+    let branch_selection = parse_branch_selection(options.branch.as_deref())?;
     let exe_dir = executable_dir()?;
     let config_path = resolve_config_path(options.config.as_deref(), &exe_dir);
 
@@ -79,12 +80,31 @@ async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
         options.custom_download_folder,
         options.ticket_status,
         options.lead_status,
-        options.branch,
+        branch_selection,
     )
     .await?;
 
     info!("CRM - One-shot run completed successfully");
     Ok(())
+}
+
+fn parse_branch_selection(value: Option<&str>) -> Result<Vec<String>> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(Vec::new());
+    };
+
+    let selected = if value.starts_with('[') {
+        serde_json::from_str::<Vec<String>>(value)
+            .context("Invalid JSON array supplied to --branch")?
+    } else {
+        value.split(',').map(str::to_string).collect()
+    };
+
+    Ok(selected
+        .into_iter()
+        .map(|branch| branch.trim().to_string())
+        .filter(|branch| !branch.is_empty())
+        .collect())
 }
 
 fn resolve_config_path(config_arg: Option<&str>, base_dir: &std::path::Path) -> std::path::PathBuf {
@@ -344,6 +364,24 @@ mod manifest_status_tests {
     }
 
     #[test]
+    fn branch_cli_accepts_json_arrays_without_delimiter_ambiguity_and_legacy_values() {
+        assert_eq!(
+            parse_branch_selection(Some(r#"["North","East, Main"]"#)).unwrap(),
+            vec!["North", "East, Main"]
+        );
+        assert_eq!(
+            parse_branch_selection(Some("DSFMC-Nuzha")).unwrap(),
+            vec!["DSFMC-Nuzha"]
+        );
+        assert_eq!(
+            parse_branch_selection(Some("North,South")).unwrap(),
+            vec!["North", "South"]
+        );
+        assert!(parse_branch_selection(Some("[")).is_err());
+        assert!(parse_branch_selection(None).unwrap().is_empty());
+    }
+
+    #[test]
     fn non_gui_manifest_does_not_expose_status_arguments() {
         let manifest = get_manifest(false, &[], &[], &[]);
         assert!(!manifest
@@ -366,6 +404,9 @@ mod manifest_status_tests {
         .unwrap();
         assert_eq!(options.ticket_status, vec!["open", "closed"]);
         assert_eq!(options.lead_status, vec!["new"]);
-        assert_eq!(options.branch, vec!["DSFMC-Nuzha", "DSFMC-Basateen"]);
+        assert_eq!(
+            parse_branch_selection(options.branch.as_deref()).unwrap(),
+            vec!["DSFMC-Nuzha", "DSFMC-Basateen"]
+        );
     }
 }
