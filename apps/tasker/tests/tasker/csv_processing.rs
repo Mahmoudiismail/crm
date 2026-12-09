@@ -359,7 +359,9 @@ fn test_task1_only_call_center() {
         .collect::<Vec<_>>();
     assert_eq!(lead_teams.len(), 3);
     assert!(lead_teams.iter().any(|team| team == "Call Center"));
-    assert!(lead_teams.iter().any(|team| team == "Incomplete Reservation"));
+    assert!(lead_teams
+        .iter()
+        .any(|team| team == "Incomplete Reservation"));
     assert!(lead_teams.iter().any(String::is_empty));
 
     let temp_dir = dataset.download_dir.path();
