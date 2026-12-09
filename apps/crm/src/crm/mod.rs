@@ -11,6 +11,7 @@ use config::AppConfig;
 
 use anyhow::Context;
 
+#[allow(clippy::too_many_arguments)]
 pub async fn run_once(
     config: &mut AppConfig,
     crm_config_path: &std::path::Path,
