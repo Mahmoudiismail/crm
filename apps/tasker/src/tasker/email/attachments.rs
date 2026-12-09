@@ -7,6 +7,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 static NEXT_ARTIFACT_ID: AtomicU64 = AtomicU64::new(0);
+fn is_hidden_ticket_output_column(header: &str) -> bool {
+    matches!(
+        header.trim().to_ascii_lowercase().as_str(),
+        "ticket id" | "assignee" | "due date" | "sla tat" | "follow up" | "position"
+    )
+}
+
 
 /// Build a per-process unique path for a generated email artifact.
 pub fn unique_email_artifact_path(bucket_name: &str, suffix: &str) -> PathBuf {
@@ -47,6 +54,7 @@ pub fn generate_ticket_attachment(
                 || position_idx == Some(i)
                 || skip_team_idx == Some(i)
                 || month_idx == Some(i)
+                || is_hidden_ticket_output_column(h)
             {
                 continue;
             }
@@ -64,6 +72,7 @@ pub fn generate_ticket_attachment(
                     || position_idx == Some(c_idx)
                     || skip_team_idx == Some(c_idx)
                     || month_idx == Some(c_idx)
+                    || headers.get(c_idx).is_some_and(is_hidden_ticket_output_column)
                 {
                     continue;
                 }
