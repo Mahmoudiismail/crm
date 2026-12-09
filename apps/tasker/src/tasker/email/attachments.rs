@@ -130,6 +130,7 @@ pub fn generate_ticket_attachment(
 mod tests {
     use super::{generate_ticket_attachment, unique_email_artifact_path};
     use crate::tasker::email::message::TicketRow;
+    use calamine::Reader;
     use csv::StringRecord;
 
     fn sample_ticket() -> (StringRecord, TicketRow) {
