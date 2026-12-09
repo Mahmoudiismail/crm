@@ -125,9 +125,9 @@ This task is designed to process multiple ticket report CSV files and augment th
 CRM GUI exports are identified by the `ticket_report_gui_*.csv` and `lead_report_gui_*.csv` filename prefixes.
 
 - For GUI Leads, Tasker preserves a non-empty source `Team` value. Only rows with an empty `Team` fall back to the existing Assignee-to-primary-team lookup.
-- For GUI Tickets, a non-empty source `Team` is used as-is and Tasker skips legacy assignment/position derivation for that row. A blank `Team` row alone uses the existing users/assignment-settings mapping.
+- For GUI Tickets, a non-empty source `Team` is used as-is and Tasker bypasses legacy assignment/enrichment plus branch/category/date filtering for that row. A blank `Team` row alone uses the complete existing users/assignment-settings and legacy filtering path.
 - Mixed files are supported: populated and blank Team rows follow their respective paths independently. The source Team column is not duplicated, and its position in the original column order is preserved. If both GUI and legacy exports are recent in the same download folder, Tasker uses the GUI export set for that report to avoid mixing incompatible source layouts.
-- Non-GUI exports retain the existing Tasker processing behavior. Existing branch/category/date exclusions, deduplication, report output shape, and downstream team-based email routing remain in place.
+- Non-GUI exports retain the complete existing Tasker processing behavior. Duplicate protection, required output metadata, report output shape, and downstream team-based email routing remain in place; branch/category/date exclusions apply to blank-Team fallback rows and non-GUI rows.
 
 ### `dashboard_updater` Task
 
