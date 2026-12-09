@@ -33,7 +33,7 @@ use anyhow::Context;
 async fn main() -> Result<()> {
     let options = CrmCliOptions::parse();
     if options.manifest {
-        let manifest = build_manifest().await?;
+        let manifest = build_manifest(options.config.as_deref()).await?;
         println!("{}", serde_json::to_string(&manifest)?);
         return Ok(());
     }
@@ -150,9 +150,9 @@ fn get_manifest(
     }
 }
 
-async fn build_manifest() -> Result<AppManifest> {
+async fn build_manifest(config_arg: Option<&str>) -> Result<AppManifest> {
     let exe_dir = executable_dir()?;
-    let config_path = exe_dir.join("config.json");
+    let config_path = resolve_config_path(config_arg, &exe_dir);
     let config_path_str = config_path.to_string_lossy();
     let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
         .context("Failed to load CRM configuration for manifest")?;
