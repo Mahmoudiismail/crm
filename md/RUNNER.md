@@ -128,3 +128,8 @@ and saving the task. Runner persists the explicit empty string in the action's
 `args` object, so the field remains empty on the next edit instead of falling
 back to the manifest's `default_value`. This does not make structurally
 required fields (such as task/profile identifiers) optional.
+
+
+## CRM GUI status selection
+
+When a registered CRM executable uses a config with `gui: true`, Runner requests its live manifest when the External App form is opened. CRM authenticates with its configured credentials/token cache and reads `master/task-drop-down`. The form then shows a Ticket status multi-select when `--report` includes `tickets` (or `all`), and a separate Lead status multi-select when it includes `leads` (or `all`). The options are active status names sorted by the API order. Selected names are passed to CRM and resolved to status IDs before fetching. If GUI mode is disabled, these status controls are not included in the manifest. Keep the registered app's `config_path` correct because Runner passes it to CRM while retrieving the manifest.
