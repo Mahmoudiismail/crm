@@ -23,8 +23,8 @@ struct CrmCliOptions {
     ticket_status: Vec<String>,
     #[arg(long, value_delimiter = ',')]
     lead_status: Vec<String>,
-    #[arg(long)]
-    branch: Option<String>,
+    #[arg(long, value_delimiter = ',')]
+    branch: Vec<String>,
     #[arg(long, hide = true)]
     manifest: bool,
 }
@@ -148,7 +148,7 @@ fn get_manifest(
         }
         if !branches.is_empty() {
             arguments.push(
-                AppArg::new("--branch", ArgType::List)
+                AppArg::new("--branch", ArgType::MultiList)
                     .options(branches.iter().map(|branch| branch.name.clone()))
                     .depends_on(std::collections::HashMap::from([(
                         "--report".to_string(),
@@ -309,7 +309,7 @@ mod manifest_status_tests {
     }
 
     #[test]
-    fn gui_manifest_exposes_branch_names_as_optional_single_select() {
+    fn gui_manifest_exposes_branch_names_as_optional_multi_select() {
         let branches = vec![
             crm_app::crm::gui_fetcher::BranchOption {
                 id: "branch-id-1".to_string(),
@@ -328,7 +328,7 @@ mod manifest_status_tests {
             .iter()
             .find(|arg| arg.name == "--branch")
             .unwrap();
-        assert_eq!(branch.arg_type, ArgType::List);
+        assert_eq!(branch.arg_type, ArgType::MultiList);
         assert_eq!(
             branch.options.as_ref().unwrap(),
             &vec!["DSFMC-Nuzha".to_string(), "DSFMC-Basateen".to_string()]
@@ -361,11 +361,11 @@ mod manifest_status_tests {
             "--lead-status",
             "new",
             "--branch",
-            "DSFMC-Nuzha",
+            "DSFMC-Nuzha,DSFMC-Basateen",
         ])
         .unwrap();
         assert_eq!(options.ticket_status, vec!["open", "closed"]);
         assert_eq!(options.lead_status, vec!["new"]);
-        assert_eq!(options.branch.as_deref(), Some("DSFMC-Nuzha"));
+        assert_eq!(options.branch, vec!["DSFMC-Nuzha", "DSFMC-Basateen"]);
     }
 }
