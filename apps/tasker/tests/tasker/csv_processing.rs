@@ -620,7 +620,7 @@ fn test_csv_analysis_mapping() {
 
     let output_content = std::fs::read_to_string(config.output_file).unwrap();
     assert!(!output_content.contains("Ticket Id"));
-    assert!(output_content.contains("Ticket Type"));
+    assert!(output_content.contains(",Type,"));
     assert!(output_content.contains("Type1"));
     assert!(output_content.contains("Team A"));
 }
