@@ -14,17 +14,6 @@ const LEAD_PAGE_SIZE: usize = 1000;
 const USER_PAGE_SIZE: usize = 500;
 const MAX_PAGES: usize = 10_000;
 const FOLLOW_UP_STATUS_ID: &str = "f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0";
-const TICKET_STATUS_IDS: [&str; 5] = [
-    "275688a4-df41-4725-ae56-fd2deab9c1c9",
-    FOLLOW_UP_STATUS_ID,
-    "a1405c6e-50eb-4c65-a1ac-d2142c190bb0",
-    "399a4f01-af8c-4272-8255-a3c9996066bf",
-    "46282444-7951-42eb-a27e-b2bc65c53727",
-];
-const LEAD_STATUS_IDS: [&str; 2] = [
-    "18475e12-5da6-4680-aa76-6bf94703c0a6",
-    "eabeb5a3-b853-40ae-b7b4-927964cc993a",
-];
 
 const TICKET_HEADERS: &[&str] = &[
     "Ticket Id",
@@ -102,6 +91,13 @@ const USER_HEADERS: &[&str] = &[
 
 struct GuiFetchContext {
     config: Arc<Mutex<AppConfig>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusOption {
+    pub id: String,
+    pub name: String,
+    pub order: usize,
 }
 
 impl GuiFetchContext {
