@@ -14,14 +14,17 @@ runner.exe [--config <PATH>]
 ## CRM
 
 ```powershell
-crm.exe [--report <REPORTS>] [--config <PATH>] [--start-date <DATE>] [--end-date <DATE>] [--custom-download-folder <PATH>]
+crm.exe [--report <REPORTS>] [--config <PATH>] [--start-date <DATE>] [--end-date <DATE>] [--custom-download-folder <PATH>] [--ticket-status <NAMES>] [--lead-status <NAMES>]
 ```
 
 - --report REPORTS accepts comma-separated report names and defaults to tickets.
 - --config PATH selects the CRM configuration file.
 - --start-date DATE and --end-date DATE override configured date boundaries. Flexible formats and dynamic expressions are described in [Fetcher](./FETCHER.md).
 - --custom-download-folder PATH overrides the download folder for this run; it does not persist the override.
-- --manifest is a hidden integration option.
+- --ticket-status NAMES selects comma-separated active Ticket status names in GUI mode. Runner exposes this multi-select only when Tickets are selected.
+- --lead-status NAMES selects comma-separated active Lead status names in GUI mode. Runner exposes this multi-select only when Leads are selected.
+- In direct GUI-mode CLI use, omitting a status argument fetches all active statuses for that report.
+- --manifest is a hidden integration option; in GUI mode it loads live status options using the registered CRM config.
 
 ## Yasweb
 
