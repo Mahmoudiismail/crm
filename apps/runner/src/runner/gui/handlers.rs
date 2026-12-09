@@ -1207,7 +1207,14 @@ pub(crate) async fn handle_api_apps_manifest(
 
         let mut child_cmd = tokio::process::Command::new(&app.executable_path);
         child_cmd.arg("--manifest");
-        if !app.config_path.trim().is_empty() {
+        let executable_name = std::path::Path::new(&app.executable_path)
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let is_crm_app = app.id.eq_ignore_ascii_case("crm")
+            || app.name.eq_ignore_ascii_case("CRM One-Shot Fetcher")
+            || executable_name.eq_ignore_ascii_case("crm");
+        if is_crm_app && !app.config_path.trim().is_empty() {
             child_cmd.arg("--config").arg(&app.config_path);
         }
         child_cmd
