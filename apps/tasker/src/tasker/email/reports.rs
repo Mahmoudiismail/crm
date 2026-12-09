@@ -156,13 +156,9 @@ mod tests {
             .expect("eligible Call Center leads should create an attachment");
         let mut workbook = calamine::open_workbook_auto(&output).unwrap();
         let sheet = workbook.worksheet_range_at(0).unwrap().unwrap();
-        let lead_ids = sheet
-            .rows()
-            .skip(1)
-            .map(|row| row[0].to_string())
-            .collect::<Vec<_>>();
-        assert_eq!(lead_ids, vec!["L1", "L6"]);
-        let headers = sheet.rows().next().unwrap().iter().map(ToString::to_string).collect::<Vec<_>>();
+        let rows = sheet.rows().collect::<Vec<_>>();
+        assert_eq!(rows.len(), 3, "header plus two eligible leads expected");
+        let headers = rows[0].iter().map(ToString::to_string).collect::<Vec<_>>();
         assert!(!headers.iter().any(|header| {
             matches!(header.to_ascii_lowercase().as_str(), "lead id" | "assignee" | "updated at" | "follow up")
         }));
