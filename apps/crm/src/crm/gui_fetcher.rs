@@ -114,6 +114,13 @@ pub struct StatusOption {
     pub order: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchOption {
+    pub id: String,
+    pub name: String,
+    pub code: String,
+}
+
 impl GuiFetchContext {
     async fn token(&self) -> String {
         let config = self.config.lock().await;
@@ -155,6 +162,138 @@ pub async fn load_status_options(
 ) -> Result<HashMap<String, Vec<StatusOption>>> {
     let context = GuiFetchContext { config };
     load_status_options_with_context(client, &context).await
+}
+
+pub async fn load_branch_options(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+) -> Result<Vec<BranchOption>> {
+    let context = GuiFetchContext { config };
+    load_branch_options_with_context(client, &context).await
+}
+
+async fn load_branch_options_with_context(
+    client: &reqwest::Client,
+    context: &GuiFetchContext,
+) -> Result<Vec<BranchOption>> {
+    let (base_url, account_id, application_id, timezone) = {
+        let cfg = context.config.lock().await;
+        (
+            cfg.base_url.clone(),
+            cfg.account_id.clone(),
+            cfg.application_id.clone(),
+            cfg.app_timezone_plus_minutes.clone(),
+        )
+    };
+    let url = format!("{}/branches", base_url.trim_end_matches('/'));
+    let mut token = context.token().await;
+    let mut response = send_get(
+        client,
+        &url,
+        &[],
+        &account_id,
+        &application_id,
+        &timezone,
+        &token,
+    )
+    .await
+    .context("Failed to request CRM branch options")?;
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        token = context.refresh_token(client, &token).await?;
+        response = send_get(
+            client,
+            &url,
+            &[],
+            &account_id,
+            &application_id,
+            &timezone,
+            &token,
+        )
+        .await
+        .context("Failed to retry CRM branch options after token refresh")?;
+    }
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .context("Failed to read CRM branches response")?;
+    if !status.is_success() {
+        anyhow::bail!("CRM branches endpoint returned HTTP {}", status);
+    }
+    let payload: Value =
+        serde_json::from_str(&body).context("CRM branches endpoint returned invalid JSON")?;
+    if payload.get("statusCode").and_then(Value::as_u64) != Some(200) {
+        anyhow::bail!(
+            "CRM branches endpoint did not report success: {}",
+            payload
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown response")
+        );
+    }
+    parse_branch_options(&payload)
+}
+
+fn parse_branch_options(payload: &Value) -> Result<Vec<BranchOption>> {
+    let items = payload
+        .get("data")
+        .and_then(|data| data.get("items"))
+        .and_then(Value::as_array)
+        .context("CRM branches response is missing data.items[]")?;
+    let mut branches = Vec::new();
+    let mut seen_ids = HashSet::new();
+    for item in items {
+        if item.get("is_active").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        let Some(id) = item
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.trim().is_empty())
+        else {
+            continue;
+        };
+        let Some(name) = item
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+        else {
+            continue;
+        };
+        if !seen_ids.insert(id.to_string()) {
+            continue;
+        }
+        branches.push(BranchOption {
+            id: id.to_string(),
+            name: name.to_string(),
+            code: item
+                .get("code")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        });
+    }
+    Ok(branches)
+}
+
+fn resolve_selected_branch_id(
+    available: &[BranchOption],
+    selected: Option<&str>,
+) -> Result<Option<String>> {
+    let Some(selected) = selected.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    if let Some(branch) = available.iter().find(|branch| {
+        branch.name.eq_ignore_ascii_case(selected)
+            || branch.id.eq_ignore_ascii_case(selected)
+            || (!branch.code.is_empty() && branch.code.eq_ignore_ascii_case(selected))
+    }) {
+        return Ok(Some(branch.id.clone()));
+    }
+    anyhow::bail!(
+        "Selected CRM branch '{}' is no longer available; refresh the Runner form",
+        selected
+    )
 }
 
 async fn load_status_options_with_context(
@@ -341,6 +480,7 @@ pub async fn fetch_reports(
     download_dir: &Path,
     ticket_status_names: &[String],
     lead_status_names: &[String],
+    branch_selection: Option<&str>,
 ) -> Result<Value> {
     if report_types.is_empty() || report_types.iter().any(|item| item == "none") {
         return Ok(Value::Object(Map::new()));
@@ -374,11 +514,19 @@ pub async fn fetch_reports(
             .any(|requested| requested == "all" || requested == name)
     };
     let context = GuiFetchContext { config };
-    let status_options = if selected("tickets") || selected("leads") {
+    let needs_task_data = selected("tickets") || selected("leads");
+    let status_options = if needs_task_data {
         load_status_options_with_context(client, &context).await?
     } else {
         HashMap::new()
     };
+    let branch_id =
+        if needs_task_data && branch_selection.is_some_and(|value| !value.trim().is_empty()) {
+            let branches = load_branch_options_with_context(client, &context).await?;
+            resolve_selected_branch_id(&branches, branch_selection)?
+        } else {
+            None
+        };
     let ticket_status_ids = resolve_selected_status_ids(
         status_options
             .get("tickets")
@@ -415,7 +563,8 @@ pub async fn fetch_reports(
             info!("Skipping GUI Tickets: a recent completed GUI export already exists");
             results.insert("tickets".to_string(), serde_json::json!({"skipped": true}));
         } else {
-            let query = date_query(&from_date, &to_date);
+            let mut query = date_query(&from_date, &to_date);
+            append_branch_filter(&mut query, branch_id.as_deref());
             let tickets = fetch_all_statuses(
                 client,
                 &context,
@@ -432,8 +581,9 @@ pub async fn fetch_reports(
             .await
             .context("Failed to fetch GUI Tickets")?;
             info!(
-                "GUI API fetched {} ticket records across all branches and statuses",
-                tickets.len()
+                "GUI API fetched {} ticket records for branch filter {:?} across selected statuses",
+                tickets.len(),
+                branch_id
             );
             if download_csv {
                 write_ticket_csv(download_dir, &tickets, &from_date, &to_date).await?;
@@ -457,7 +607,8 @@ pub async fn fetch_reports(
             info!("Skipping GUI Leads: a recent completed GUI export already exists");
             results.insert("leads".to_string(), serde_json::json!({"skipped": true}));
         } else {
-            let query = date_query(&from_date, &to_date);
+            let mut query = date_query(&from_date, &to_date);
+            append_branch_filter(&mut query, branch_id.as_deref());
             let leads = fetch_all_statuses(
                 client,
                 &context,
@@ -474,8 +625,9 @@ pub async fn fetch_reports(
             .await
             .context("Failed to fetch GUI Leads")?;
             info!(
-                "GUI API fetched {} lead records across all branches and statuses",
-                leads.len()
+                "GUI API fetched {} lead records for branch filter {:?} across selected statuses",
+                leads.len(),
+                branch_id
             );
             if download_csv {
                 write_lead_csv(download_dir, &leads, &from_date, &to_date).await?;
@@ -542,6 +694,12 @@ pub async fn fetch_reports(
     }
 
     Ok(Value::Object(results))
+}
+
+fn append_branch_filter(query: &mut Vec<(String, String)>, branch_id: Option<&str>) {
+    if let Some(branch_id) = branch_id.map(str::trim).filter(|id| !id.is_empty()) {
+        query.push(("branch_id".to_string(), branch_id.to_string()));
+    }
 }
 
 fn date_query(from_date: &str, to_date: &str) -> Vec<(String, String)> {
@@ -1320,6 +1478,24 @@ mod tests {
     }
 
     #[test]
+    fn branch_filter_is_omitted_when_no_branch_id_is_selected() {
+        let mut query = date_query("2026-01-01", "2026-12-31");
+        append_branch_filter(&mut query, None);
+        append_branch_filter(&mut query, Some(""));
+        assert!(!query.iter().any(|(key, _)| key == "branch_id"));
+    }
+
+    #[test]
+    fn branch_filter_sends_the_selected_branch_id() {
+        let mut query = date_query("", "");
+        append_branch_filter(&mut query, Some("branch-id-1"));
+        assert_eq!(
+            query,
+            vec![("branch_id".to_string(), "branch-id-1".to_string())]
+        );
+    }
+
+    #[test]
     fn pagination_stops_only_when_complete_and_rejects_short_incomplete_pages() {
         assert!(page_should_stop(1000, 1000, 1000, Some(1000)).unwrap());
         assert!(!page_should_stop(1000, 1000, 1000, Some(2000)).unwrap());
@@ -1506,6 +1682,54 @@ mod status_option_tests {
                 .map(|item| item.name.as_str())
                 .collect::<Vec<_>>(),
             vec!["new", "follow-up"]
+        );
+    }
+
+    #[test]
+    fn branch_parser_keeps_only_active_unique_branches_with_ids_and_names() {
+        let payload = json!({
+            "statusCode": 200,
+            "data": {"items": [
+                {"id":"branch-1","name":"DSFMC-Nuzha","code":"nzh","is_active":true},
+                {"id":"branch-2","name":"DSFMC-Basateen","code":"bst","is_active":true},
+                {"id":"branch-off","name":"Inactive","code":"off","is_active":false},
+                {"name":"Missing ID","is_active":true},
+                {"id":"branch-1","name":"Duplicate","is_active":true}
+            ]}
+        });
+        let branches = super::parse_branch_options(&payload).unwrap();
+        assert_eq!(branches.len(), 2);
+        assert_eq!(branches[0].id, "branch-1");
+        assert_eq!(branches[0].name, "DSFMC-Nuzha");
+        assert_eq!(branches[0].code, "nzh");
+    }
+
+    #[test]
+    fn selected_branch_resolves_name_id_or_code_and_empty_means_no_filter() {
+        let branches = vec![super::BranchOption {
+            id: "branch-1".to_string(),
+            name: "DSFMC-Nuzha".to_string(),
+            code: "nzh".to_string(),
+        }];
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, Some("DSFMC-Nuzha")).unwrap(),
+            Some("branch-1".to_string())
+        );
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, Some("nzh")).unwrap(),
+            Some("branch-1".to_string())
+        );
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, Some("branch-1")).unwrap(),
+            Some("branch-1".to_string())
+        );
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, Some("")).unwrap(),
+            None
+        );
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, None).unwrap(),
+            None
         );
     }
 
