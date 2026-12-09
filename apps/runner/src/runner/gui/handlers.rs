@@ -1191,10 +1191,16 @@ pub(crate) async fn handle_api_task_preview(
     }
 }
 
-fn build_app_manifest_command(app: &RegisteredApp) -> tokio::process::Command {
+fn build_app_manifest_command(
+    app: &RegisteredApp,
+) -> (
+    tokio::process::Command,
+    std::path::PathBuf,
+    Vec<std::ffi::OsString>,
+) {
     let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
-    let mut command = tokio::process::Command::new(executable);
-    command.arg("--manifest");
+    let mut command = tokio::process::Command::new(&executable);
+    let mut args = vec![std::ffi::OsString::from("--manifest")];
 
     let executable_name = std::path::Path::new(&app.executable_path)
         .file_stem()
@@ -1206,9 +1212,11 @@ fn build_app_manifest_command(app: &RegisteredApp) -> tokio::process::Command {
     if is_crm_app && !app.config_path.trim().is_empty() {
         let config_path =
             crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path);
-        command.arg("--config").arg(config_path);
+        args.push(std::ffi::OsString::from("--config"));
+        args.push(config_path.into_os_string());
     }
-    command
+    command.args(&args);
+    (command, executable, args)
 }
 
 pub(crate) async fn handle_api_apps_manifest(
@@ -1225,7 +1233,7 @@ pub(crate) async fn handle_api_apps_manifest(
             ));
         }
 
-        let mut child_cmd = build_app_manifest_command(app);
+        let (mut child_cmd, _, _) = build_app_manifest_command(app);
         child_cmd
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -1332,10 +1340,10 @@ mod manifest_registration_tests {
             allow_concurrent_tasks: false,
         };
 
-        let command = build_app_manifest_command(&app);
-        assert_eq!(command.get_program(), executable.as_os_str());
-        let args = command
-            .get_args()
+        let (_, resolved_executable, args) = build_app_manifest_command(&app);
+        assert_eq!(resolved_executable, executable);
+        let args = args
+            .iter()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect::<Vec<_>>();
         assert_eq!(args[0], "--manifest");
@@ -1355,9 +1363,9 @@ mod manifest_registration_tests {
             allow_concurrent_tasks: false,
         };
 
-        let command = build_app_manifest_command(&app);
-        let args = command
-            .get_args()
+        let (_, _, args) = build_app_manifest_command(&app);
+        let args = args
+            .iter()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect::<Vec<_>>();
         assert_eq!(args, vec!["--manifest"]);
