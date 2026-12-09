@@ -23,7 +23,7 @@ pub fn remove_columns_from_csv(output_file_path: &Path, excluded_headers: &[&str
         .collect::<Vec<_>>();
 
     let mut output = Vec::new();
-    output.extend_from_slice(b"\\xEF\\xBB\\xBF");
+    output.extend_from_slice(b"\xEF\xBB\xBF");
     {
         let mut writer = WriterBuilder::new().from_writer(&mut output);
         writer.write_record(retained.iter().filter_map(|index| headers.get(*index)))?;
@@ -95,7 +95,7 @@ mod tests {
         let path = dir.path().join("final.csv");
         std::fs::write(
             &path,
-            "Ticket Id,Assignee,Ticket Type,Branch,Due Date,SLA TAT,Follow Up,Status\\nT1,agent,Inquiry,Main,2026-12-10,2h,call,Open\\n",
+            "Ticket Id,Assignee,Ticket Type,Branch,Due Date,SLA TAT,Follow Up,Status\nT1,agent,Inquiry,Main,2026-12-10,2h,call,Open\n",
         )
         .unwrap();
 
