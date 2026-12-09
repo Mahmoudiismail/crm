@@ -1148,8 +1148,17 @@
              `;
         } else if (arg.arg_type === "multi_list" && arg.options && arg.options.length > 0) {
             let currentList = [];
-            if (val) {
-                currentList = val.split(',').map(s => s.trim());
+            if (Array.isArray(val)) {
+                currentList = val;
+            } else if (val) {
+                try {
+                    const parsed = JSON.parse(val);
+                    currentList = Array.isArray(parsed)
+                        ? parsed
+                        : val.split(",").map((item) => item.trim());
+                } catch {
+                    currentList = val.split(",").map((item) => item.trim());
+                }
             }
             let checkBoxes = "";
             arg.options.forEach((opt, idx) => {
