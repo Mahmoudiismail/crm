@@ -98,6 +98,7 @@ async fn test_crm_signed_url_retry_and_fresh_url() {
         &download_dir,
         &[],
         &[],
+        None,
     )
     .await;
 
