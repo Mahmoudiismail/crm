@@ -407,15 +407,16 @@ pub fn run(
             &["Ticket Id", "Assignee", "Due Date", "SLA TAT", "Follow Up"],
         )
         .context("Failed to remove internal-only columns from final ticket report")?;
-        if let Some(lead_result_path) = lead_result_path.as_deref() {
-            crate::tasker::csv_task::writer::remove_columns_from_csv(
-                lead_result_path,
-                &["Lead Id", "Assignee", "Updated At", "Follow Up"],
-            )
-            .context("Failed to remove internal-only columns from final lead report")?;
-        }
     } else {
         info!("No new data found, skipping email processing.");
+    }
+
+    if let Some(lead_result_path) = lead_result_path.as_deref() {
+        crate::tasker::csv_task::writer::remove_columns_from_csv(
+            lead_result_path,
+            &["Lead Id", "Assignee", "Updated At", "Follow Up"],
+        )
+        .context("Failed to remove internal-only columns from final lead report")?;
     }
 
     Ok(())
