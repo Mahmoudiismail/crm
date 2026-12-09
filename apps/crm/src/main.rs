@@ -23,6 +23,8 @@ struct CrmCliOptions {
     ticket_status: Vec<String>,
     #[arg(long, value_delimiter = ',')]
     lead_status: Vec<String>,
+    #[arg(long)]
+    branch: Option<String>,
     #[arg(long, hide = true)]
     manifest: bool,
 }
@@ -77,6 +79,7 @@ async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
         options.custom_download_folder,
         options.ticket_status,
         options.lead_status,
+        options.branch,
     )
     .await?;
 
@@ -102,6 +105,7 @@ fn get_manifest(
     gui_enabled: bool,
     ticket_statuses: &[String],
     lead_statuses: &[String],
+    branches: &[crm_app::crm::gui_fetcher::BranchOption],
 ) -> AppManifest {
     let mut arguments = vec![
         AppArg::new("--report", ArgType::MultiList)
@@ -142,6 +146,16 @@ fn get_manifest(
                     )])),
             );
         }
+        if !branches.is_empty() {
+            arguments.push(
+                AppArg::new("--branch", ArgType::List)
+                    .options(branches.iter().map(|branch| branch.name.clone()))
+                    .depends_on(std::collections::HashMap::from([(
+                        "--report".to_string(),
+                        vec!["tickets".to_string(), "leads".to_string(), "all".to_string()],
+                    )])),
+            );
+        }
     }
 
     AppManifest {
@@ -163,7 +177,7 @@ async fn build_manifest(config_arg: Option<&str>) -> Result<AppManifest> {
         .context("CRM configuration validation failed")?;
 
     if !config.gui {
-        return Ok(get_manifest(false, &[], &[]));
+        return Ok(get_manifest(false, &[], &[], &[]));
     }
 
     let mut builder = reqwest::Client::builder();
@@ -180,6 +194,12 @@ async fn build_manifest(config_arg: Option<&str>) -> Result<AppManifest> {
     let statuses = crm_app::crm::gui_fetcher::load_status_options(config, &client)
         .await
         .context("Failed to load active CRM status options")?;
+    let config = std::sync::Arc::new(tokio::sync::Mutex::new(
+        crm_app::crm::config::AppConfig::load(&config_path_str)?,
+    ));
+    let branches = crm_app::crm::gui_fetcher::load_branch_options(config, &client)
+        .await
+        .context("Failed to load active CRM branches")?;
     let ticket_statuses = statuses
         .get("tickets")
         .into_iter()
@@ -197,7 +217,7 @@ async fn build_manifest(config_arg: Option<&str>) -> Result<AppManifest> {
         anyhow::bail!("CRM status dropdown did not return active Ticket or Lead statuses");
     }
 
-    Ok(get_manifest(true, &ticket_statuses, &lead_statuses))
+    Ok(get_manifest(true, &ticket_statuses, &lead_statuses, &branches))
 }
 
 #[cfg(test)]
@@ -251,6 +271,7 @@ mod manifest_status_tests {
             true,
             &["open".to_string(), "closed".to_string()],
             &["new".to_string(), "follow-up".to_string()],
+            &[],
         );
         let ticket = manifest
             .arguments
@@ -283,7 +304,7 @@ mod manifest_status_tests {
 
     #[test]
     fn non_gui_manifest_does_not_expose_status_arguments() {
-        let manifest = get_manifest(false, &[], &[]);
+        let manifest = get_manifest(false, &[], &[], &[]);
         assert!(!manifest
             .arguments
             .iter()
@@ -298,9 +319,12 @@ mod manifest_status_tests {
             "open,closed",
             "--lead-status",
             "new",
+            "--branch",
+            "DSFMC-Nuzha",
         ])
         .unwrap();
         assert_eq!(options.ticket_status, vec!["open", "closed"]);
         assert_eq!(options.lead_status, vec!["new"]);
+        assert_eq!(options.branch.as_deref(), Some("DSFMC-Nuzha"));
     }
 }
