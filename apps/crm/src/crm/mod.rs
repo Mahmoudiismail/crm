@@ -18,6 +18,8 @@ pub async fn run_once(
     start_date: Option<String>,
     end_date: Option<String>,
     custom_download_folder_cli: Option<String>,
+    ticket_status_names: Vec<String>,
+    lead_status_names: Vec<String>,
 ) -> Result<()> {
     use crate::utils::to_iso_date_with_base;
 
@@ -106,7 +108,7 @@ pub async fn run_once(
     let config_arc = std::sync::Arc::new(tokio::sync::Mutex::new(config.clone()));
 
     let _results =
-        fetcher::fetch_reports(config_arc.clone(), &client, report.to_vec(), &download_dir)
+        fetcher::fetch_reports(config_arc.clone(), &client, report.to_vec(), &download_dir, &ticket_status_names, &lead_status_names)
             .await
             .context("Failed to fetch CRM reports")?;
     tracing::trace!("Fetch reports results received.");
