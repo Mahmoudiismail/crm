@@ -409,8 +409,10 @@ mod gui_team_tests {
             .map(|(_, record)| {
                 (
                     record.get(0).unwrap().to_string(),
-                    record.get(team_idx).unwrap_or("").to_string(),
-                    record.get(type_idx).unwrap_or("").to_string(),
+                    (
+                        record.get(team_idx).unwrap_or("").to_string(),
+                        record.get(type_idx).unwrap_or("").to_string(),
+                    ),
                 )
             })
             .collect::<HashMap<_, _>>();
