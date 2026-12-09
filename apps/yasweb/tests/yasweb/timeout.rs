@@ -101,5 +101,13 @@ fn runner_filter_form_supports_multiselect_dependencies_and_optional_dropdowns()
     assert!(source.contains("input.hasAttribute(\"data-multilist\")"));
     assert!(source.contains("input.checked"));
     assert!(source.contains("-- Select --"));
+    assert!(source.contains("Select All"));
+    assert!(source.contains("Clear All"));
+    assert!(source.contains("button[data-multilist-action]"));
+    assert!(source.contains("checkboxes[0].dispatchEvent"));
     assert!(source.contains("allowedValues.some(value => currentValues.includes(value))"));
+
+    let validation = include_str!("../../../runner/src/runner/assets/js/validation.js");
+    assert!(validation.contains("key === \"--branch\""));
+    assert!(validation.contains("JSON.stringify(argsMap[key])"));
 }

@@ -1148,8 +1148,17 @@
              `;
         } else if (arg.arg_type === "multi_list" && arg.options && arg.options.length > 0) {
             let currentList = [];
-            if (val) {
-                currentList = val.split(',').map(s => s.trim());
+            if (Array.isArray(val)) {
+                currentList = val;
+            } else if (val) {
+                try {
+                    const parsed = JSON.parse(val);
+                    currentList = Array.isArray(parsed)
+                        ? parsed
+                        : val.split(",").map((item) => item.trim());
+                } catch {
+                    currentList = val.split(",").map((item) => item.trim());
+                }
             }
             let checkBoxes = "";
             arg.options.forEach((opt, idx) => {
@@ -1165,6 +1174,10 @@
             html += `
               <div class="mb-3 arg-container" ${dependsData}>
                   <label class="block text-sm font-semibold text-gray-700 mb-1">${arg.name} ${requiredAsterisk}</label>
+                  <div class="flex items-center gap-2 mb-2">
+                      <button type="button" data-multilist-action="select-all" data-multilist-name="${arg.name}" class="text-xs text-emerald-700 hover:text-emerald-900 font-medium">Select All</button>
+                      <button type="button" data-multilist-action="clear-all" data-multilist-name="${arg.name}" class="text-xs text-gray-600 hover:text-gray-900 font-medium">Clear All</button>
+                  </div>
                   <div class="max-h-48 overflow-y-auto border border-gray-300 rounded p-2 bg-white" data-group="multilist" id="${id}">
                       ${checkBoxes}
                   </div>
@@ -1314,6 +1327,22 @@
       inputs.forEach((input) => {
         input.addEventListener("change", evaluateDependencies);
         input.addEventListener("input", evaluateDependencies);
+      });
+
+      dynamicInputs.querySelectorAll("button[data-multilist-action]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const listName = button.dataset.multilistName;
+          const shouldSelect = button.dataset.multilistAction === "select-all";
+          const checkboxes = Array.from(
+            dynamicInputs.querySelectorAll("input[data-multilist]"),
+          ).filter((input) => input.dataset.multilist === listName);
+          checkboxes.forEach((checkbox) => {
+            checkbox.checked = shouldSelect;
+          });
+          if (checkboxes.length > 0) {
+            checkboxes[0].dispatchEvent(new Event("change", { bubbles: true }));
+          }
+        });
       });
       evaluateDependencies();
     } catch (e) {

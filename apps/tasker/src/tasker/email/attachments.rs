@@ -7,6 +7,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 static NEXT_ARTIFACT_ID: AtomicU64 = AtomicU64::new(0);
+fn is_hidden_ticket_output_column(header: &str) -> bool {
+    matches!(
+        header.trim().to_ascii_lowercase().as_str(),
+        "ticket id" | "assignee" | "due date" | "sla tat" | "follow up" | "position"
+    )
+}
 
 /// Build a per-process unique path for a generated email artifact.
 pub fn unique_email_artifact_path(bucket_name: &str, suffix: &str) -> PathBuf {
@@ -47,6 +53,7 @@ pub fn generate_ticket_attachment(
                 || position_idx == Some(i)
                 || skip_team_idx == Some(i)
                 || month_idx == Some(i)
+                || is_hidden_ticket_output_column(h)
             {
                 continue;
             }
@@ -64,6 +71,9 @@ pub fn generate_ticket_attachment(
                     || position_idx == Some(c_idx)
                     || skip_team_idx == Some(c_idx)
                     || month_idx == Some(c_idx)
+                    || headers
+                        .get(c_idx)
+                        .is_some_and(is_hidden_ticket_output_column)
                 {
                     continue;
                 }
@@ -84,6 +94,7 @@ pub fn generate_ticket_attachment(
                 || position_idx == Some(i)
                 || skip_team_idx == Some(i)
                 || month_idx == Some(i)
+                || is_hidden_ticket_output_column(h)
             {
                 continue;
             }
@@ -102,6 +113,9 @@ pub fn generate_ticket_attachment(
                     || position_idx == Some(c_idx)
                     || skip_team_idx == Some(c_idx)
                     || month_idx == Some(c_idx)
+                    || headers
+                        .get(c_idx)
+                        .is_some_and(is_hidden_ticket_output_column)
                 {
                     continue;
                 }
@@ -117,7 +131,111 @@ pub fn generate_ticket_attachment(
 
 #[cfg(test)]
 mod tests {
-    use super::unique_email_artifact_path;
+    use super::{generate_ticket_attachment, unique_email_artifact_path};
+    use crate::tasker::email::message::TicketRow;
+    use calamine::Reader;
+    use csv::StringRecord;
+
+    fn sample_ticket() -> (StringRecord, TicketRow) {
+        let headers = StringRecord::from(vec![
+            "Ticket Id",
+            "Assignee",
+            "Ticket Type",
+            "Due Date",
+            "SLA TAT",
+            "Follow Up",
+            "Position",
+            "Team",
+            "Month",
+            "Is Exception",
+        ]);
+        let row = StringRecord::from(vec![
+            "T-1",
+            "agent@example.test",
+            "Inquiry",
+            "2026-12-10",
+            "2h",
+            "Call",
+            "Position A",
+            "Admissions",
+            "Dec-2026",
+            "No",
+        ]);
+        let ticket = TicketRow {
+            original_row: row,
+            ticket_id: "T-1".to_string(),
+            assignee: "agent@example.test".to_string(),
+            ticket_type: "Inquiry".to_string(),
+            ticket_subtype: "General".to_string(),
+            ticket_category: "Other".to_string(),
+            status: "Open".to_string(),
+            branch: "Main".to_string(),
+            team: "Admissions".to_string(),
+            created_at_dt: None,
+        };
+        (headers, ticket)
+    }
+
+    #[test]
+    fn ticket_attachments_hide_internal_columns_in_csv_and_xlsx() {
+        let (headers, ticket) = sample_ticket();
+
+        let csv_path = generate_ticket_attachment(
+            "Test",
+            std::slice::from_ref(&ticket),
+            &headers,
+            Some(9),
+            Some(6),
+            None,
+            Some(8),
+            true,
+        )
+        .unwrap();
+        let mut reader =
+            crate::utils::build_csv_reader_from_reader(std::fs::File::open(&csv_path).unwrap());
+        let csv_headers = reader.headers().unwrap().clone();
+        assert_eq!(
+            csv_headers.iter().collect::<Vec<_>>(),
+            vec!["Ticket Type", "Team"]
+        );
+        let csv_row = reader.records().next().unwrap().unwrap();
+        assert_eq!(
+            csv_row.iter().collect::<Vec<_>>(),
+            vec!["Inquiry", "Admissions"]
+        );
+        std::fs::remove_file(csv_path).unwrap();
+
+        let xlsx_path = generate_ticket_attachment(
+            "Test",
+            &[ticket],
+            &headers,
+            Some(9),
+            Some(6),
+            None,
+            Some(8),
+            false,
+        )
+        .unwrap();
+        let mut workbook = calamine::open_workbook_auto(&xlsx_path).unwrap();
+        let sheet = workbook.worksheet_range_at(0).unwrap().unwrap();
+        let xlsx_headers = sheet
+            .rows()
+            .next()
+            .unwrap()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(xlsx_headers, vec!["Ticket Type", "Team"]);
+        let xlsx_row = sheet
+            .rows()
+            .nth(1)
+            .unwrap()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(xlsx_row, vec!["Inquiry", "Admissions"]);
+        std::fs::remove_file(xlsx_path).unwrap();
+    }
 
     #[test]
     fn generated_artifact_paths_are_unique() {

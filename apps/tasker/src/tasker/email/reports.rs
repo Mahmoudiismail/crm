@@ -51,6 +51,19 @@ pub fn generate_leads_report(
         .map(|branch| branch.trim().to_lowercase())
         .collect();
 
+    let output_columns = headers
+        .iter()
+        .enumerate()
+        .filter_map(|(index, header)| {
+            let normalized = header.trim().to_ascii_lowercase();
+            (!matches!(
+                normalized.as_str(),
+                "lead id" | "assignee" | "updated at" | "follow up"
+            ))
+            .then_some(index)
+        })
+        .collect::<Vec<_>>();
+
     let mut seen_leads = HashSet::new();
     let mut workbook = Workbook::new();
     let worksheet = workbook.add_worksheet();
@@ -77,8 +90,12 @@ pub fn generate_leads_report(
         }
 
         let row_index = (written_records + 1) as u32;
-        for (column_index, value) in record.iter().enumerate() {
-            worksheet.write_string(row_index, column_index as u16, value)?;
+        for (column_index, source_index) in output_columns.iter().enumerate() {
+            worksheet.write_string(
+                row_index,
+                column_index as u16,
+                record.get(*source_index).unwrap_or(""),
+            )?;
         }
         written_records += 1;
     }
@@ -88,8 +105,12 @@ pub fn generate_leads_report(
         return Ok(None);
     }
 
-    for (column_index, header) in headers.iter().enumerate() {
-        worksheet.write_string(0, column_index as u16, header)?;
+    for (column_index, source_index) in output_columns.iter().enumerate() {
+        worksheet.write_string(
+            0,
+            column_index as u16,
+            headers.get(*source_index).unwrap_or(""),
+        )?;
     }
 
     let unique_id = std::time::SystemTime::now()
@@ -142,12 +163,17 @@ mod tests {
             .expect("eligible Call Center leads should create an attachment");
         let mut workbook = calamine::open_workbook_auto(&output).unwrap();
         let sheet = workbook.worksheet_range_at(0).unwrap().unwrap();
-        let lead_ids = sheet
-            .rows()
-            .skip(1)
-            .map(|row| row[0].to_string())
-            .collect::<Vec<_>>();
-        assert_eq!(lead_ids, vec!["L1", "L6"]);
+        let rows = sheet.rows().collect::<Vec<_>>();
+        assert_eq!(rows.len(), 3, "header plus two eligible leads expected");
+        let headers = rows[0].iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert!(!headers.iter().any(|header| {
+            matches!(
+                header.to_ascii_lowercase().as_str(),
+                "lead id" | "assignee" | "updated at" | "follow up"
+            )
+        }));
+        assert!(headers.iter().any(|header| header == "Branch"));
+        assert!(headers.iter().any(|header| header == "Status"));
         let _ = std::fs::remove_file(output);
     }
 

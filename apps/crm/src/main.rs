@@ -43,6 +43,7 @@ async fn main() -> Result<()> {
 }
 
 async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
+    let branch_selection = parse_branch_selection(options.branch.as_deref())?;
     let exe_dir = executable_dir()?;
     let config_path = resolve_config_path(options.config.as_deref(), &exe_dir);
 
@@ -79,12 +80,32 @@ async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
         options.custom_download_folder,
         options.ticket_status,
         options.lead_status,
-        options.branch,
+        branch_selection,
     )
     .await?;
 
     info!("CRM - One-shot run completed successfully");
     Ok(())
+}
+
+// Runner sends new MultiList values as JSON arrays; comma-separated and single values remain backward compatible.
+fn parse_branch_selection(value: Option<&str>) -> Result<Vec<String>> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(Vec::new());
+    };
+
+    let selected = if value.starts_with('[') {
+        serde_json::from_str::<Vec<String>>(value)
+            .context("Invalid JSON array supplied to --branch")?
+    } else {
+        value.split(',').map(str::to_string).collect()
+    };
+
+    Ok(selected
+        .into_iter()
+        .map(|branch| branch.trim().to_string())
+        .filter(|branch| !branch.is_empty())
+        .collect())
 }
 
 fn resolve_config_path(config_arg: Option<&str>, base_dir: &std::path::Path) -> std::path::PathBuf {
@@ -148,7 +169,7 @@ fn get_manifest(
         }
         if !branches.is_empty() {
             arguments.push(
-                AppArg::new("--branch", ArgType::List)
+                AppArg::new("--branch", ArgType::MultiList)
                     .options(branches.iter().map(|branch| branch.name.clone()))
                     .depends_on(std::collections::HashMap::from([(
                         "--report".to_string(),
@@ -309,7 +330,7 @@ mod manifest_status_tests {
     }
 
     #[test]
-    fn gui_manifest_exposes_branch_names_as_optional_single_select() {
+    fn gui_manifest_exposes_branch_names_as_optional_multi_select() {
         let branches = vec![
             crm_app::crm::gui_fetcher::BranchOption {
                 id: "branch-id-1".to_string(),
@@ -328,7 +349,7 @@ mod manifest_status_tests {
             .iter()
             .find(|arg| arg.name == "--branch")
             .unwrap();
-        assert_eq!(branch.arg_type, ArgType::List);
+        assert_eq!(branch.arg_type, ArgType::MultiList);
         assert_eq!(
             branch.options.as_ref().unwrap(),
             &vec!["DSFMC-Nuzha".to_string(), "DSFMC-Basateen".to_string()]
@@ -341,6 +362,24 @@ mod manifest_status_tests {
                 "all".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn branch_cli_accepts_json_arrays_without_delimiter_ambiguity_and_legacy_values() {
+        assert_eq!(
+            parse_branch_selection(Some(r#"["North","East, Main"]"#)).unwrap(),
+            vec!["North", "East, Main"]
+        );
+        assert_eq!(
+            parse_branch_selection(Some("DSFMC-Nuzha")).unwrap(),
+            vec!["DSFMC-Nuzha"]
+        );
+        assert_eq!(
+            parse_branch_selection(Some("North,South")).unwrap(),
+            vec!["North", "South"]
+        );
+        assert!(parse_branch_selection(Some("[")).is_err());
+        assert!(parse_branch_selection(None).unwrap().is_empty());
     }
 
     #[test]
@@ -361,11 +400,14 @@ mod manifest_status_tests {
             "--lead-status",
             "new",
             "--branch",
-            "DSFMC-Nuzha",
+            "DSFMC-Nuzha,DSFMC-Basateen",
         ])
         .unwrap();
         assert_eq!(options.ticket_status, vec!["open", "closed"]);
         assert_eq!(options.lead_status, vec!["new"]);
-        assert_eq!(options.branch.as_deref(), Some("DSFMC-Nuzha"));
+        assert_eq!(
+            parse_branch_selection(options.branch.as_deref()).unwrap(),
+            vec!["DSFMC-Nuzha", "DSFMC-Basateen"]
+        );
     }
 }

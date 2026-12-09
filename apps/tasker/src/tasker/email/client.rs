@@ -877,7 +877,9 @@ mod tests {
         let attachment_csv = find_artifact("Team_A_", ".open_tickets.csv");
 
         let attachment_content = std::fs::read_to_string(&attachment_csv).unwrap();
-        assert!(attachment_content.contains("101"));
+        assert!(attachment_content.contains("open"));
+        assert!(!attachment_content.contains("closed"));
+        assert!(!attachment_content.contains("101"));
         assert!(!attachment_content.contains("102"));
 
         let email_html = find_artifact("Team_A_", ".email.html");

@@ -23,9 +23,8 @@ clap = { version = "4.6.1", features = ["derive"] }
 crm_tool = { path = "../.." }
 lazy_static = "1.5.0"
 open = "5.3.5"
-reqwest = { version = "0.13.4", default-features = false, features = ["json", "stream", "rustls", "query"] }
 serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.150"
+serde_json = "1.0.157"
 tempfile = "3.10.1"
 tokio = { version = "1.52.3", default-features = false, features = ["rt-multi-thread", "macros", "fs", "io-util", "time", "sync", "net", "process", "signal"] }
 tracing = "0.1.44"
@@ -36,3 +35,6 @@ walkdir = "2.4.0"
 tray-icon = "0.26.1"
 muda = "0.21.2"
 winit = "0.30.13"
+
+[dev-dependencies]
+reqwest = { version = "0.13.4", default-features = false, features = ["json", "stream", "rustls", "query"] }

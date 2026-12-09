@@ -16,6 +16,16 @@ The workspace now enforces package ownership rather than compiling every applica
 
 Use `cargo tree -p <package> -e normal --depth 1` to inspect a package's direct dependency boundary. Cargo manifests and the lockfile are the source of truth; the historical reputation tables below are not a current direct-dependency inventory.
 
+## Test-only dependency scope (December 2026)
+
+- Runner's `reqwest` dependency is declared under `[dev-dependencies]`: the production Runner source does not use the HTTP client, while Runner tests use `reqwest::Client` for the local GUI-server test.
+- Tasker's `regex` dependency is declared under `[dev-dependencies]`: the only repository source use is an assertion in a unit test; production Tasker code does not depend on it.
+- These moves do not remove either crate from `Cargo.lock`; they remove them from the corresponding production dependency graphs. The workspace CI remains responsible for validating the manifests and lockfile.
+
+## Security advisory remediation (December 2026)
+
+- Direct workspace declarations of `serde_json` are pinned to the patched `1.0.157` baseline. The prior lockfile resolved `1.0.154`, which triggered three RustSec vulnerabilities in the CI audit. GitHub Actions refreshed and committed `Cargo.lock` with `serde_json 1.0.157`; a fresh audit run validates that resolved lockfile.
+
 ## Core Infrastructure & Async Runtime
 
 | Dependency | Version | Reputation Summary |

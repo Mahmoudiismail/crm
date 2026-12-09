@@ -21,7 +21,7 @@ pub async fn run_once(
     custom_download_folder_cli: Option<String>,
     ticket_status_names: Vec<String>,
     lead_status_names: Vec<String>,
-    branch_selection: Option<String>,
+    branch_selection: Vec<String>,
 ) -> Result<()> {
     use crate::utils::to_iso_date_with_base;
 
@@ -116,7 +116,7 @@ pub async fn run_once(
         &download_dir,
         &ticket_status_names,
         &lead_status_names,
-        branch_selection.as_deref(),
+        &branch_selection,
     )
     .await
     .context("Failed to fetch CRM reports")?;
