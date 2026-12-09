@@ -159,52 +159,90 @@ async fn load_status_options_with_context(
     let url = format!("{}/master/task-drop-down", base_url.trim_end_matches('/'));
     let mut token = context.token().await;
     let mut response = send_get(
-        client, &url, &[], &account_id, &application_id, &timezone, &token,
+        client,
+        &url,
+        &[],
+        &account_id,
+        &application_id,
+        &timezone,
+        &token,
     )
     .await
     .context("Failed to request CRM task dropdown options")?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         token = context.refresh_token(client, &token).await?;
         response = send_get(
-            client, &url, &[], &account_id, &application_id, &timezone, &token,
+            client,
+            &url,
+            &[],
+            &account_id,
+            &application_id,
+            &timezone,
+            &token,
         )
         .await
         .context("Failed to retry CRM task dropdown request after token refresh")?;
     }
     let status = response.status();
-    let body = response.text().await.context("Failed to read CRM task dropdown response")?;
+    let body = response
+        .text()
+        .await
+        .context("Failed to read CRM task dropdown response")?;
     if !status.is_success() {
         anyhow::bail!("CRM task dropdown returned HTTP {}", status);
     }
-    let payload: Value = serde_json::from_str(&body)
-        .context("CRM task dropdown returned invalid JSON")?;
+    let payload: Value =
+        serde_json::from_str(&body).context("CRM task dropdown returned invalid JSON")?;
     if payload.get("statusCode").and_then(Value::as_u64) != Some(200) {
         anyhow::bail!(
             "CRM task dropdown did not report success: {}",
-            payload.get("message").and_then(Value::as_str).unwrap_or("unknown response")
+            payload
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown response")
         );
     }
     parse_status_options(&payload)
 }
 
 fn parse_status_options(payload: &Value) -> Result<HashMap<String, Vec<StatusOption>>> {
-    let groups = payload.get("data").and_then(Value::as_array)
+    let groups = payload
+        .get("data")
+        .and_then(Value::as_array)
         .context("CRM task dropdown response is missing data[]")?;
 
-    let ticket_groups = groups.iter().filter(|group| {
-        group.get("name").and_then(Value::as_str)
-            .is_some_and(|name| name.eq_ignore_ascii_case("status"))
-            && group.get("mode").and_then(Value::as_str).is_some_and(|mode| {
-                matches!(mode.to_ascii_lowercase().as_str(), "ticket" | "tickets" | "task")
-            })
-    }).collect::<Vec<_>>();
+    let ticket_groups = groups
+        .iter()
+        .filter(|group| {
+            group
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|name| name.eq_ignore_ascii_case("status"))
+                && group
+                    .get("mode")
+                    .and_then(Value::as_str)
+                    .is_some_and(|mode| {
+                        matches!(
+                            mode.to_ascii_lowercase().as_str(),
+                            "ticket" | "tickets" | "task"
+                        )
+                    })
+        })
+        .collect::<Vec<_>>();
 
-    let lead_groups = groups.iter().filter(|group| {
-        group.get("name").and_then(Value::as_str)
-            .is_some_and(|name| name.eq_ignore_ascii_case("status"))
-            && group.get("mode").and_then(Value::as_str)
-                .is_some_and(|mode| mode.eq_ignore_ascii_case("lead"))
-    }).collect::<Vec<_>>();
+    let lead_groups = groups
+        .iter()
+        .filter(|group| {
+            group
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|name| name.eq_ignore_ascii_case("status"))
+                && group
+                    .get("mode")
+                    .and_then(Value::as_str)
+                    .is_some_and(|mode| mode.eq_ignore_ascii_case("lead"))
+        })
+        .collect::<Vec<_>>();
 
     let mut result = HashMap::new();
     for (key, matching_groups) in [("tickets", ticket_groups), ("leads", lead_groups)] {
@@ -218,22 +256,37 @@ fn parse_status_options(payload: &Value) -> Result<HashMap<String, Vec<StatusOpt
                 if item.get("is_active").and_then(Value::as_bool) != Some(true) {
                     continue;
                 }
-                let Some(id) = item.get("id").and_then(Value::as_str)
-                    .filter(|id| !id.trim().is_empty()) else { continue; };
-                let Some(name) = item.get("name").and_then(Value::as_str)
-                    .filter(|name| !name.trim().is_empty()) else { continue; };
+                let Some(id) = item
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|id| !id.trim().is_empty())
+                else {
+                    continue;
+                };
+                let Some(name) = item
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .filter(|name| !name.trim().is_empty())
+                else {
+                    continue;
+                };
                 if !seen_ids.insert(id.to_string()) {
                     continue;
                 }
                 values.push(StatusOption {
                     id: id.to_string(),
                     name: name.to_string(),
-                    order: item.get("order").and_then(Value::as_u64).unwrap_or(u64::MAX) as usize,
+                    order: item
+                        .get("order")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(u64::MAX) as usize,
                 });
             }
         }
         values.sort_by(|left, right| {
-            left.order.cmp(&right.order).then_with(|| left.name.cmp(&right.name))
+            left.order
+                .cmp(&right.order)
+                .then_with(|| left.name.cmp(&right.name))
         });
         result.insert(key.to_string(), values);
     }
@@ -251,12 +304,15 @@ fn resolve_selected_status_ids(
     }
     let mut resolved = Vec::with_capacity(selected_names.len());
     for selected in selected_names {
-        let matched = available.iter()
+        let matched = available
+            .iter()
             .find(|status| status.name.eq_ignore_ascii_case(selected.trim()))
-            .with_context(|| format!(
-                "Selected {} status '{}' is no longer available; refresh the Runner form",
-                report_name, selected
-            ))?;
+            .with_context(|| {
+                format!(
+                    "Selected {} status '{}' is no longer available; refresh the Runner form",
+                    report_name, selected
+                )
+            })?;
         if !resolved.contains(&matched.id) {
             resolved.push(matched.id.clone());
         }
@@ -310,12 +366,18 @@ pub async fn fetch_reports(
         HashMap::new()
     };
     let ticket_status_ids = resolve_selected_status_ids(
-        status_options.get("tickets").map(Vec::as_slice).unwrap_or(&[]),
+        status_options
+            .get("tickets")
+            .map(Vec::as_slice)
+            .unwrap_or(&[]),
         ticket_status_names,
         "Ticket",
     )?;
     let lead_status_ids = resolve_selected_status_ids(
-        status_options.get("leads").map(Vec::as_slice).unwrap_or(&[]),
+        status_options
+            .get("leads")
+            .map(Vec::as_slice)
+            .unwrap_or(&[]),
         lead_status_names,
         "Lead",
     )?;
@@ -1368,7 +1430,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod status_option_tests {
     use super::{parse_status_options, resolve_selected_status_ids};
@@ -1405,10 +1466,28 @@ mod status_option_tests {
         });
         let options = parse_status_options(&payload).unwrap();
         let tickets = options.get("tickets").unwrap();
-        assert_eq!(tickets.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(), vec!["open", "closed"]);
-        assert_eq!(tickets.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["ticket-1", "ticket-2"]);
+        assert_eq!(
+            tickets
+                .iter()
+                .map(|item| item.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["open", "closed"]
+        );
+        assert_eq!(
+            tickets
+                .iter()
+                .map(|item| item.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["ticket-1", "ticket-2"]
+        );
         let leads = options.get("leads").unwrap();
-        assert_eq!(leads.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(), vec!["new", "follow-up"]);
+        assert_eq!(
+            leads
+                .iter()
+                .map(|item| item.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["new", "follow-up"]
+        );
     }
 
     #[test]

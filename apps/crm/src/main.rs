@@ -156,7 +156,9 @@ async fn build_manifest(config_arg: Option<&str>) -> Result<AppManifest> {
     let config_path_str = config_path.to_string_lossy();
     let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
         .context("Failed to load CRM configuration for manifest")?;
-    config.validate().context("CRM configuration validation failed")?;
+    config
+        .validate()
+        .context("CRM configuration validation failed")?;
 
     if !config.gui {
         return Ok(get_manifest(false, &[], &[]));
@@ -248,15 +250,29 @@ mod manifest_status_tests {
             &["open".to_string(), "closed".to_string()],
             &["new".to_string(), "follow-up".to_string()],
         );
-        let ticket = manifest.arguments.iter().find(|arg| arg.name == "--ticket-status").unwrap();
+        let ticket = manifest
+            .arguments
+            .iter()
+            .find(|arg| arg.name == "--ticket-status")
+            .unwrap();
         assert_eq!(ticket.arg_type, ArgType::MultiList);
-        assert_eq!(ticket.options.as_ref().unwrap(), &vec!["open".to_string(), "closed".to_string()]);
+        assert_eq!(
+            ticket.options.as_ref().unwrap(),
+            &vec!["open".to_string(), "closed".to_string()]
+        );
         assert_eq!(
             ticket.depends_on.as_ref().unwrap().get("--report").unwrap(),
             &vec!["tickets".to_string(), "all".to_string()]
         );
-        let lead = manifest.arguments.iter().find(|arg| arg.name == "--lead-status").unwrap();
-        assert_eq!(lead.options.as_ref().unwrap(), &vec!["new".to_string(), "follow-up".to_string()]);
+        let lead = manifest
+            .arguments
+            .iter()
+            .find(|arg| arg.name == "--lead-status")
+            .unwrap();
+        assert_eq!(
+            lead.options.as_ref().unwrap(),
+            &vec!["new".to_string(), "follow-up".to_string()]
+        );
         assert_eq!(
             lead.depends_on.as_ref().unwrap().get("--report").unwrap(),
             &vec!["leads".to_string(), "all".to_string()]
@@ -266,9 +282,10 @@ mod manifest_status_tests {
     #[test]
     fn non_gui_manifest_does_not_expose_status_arguments() {
         let manifest = get_manifest(false, &[], &[]);
-        assert!(!manifest.arguments.iter().any(|arg| {
-            arg.name == "--ticket-status" || arg.name == "--lead-status"
-        }));
+        assert!(!manifest
+            .arguments
+            .iter()
+            .any(|arg| { arg.name == "--ticket-status" || arg.name == "--lead-status" }));
     }
 
     #[test]

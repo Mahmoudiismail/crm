@@ -315,7 +315,6 @@ pub fn process_files(
     })
 }
 
-
 #[cfg(test)]
 mod gui_team_tests {
     use super::process_files;
@@ -333,10 +332,16 @@ mod gui_team_tests {
             "Ticket Id,Assignee,Ticket Type,Ticket Sub-Type,Ticket Category,Branch,Created At,Team"
         )
         .unwrap();
-        writeln!(file, "1,alice,GUI_Type,GUI_Subtype,GUI_Category,Main,2026-12-01,CRM Team")
-            .unwrap();
-        writeln!(file, "2,bob,Legacy_Type,Legacy_Subtype,Legacy_Category,Main,2026-12-02,")
-            .unwrap();
+        writeln!(
+            file,
+            "1,alice,GUI_Type,GUI_Subtype,GUI_Category,Main,2026-12-01,CRM Team"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "2,bob,Legacy_Type,Legacy_Subtype,Legacy_Category,Main,2026-12-02,"
+        )
+        .unwrap();
 
         let users = HashMap::from([
             (
@@ -379,7 +384,10 @@ mod gui_team_tests {
                 .count(),
             1
         );
-        let type_idx = headers.iter().position(|header| *header == "Ticket Type").unwrap();
+        let type_idx = headers
+            .iter()
+            .position(|header| *header == "Ticket Type")
+            .unwrap();
         let rows = result
             .records
             .into_iter()
@@ -398,9 +406,6 @@ mod gui_team_tests {
             rows.get("2").map(|row| row.0.as_str()),
             Some("Legacy Bob Team")
         );
-        assert_eq!(
-            rows.get("2").map(|row| row.1.as_str()),
-            Some("Legacy Type")
-        );
+        assert_eq!(rows.get("2").map(|row| row.1.as_str()), Some("Legacy Type"));
     }
 }

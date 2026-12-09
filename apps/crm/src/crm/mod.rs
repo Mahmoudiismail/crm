@@ -107,10 +107,16 @@ pub async fn run_once(
 
     let config_arc = std::sync::Arc::new(tokio::sync::Mutex::new(config.clone()));
 
-    let _results =
-        fetcher::fetch_reports(config_arc.clone(), &client, report.to_vec(), &download_dir, &ticket_status_names, &lead_status_names)
-            .await
-            .context("Failed to fetch CRM reports")?;
+    let _results = fetcher::fetch_reports(
+        config_arc.clone(),
+        &client,
+        report.to_vec(),
+        &download_dir,
+        &ticket_status_names,
+        &lead_status_names,
+    )
+    .await
+    .context("Failed to fetch CRM reports")?;
     tracing::trace!("Fetch reports results received.");
 
     {
