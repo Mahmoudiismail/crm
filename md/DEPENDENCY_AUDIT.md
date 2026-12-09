@@ -24,7 +24,7 @@ Use `cargo tree -p <package> -e normal --depth 1` to inspect a package's direct 
 
 ## Security advisory remediation (December 2026)
 
-- Direct workspace declarations of `serde_json` are pinned to the patched `1.0.157` baseline. The prior lockfile resolved `1.0.154`, which triggered three RustSec vulnerabilities in the CI audit. GitHub Actions refreshes `Cargo.lock` from the workspace manifests and verifies the resolved version.
+- Direct workspace declarations of `serde_json` are pinned to the patched `1.0.157` baseline. The prior lockfile resolved `1.0.154`, which triggered three RustSec vulnerabilities in the CI audit. GitHub Actions refreshed and committed `Cargo.lock` with `serde_json 1.0.157`; a fresh audit run validates that resolved lockfile.
 
 ## Core Infrastructure & Async Runtime
 
