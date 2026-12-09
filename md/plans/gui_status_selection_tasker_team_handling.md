@@ -6,7 +6,7 @@ Expose live CRM status choices in Runner's manifest-driven GUI for GUI-mode Lead
 ## Agreed behavior
 - When CRM config has `gui: true`, the CRM manifest obtains active status values from `GET /master/task-drop-down` using the existing Cognito authentication and CRM request headers.
 - Runner displays a separate multi-select status list when `--report` includes `tickets` or `leads`; values are the API IDs, labels are the API names, and display order follows the API `order`.
-- Ticket status values are read from the `status` dropdown group for `mode: call_logs`; Lead status values are read from `mode: lead`. Inactive values are excluded. Do not expose call-type or unrelated dropdown values.
+- Ticket status values are read from the `status` dropdown group for a ticket/task mode; Lead status values are read from `mode: lead`. Call-log status values are not treated as Ticket statuses. Inactive values are excluded. Do not expose call-type or unrelated dropdown values.
 - The selected status IDs are passed to CRM and only those statuses are fetched. The existing all-status behavior remains the fallback for direct/legacy CLI invocations that omit the new status arguments; the non-GUI fetch path remains unchanged.
 - GUI exports are identified by their existing `ticket_report_gui_` / `lead_report_gui_` filename prefixes.
 - In GUI ticket rows, a non-empty Team value is authoritative: do not recalculate assignment/position from users or assignment settings. If Team is blank, run the existing assignment logic for that row only.
