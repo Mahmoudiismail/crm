@@ -314,3 +314,93 @@ pub fn process_files(
         total_deduped_rows,
     })
 }
+
+
+#[cfg(test)]
+mod gui_team_tests {
+    use super::process_files;
+    use crate::tasker::csv_task::models::{CsvAnalysisParams, UserInfo};
+    use std::collections::HashMap;
+    use std::io::Write;
+
+    #[test]
+    fn gui_ticket_rows_use_team_column_and_fallback_for_blank_team_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("ticket_report_gui_test.csv");
+        let mut file = std::fs::File::create(&input).unwrap();
+        writeln!(
+            file,
+            "Ticket Id,Assignee,Ticket Type,Ticket Sub-Type,Ticket Category,Branch,Created At,Team"
+        )
+        .unwrap();
+        writeln!(file, "1,alice,GUI_Type,GUI_Subtype,GUI_Category,Main,2026-12-01,CRM Team")
+            .unwrap();
+        writeln!(file, "2,bob,Legacy_Type,Legacy_Subtype,Legacy_Category,Main,2026-12-02,")
+            .unwrap();
+
+        let users = HashMap::from([
+            (
+                "ALICE".to_string(),
+                UserInfo {
+                    positions: vec!["Legacy Alice Team".to_string()],
+                    first_position: Some("Legacy Alice Team".to_string()),
+                },
+            ),
+            (
+                "BOB".to_string(),
+                UserInfo {
+                    positions: vec!["Legacy Bob Team".to_string()],
+                    first_position: Some("Legacy Bob Team".to_string()),
+                },
+            ),
+        ]);
+        let params = CsvAnalysisParams {
+            users_file: "",
+            assignment_settings_file: "",
+            download_path: "",
+            output_file: "",
+            minutes_ago: 0,
+            start_date: None,
+            exclude_branches: &[],
+            exclude_categories: &[],
+            category_exceptions: None,
+        };
+
+        let result = process_files(vec![input], &params, &users, &HashMap::new()).unwrap();
+        let headers = result.headers.unwrap();
+        let team_idx = headers
+            .iter()
+            .position(|header| header.eq_ignore_ascii_case("team"))
+            .unwrap();
+        assert_eq!(
+            headers
+                .iter()
+                .filter(|header| header.eq_ignore_ascii_case("team"))
+                .count(),
+            1
+        );
+        let type_idx = headers.iter().position(|header| *header == "Ticket Type").unwrap();
+        let rows = result
+            .records
+            .into_iter()
+            .map(|(_, record)| {
+                (
+                    record.get(0).unwrap().to_string(),
+                    record.get(team_idx).unwrap_or("").to_string(),
+                    record.get(type_idx).unwrap_or("").to_string(),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+
+        assert_eq!(rows.get("1").map(|row| row.0.as_str()), Some("CRM Team"));
+        assert_eq!(rows.get("1").map(|row| row.1.as_str()), Some("GUI_Type"));
+        assert_eq!(
+            rows.get("2").map(|row| row.0.as_str()),
+            Some("Legacy Bob Team")
+        );
+        assert_eq!(
+            rows.get("2").map(|row| row.1.as_str()),
+            Some("Legacy Type")
+        );
+    }
+}
