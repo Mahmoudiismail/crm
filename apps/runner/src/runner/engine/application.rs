@@ -143,9 +143,10 @@ fn manifest_arg_dependencies_satisfied(
                 vec![actual_value.as_str()]
             };
             allowed_values.as_array().is_some_and(|values| {
-                values.iter().filter_map(serde_json::Value::as_str).any(|allowed| {
-                    actual_values.iter().any(|actual| *actual == allowed)
-                })
+                values
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .any(|allowed| actual_values.iter().any(|actual| *actual == allowed))
             })
         })
 }
@@ -774,7 +775,9 @@ mod tests {
             ]
         });
         let selected = HashMap::from([("--report".to_string(), "calls, tickets".to_string())]);
-        assert!(manifest_arg_dependencies_satisfied(&manifest, "--filter", &selected));
+        assert!(manifest_arg_dependencies_satisfied(
+            &manifest, "--filter", &selected
+        ));
 
         let scalar_manifest = serde_json::json!({
             "arguments": [
