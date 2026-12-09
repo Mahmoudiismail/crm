@@ -152,7 +152,11 @@ fn get_manifest(
                     .options(branches.iter().map(|branch| branch.name.clone()))
                     .depends_on(std::collections::HashMap::from([(
                         "--report".to_string(),
-                        vec!["tickets".to_string(), "leads".to_string(), "all".to_string()],
+                        vec![
+                            "tickets".to_string(),
+                            "leads".to_string(),
+                            "all".to_string(),
+                        ],
                     )])),
             );
         }
@@ -214,7 +218,12 @@ async fn build_manifest(config_arg: Option<&str>) -> Result<AppManifest> {
         anyhow::bail!("CRM status dropdown did not return active Ticket or Lead statuses");
     }
 
-    Ok(get_manifest(true, &ticket_statuses, &lead_statuses, &branches))
+    Ok(get_manifest(
+        true,
+        &ticket_statuses,
+        &lead_statuses,
+        &branches,
+    ))
 }
 
 #[cfg(test)]
@@ -314,7 +323,11 @@ mod manifest_status_tests {
             },
         ];
         let manifest = get_manifest(true, &[], &[], &branches);
-        let branch = manifest.arguments.iter().find(|arg| arg.name == "--branch").unwrap();
+        let branch = manifest
+            .arguments
+            .iter()
+            .find(|arg| arg.name == "--branch")
+            .unwrap();
         assert_eq!(branch.arg_type, ArgType::List);
         assert_eq!(
             branch.options.as_ref().unwrap(),
@@ -322,7 +335,11 @@ mod manifest_status_tests {
         );
         assert_eq!(
             branch.depends_on.as_ref().unwrap().get("--report").unwrap(),
-            &vec!["tickets".to_string(), "leads".to_string(), "all".to_string()]
+            &vec![
+                "tickets".to_string(),
+                "leads".to_string(),
+                "all".to_string()
+            ]
         );
     }
 

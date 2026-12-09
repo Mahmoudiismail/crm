@@ -188,20 +188,35 @@ async fn load_branch_options_with_context(
     let url = format!("{}/branches", base_url.trim_end_matches('/'));
     let mut token = context.token().await;
     let mut response = send_get(
-        client, &url, &[], &account_id, &application_id, &timezone, &token,
+        client,
+        &url,
+        &[],
+        &account_id,
+        &application_id,
+        &timezone,
+        &token,
     )
     .await
     .context("Failed to request CRM branch options")?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         token = context.refresh_token(client, &token).await?;
         response = send_get(
-            client, &url, &[], &account_id, &application_id, &timezone, &token,
+            client,
+            &url,
+            &[],
+            &account_id,
+            &application_id,
+            &timezone,
+            &token,
         )
         .await
         .context("Failed to retry CRM branch options after token refresh")?;
     }
     let status = response.status();
-    let body = response.text().await.context("Failed to read CRM branches response")?;
+    let body = response
+        .text()
+        .await
+        .context("Failed to read CRM branches response")?;
     if !status.is_success() {
         anyhow::bail!("CRM branches endpoint returned HTTP {}", status);
     }
@@ -210,7 +225,10 @@ async fn load_branch_options_with_context(
     if payload.get("statusCode").and_then(Value::as_u64) != Some(200) {
         anyhow::bail!(
             "CRM branches endpoint did not report success: {}",
-            payload.get("message").and_then(Value::as_str).unwrap_or("unknown response")
+            payload
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown response")
         );
     }
     parse_branch_options(&payload)
@@ -228,15 +246,31 @@ fn parse_branch_options(payload: &Value) -> Result<Vec<BranchOption>> {
         if item.get("is_active").and_then(Value::as_bool) != Some(true) {
             continue;
         }
-        let Some(id) = item.get("id").and_then(Value::as_str)
-            .filter(|id| !id.trim().is_empty()) else { continue; };
-        let Some(name) = item.get("name").and_then(Value::as_str)
-            .filter(|name| !name.trim().is_empty()) else { continue; };
-        if !seen_ids.insert(id.to_string()) { continue; }
+        let Some(id) = item
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.trim().is_empty())
+        else {
+            continue;
+        };
+        let Some(name) = item
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+        else {
+            continue;
+        };
+        if !seen_ids.insert(id.to_string()) {
+            continue;
+        }
         branches.push(BranchOption {
             id: id.to_string(),
             name: name.to_string(),
-            code: item.get("code").and_then(Value::as_str).unwrap_or_default().to_string(),
+            code: item
+                .get("code")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
         });
     }
     Ok(branches)
@@ -486,12 +520,13 @@ pub async fn fetch_reports(
     } else {
         HashMap::new()
     };
-    let branch_id = if needs_task_data && branch_selection.is_some_and(|value| !value.trim().is_empty()) {
-        let branches = load_branch_options_with_context(client, &context).await?;
-        resolve_selected_branch_id(&branches, branch_selection)?
-    } else {
-        None
-    };
+    let branch_id =
+        if needs_task_data && branch_selection.is_some_and(|value| !value.trim().is_empty()) {
+            let branches = load_branch_options_with_context(client, &context).await?;
+            resolve_selected_branch_id(&branches, branch_selection)?
+        } else {
+            None
+        };
     let ticket_status_ids = resolve_selected_status_ids(
         status_options
             .get("tickets")
@@ -1454,7 +1489,10 @@ mod tests {
     fn branch_filter_sends_the_selected_branch_id() {
         let mut query = date_query("", "");
         append_branch_filter(&mut query, Some("branch-id-1"));
-        assert_eq!(query, vec![("branch_id".to_string(), "branch-id-1".to_string())]);
+        assert_eq!(
+            query,
+            vec![("branch_id".to_string(), "branch-id-1".to_string())]
+        );
     }
 
     #[test]
@@ -1668,13 +1706,11 @@ mod status_option_tests {
 
     #[test]
     fn selected_branch_resolves_name_id_or_code_and_empty_means_no_filter() {
-        let branches = vec![
-            super::BranchOption {
-                id: "branch-1".to_string(),
-                name: "DSFMC-Nuzha".to_string(),
-                code: "nzh".to_string(),
-            }
-        ];
+        let branches = vec![super::BranchOption {
+            id: "branch-1".to_string(),
+            name: "DSFMC-Nuzha".to_string(),
+            code: "nzh".to_string(),
+        }];
         assert_eq!(
             super::resolve_selected_branch_id(&branches, Some("DSFMC-Nuzha")).unwrap(),
             Some("branch-1".to_string())
@@ -1687,8 +1723,14 @@ mod status_option_tests {
             super::resolve_selected_branch_id(&branches, Some("branch-1")).unwrap(),
             Some("branch-1".to_string())
         );
-        assert_eq!(super::resolve_selected_branch_id(&branches, Some("")).unwrap(), None);
-        assert_eq!(super::resolve_selected_branch_id(&branches, None).unwrap(), None);
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, Some("")).unwrap(),
+            None
+        );
+        assert_eq!(
+            super::resolve_selected_branch_id(&branches, None).unwrap(),
+            None
+        );
     }
 
     #[test]
