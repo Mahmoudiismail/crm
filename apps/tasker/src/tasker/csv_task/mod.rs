@@ -402,6 +402,11 @@ pub fn run(
                 error!("Error processing emails: {}", e);
             }
         }
+        crate::tasker::csv_task::writer::remove_columns_from_csv(
+            &output_file_path,
+            &["Ticket Id", "Assignee", "Due Date", "SLA TAT", "Follow Up"],
+        )
+        .context("Failed to remove internal-only columns from final ticket report")?;
     } else {
         info!("No new data found, skipping email processing.");
     }
