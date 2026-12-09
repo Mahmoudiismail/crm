@@ -191,21 +191,13 @@ fn parse_status_options(payload: &Value) -> Result<HashMap<String, Vec<StatusOpt
     let groups = payload.get("data").and_then(Value::as_array)
         .context("CRM task dropdown response is missing data[]")?;
 
-    let mut ticket_groups = groups.iter().filter(|group| {
+    let ticket_groups = groups.iter().filter(|group| {
         group.get("name").and_then(Value::as_str)
             .is_some_and(|name| name.eq_ignore_ascii_case("status"))
             && group.get("mode").and_then(Value::as_str).is_some_and(|mode| {
                 matches!(mode.to_ascii_lowercase().as_str(), "ticket" | "tickets" | "task")
             })
     }).collect::<Vec<_>>();
-    if ticket_groups.is_empty() {
-        ticket_groups = groups.iter().filter(|group| {
-            group.get("name").and_then(Value::as_str)
-                .is_some_and(|name| name.eq_ignore_ascii_case("status"))
-                && group.get("mode").and_then(Value::as_str)
-                    .is_some_and(|mode| mode.eq_ignore_ascii_case("call_logs"))
-        }).collect();
-    }
 
     let lead_groups = groups.iter().filter(|group| {
         group.get("name").and_then(Value::as_str)
@@ -1394,7 +1386,7 @@ mod status_option_tests {
                 },
                 {
                     "name": "status",
-                    "mode": "call_logs",
+                    "mode": "ticket",
                     "values": [
                         {"id":"ticket-2","name":"closed","order":2,"is_active":true},
                         {"id":"ticket-off","name":"disabled","order":3,"is_active":false},
