@@ -96,6 +96,8 @@ async fn test_crm_signed_url_retry_and_fresh_url() {
         &client,
         vec!["tickets".to_string()],
         &download_dir,
+        &[],
+        &[],
     )
     .await;
 
