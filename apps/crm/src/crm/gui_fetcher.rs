@@ -306,17 +306,34 @@ pub async fn fetch_reports(
             cfg.recent_download_window_seconds,
         )
     };
-    let context = GuiFetchContext { config };
-    let status_options = load_status_options_with_context(client, &context).await?;
-    let ticket_status_ids = resolve_selected_status_ids(status_options.get("tickets").map(Vec::as_slice).unwrap_or(&[]), ticket_status_names, "Ticket")?;
-    let lead_status_ids = resolve_selected_status_ids(status_options.get("leads").map(Vec::as_slice).unwrap_or(&[]), lead_status_names, "Lead")?;
-    let mut results = Map::new();
-
     let selected = |name: &str| {
         report_types
             .iter()
             .any(|requested| requested == "all" || requested == name)
     };
+    let context = GuiFetchContext { config };
+    let status_options = if selected("tickets") || selected("leads") {
+        load_status_options_with_context(client, &context).await?
+    } else {
+        HashMap::new()
+    };
+    let ticket_status_ids = resolve_selected_status_ids(
+        status_options.get("tickets").map(Vec::as_slice).unwrap_or(&[]),
+        ticket_status_names,
+        "Ticket",
+    )?;
+    let lead_status_ids = resolve_selected_status_ids(
+        status_options.get("leads").map(Vec::as_slice).unwrap_or(&[]),
+        lead_status_names,
+        "Lead",
+    )?;
+    if selected("tickets") && ticket_status_ids.is_empty() {
+        anyhow::bail!("No active Ticket statuses were returned by the CRM dropdown");
+    }
+    if selected("leads") && lead_status_ids.is_empty() {
+        anyhow::bail!("No active Lead statuses were returned by the CRM dropdown");
+    }
+    let mut results = Map::new();
 
     if selected("tickets") {
         if download_csv
