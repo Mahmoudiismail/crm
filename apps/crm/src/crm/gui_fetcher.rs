@@ -247,7 +247,7 @@ fn parse_status_options(payload: &Value) -> Result<HashMap<String, Vec<StatusOpt
     }
 
     Ok(result)
-
+}
 
 fn resolve_selected_status_ids(
     available: &[StatusOption],
