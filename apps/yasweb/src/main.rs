@@ -412,6 +412,28 @@ fn sanitize_filename_component(value: &str) -> String {
     }
 }
 
+struct TempDownloadDirGuard(PathBuf);
+
+impl TempDownloadDirGuard {
+    fn new(path: PathBuf) -> Self {
+        Self(path)
+    }
+}
+
+impl Drop for TempDownloadDirGuard {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.0) {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!(
+                    "Failed to clean invocation-owned Yasweb temporary directory {:?}: {}",
+                    self.0,
+                    error
+                );
+            }
+        }
+    }
+}
+
 fn create_yasweb_run_id() -> Result<String> {
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1194,6 +1216,9 @@ async fn main() -> Result<()> {
                             .with_context(|| format!("Failed to create temporary download directory {:?}", dir))?;
                         dir
                     };
+                    // The directory name includes this invocation's unique run id.
+                    // Its guard cleans only this run's files on every return/error path.
+                    let _temp_download_guard = TempDownloadDirGuard::new(temp_dl_dir.clone());
 
                     let temp_dl_dir_clone = temp_dl_dir.clone();
 
@@ -1506,6 +1531,40 @@ async fn main() -> Result<()> {
 mod tests_yasweb_finalization {
     use super::*;
     use std::fs::File;
+
+    #[test]
+    fn temp_download_guard_cleans_only_its_own_invocation_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let first = root.path().join("yasweb_downloads_tmp_run_a");
+        let second = root.path().join("yasweb_downloads_tmp_run_b");
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        std::fs::write(first.join("partial.csv"), b"partial").unwrap();
+        std::fs::write(second.join("active.csv"), b"active").unwrap();
+
+        let first_guard = TempDownloadDirGuard::new(first.clone());
+        let second_guard = TempDownloadDirGuard::new(second.clone());
+        drop(first_guard);
+
+        assert!(!first.exists(), "failed invocation's temporary files must be removed");
+        assert!(
+            second.join("active.csv").exists(),
+            "cleanup must not touch a concurrent invocation's files"
+        );
+        drop(second_guard);
+        assert!(!second.exists(), "each invocation cleans its own directory");
+    }
+
+    #[test]
+    fn temp_download_guard_tolerates_successful_finalization_cleanup() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("yasweb_downloads_tmp_success");
+        std::fs::create_dir_all(&source).unwrap();
+        let guard = TempDownloadDirGuard::new(source.clone());
+        std::fs::remove_dir_all(&source).unwrap();
+        drop(guard);
+        assert!(!source.exists());
+    }
 
     #[test]
     fn run_ids_are_unique_even_when_the_clock_resolution_is_coarse() {
