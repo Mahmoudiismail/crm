@@ -1205,7 +1205,8 @@ pub(crate) async fn handle_api_apps_manifest(
             ));
         }
 
-        let mut child_cmd = tokio::process::Command::new(&app.executable_path);
+        let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+        let mut child_cmd = tokio::process::Command::new(&executable);
         child_cmd.arg("--manifest");
         let executable_name = std::path::Path::new(&app.executable_path)
             .file_stem()
@@ -1215,7 +1216,9 @@ pub(crate) async fn handle_api_apps_manifest(
             || app.name.eq_ignore_ascii_case("CRM One-Shot Fetcher")
             || executable_name.eq_ignore_ascii_case("crm");
         if is_crm_app && !app.config_path.trim().is_empty() {
-            child_cmd.arg("--config").arg(&app.config_path);
+            let config_path =
+                crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path);
+            child_cmd.arg("--config").arg(config_path);
         }
         child_cmd
             .stdout(std::process::Stdio::piped())
