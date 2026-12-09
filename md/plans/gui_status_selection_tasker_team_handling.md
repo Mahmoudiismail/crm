@@ -12,7 +12,7 @@ Expose live CRM status choices in Runner's manifest-driven GUI for GUI-mode Lead
 - In GUI ticket rows, a non-empty Team value is authoritative: do not recalculate assignment/position from users or assignment settings. If Team is blank, run the existing assignment logic for that row only.
 - In GUI lead rows, preserve a non-empty Team value. If Team is blank, use the existing Assignee-to-primary-team lookup for that row only.
 - Non-GUI files retain their current behavior.
-- Preserve CSV header order and existing downstream exclusions, deduplication, date handling, and email/report contracts unless a change is strictly required for the above behavior.
+- For GUI rows with a populated Team, bypass legacy assignment/enrichment and legacy branch/category/date filters; use the supplied Team for downstream grouping. For GUI rows with blank Team, run the complete legacy row-processing path. Keep duplicate protection and required output metadata. Non-GUI files retain the complete legacy path.
 
 ## Implementation
 1. Extend CRM status retrieval to parse the dropdown response safely, select active `status` values by mode, and expose the values in the dynamic process manifest when GUI mode is enabled.
