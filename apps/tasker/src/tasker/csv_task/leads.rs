@@ -55,6 +55,18 @@ pub fn generate_lead_result(
         return Ok(None);
     }
 
+    if target_files.iter().any(|path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("lead_report_gui_"))
+    }) {
+        target_files.retain(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("lead_report_gui_"))
+        });
+    }
+
     target_files.sort_by(|a, b| {
         let modified = |path: &Path| {
             path.metadata()
