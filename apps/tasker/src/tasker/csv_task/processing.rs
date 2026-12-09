@@ -106,6 +106,10 @@ pub fn process_files(
         for result in ticket_reader.records() {
             let mut record: csv::StringRecord = result?;
             let mut is_exception_val = "No";
+            let gui_team_is_set = is_gui_export
+                && team_idx
+                    .and_then(|index| record.get(index))
+                    .is_some_and(|team| !team.trim().is_empty());
 
             let mut month_val = String::new();
             if let Some(created_idx) = created_at_idx {
@@ -115,8 +119,9 @@ pub fn process_files(
                 }
             }
 
-            if let Some(start_dt) = parsed_start_date {
-                if let Some(created_idx) = created_at_idx {
+            if !gui_team_is_set {
+                if let Some(start_dt) = parsed_start_date {
+                    if let Some(created_idx) = created_at_idx {
                     let created_val = record.get(created_idx).unwrap_or("").trim();
                     if let Some(dt) = parse_created_at(created_val) {
                         if dt < start_dt {
@@ -126,11 +131,6 @@ pub fn process_files(
                     }
                 }
             }
-
-            let gui_team_is_set = is_gui_export
-                && team_idx
-                    .and_then(|index| record.get(index))
-                    .is_some_and(|team| !team.trim().is_empty());
 
             new_record.clear();
             for (i, field) in record.iter().enumerate() {
@@ -205,7 +205,7 @@ pub fn process_files(
                 (None, team2.clone())
             };
 
-            if exclude_branches.contains(&branch_val) {
+            if !gui_team_is_set && exclude_branches.contains(&branch_val) {
                 total_filtered_rows += 1;
                 continue;
             }
@@ -216,7 +216,7 @@ pub fn process_files(
                 .trim()
                 .to_lowercase();
 
-            if exclude_categories.contains(&cat_val) {
+            if !gui_team_is_set && exclude_categories.contains(&cat_val) {
                 let mut matches_exception = false;
                 if let Some(exceptions) = params.category_exceptions {
                     for exc in exceptions {
@@ -251,8 +251,9 @@ pub fn process_files(
                 is_exception_val = "Yes";
             }
 
-            if let Some(start_dt) = filter_start_date_dt {
-                if let Some(created_dt) = created_at_idx
+            if !gui_team_is_set {
+                if let Some(start_dt) = filter_start_date_dt {
+                    if let Some(created_dt) = created_at_idx
                     .and_then(|idx| record.get(idx))
                     .and_then(parse_created_at)
                 {
