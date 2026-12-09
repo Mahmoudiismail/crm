@@ -386,7 +386,7 @@ mod gui_team_tests {
         );
         let type_idx = headers
             .iter()
-            .position(|header| *header == "Ticket Type")
+            .position(|header| header.eq_ignore_ascii_case("Ticket Type"))
             .unwrap();
         let rows = result
             .records
