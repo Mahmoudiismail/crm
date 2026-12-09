@@ -88,6 +88,7 @@ async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
     Ok(())
 }
 
+// Runner sends new MultiList values as JSON arrays; comma-separated and single values remain backward compatible.
 fn parse_branch_selection(value: Option<&str>) -> Result<Vec<String>> {
     let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(Vec::new());
