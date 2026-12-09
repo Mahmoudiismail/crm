@@ -2,9 +2,7 @@ use anyhow::Result;
 use clap::Parser;
 use crm_app::crm;
 use crm_tool::manifest::{AppArg, AppManifest, ArgType};
-use crm_tool::utils::{
-    executable_dir, intercept_manifest, parse_log_level, setup_logging_with_levels, InterceptResult,
-};
+use crm_tool::utils::{executable_dir, parse_log_level, setup_logging_with_levels};
 
 use tracing::info;
 
@@ -21,6 +19,10 @@ struct CrmCliOptions {
     end_date: Option<String>,
     #[arg(long)]
     custom_download_folder: Option<String>,
+    #[arg(long, value_delimiter = ',')]
+    ticket_status: Vec<String>,
+    #[arg(long, value_delimiter = ',')]
+    lead_status: Vec<String>,
     #[arg(long, hide = true)]
     manifest: bool,
 }
@@ -29,10 +31,12 @@ use anyhow::Context;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    if let InterceptResult::ExitSuccessfully = intercept_manifest(get_manifest()) {
+    let options = CrmCliOptions::parse();
+    if options.manifest {
+        let manifest = build_manifest(options.config.as_deref()).await?;
+        println!("{}", serde_json::to_string(&manifest)?);
         return Ok(());
     }
-    let options = CrmCliOptions::parse();
     run_crm_startup(options).await
 }
 
@@ -71,6 +75,8 @@ async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
         start_date,
         end_date,
         options.custom_download_folder,
+        options.ticket_status,
+        options.lead_status,
     )
     .await?;
 
@@ -92,29 +98,108 @@ fn resolve_config_path(config_arg: Option<&str>, base_dir: &std::path::Path) -> 
     }
 }
 
-fn get_manifest() -> AppManifest {
+fn get_manifest(
+    gui_enabled: bool,
+    ticket_statuses: &[String],
+    lead_statuses: &[String],
+) -> AppManifest {
+    let mut arguments = vec![
+        AppArg::new("--report", ArgType::MultiList)
+            .default_value("tickets")
+            .options(vec![
+                "all",
+                "tickets",
+                "calls",
+                "leads",
+                "users",
+                "incomplete_reservation",
+                "none",
+            ]),
+        AppArg::new("--config", ArgType::String),
+        AppArg::new("--start-date", ArgType::DateVar),
+        AppArg::new("--end-date", ArgType::DateVar),
+        AppArg::new("--custom-download-folder", ArgType::String),
+    ];
+
+    if gui_enabled {
+        if !ticket_statuses.is_empty() {
+            arguments.push(
+                AppArg::new("--ticket-status", ArgType::MultiList)
+                    .required(true)
+                    .options(ticket_statuses.iter().cloned())
+                    .depends_on(std::collections::HashMap::from([(
+                        "--report".to_string(),
+                        vec!["tickets".to_string(), "all".to_string()],
+                    )])),
+            );
+        }
+        if !lead_statuses.is_empty() {
+            arguments.push(
+                AppArg::new("--lead-status", ArgType::MultiList)
+                    .required(true)
+                    .options(lead_statuses.iter().cloned())
+                    .depends_on(std::collections::HashMap::from([(
+                        "--report".to_string(),
+                        vec!["leads".to_string(), "all".to_string()],
+                    )])),
+            );
+        }
+    }
+
     AppManifest {
         plugin_api_version: Some(crm_tool::manifest::PROCESS_PLUGIN_API_VERSION),
         name: "CRM One-Shot Fetcher".to_string(),
         description: "Fetches CRM data on a one-off basis.".to_string(),
-        arguments: vec![
-            AppArg::new("--report", ArgType::MultiList)
-                .default_value("tickets")
-                .options(vec![
-                    "all",
-                    "tickets",
-                    "calls",
-                    "leads",
-                    "users",
-                    "incomplete_reservation",
-                    "none",
-                ]),
-            AppArg::new("--config", ArgType::String),
-            AppArg::new("--start-date", ArgType::DateVar),
-            AppArg::new("--end-date", ArgType::DateVar),
-            AppArg::new("--custom-download-folder", ArgType::String),
-        ],
+        arguments,
     }
+}
+
+async fn build_manifest(config_arg: Option<&str>) -> Result<AppManifest> {
+    let exe_dir = executable_dir()?;
+    let config_path = resolve_config_path(config_arg, &exe_dir);
+    let config_path_str = config_path.to_string_lossy();
+    let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
+        .context("Failed to load CRM configuration for manifest")?;
+    config
+        .validate()
+        .context("CRM configuration validation failed")?;
+
+    if !config.gui {
+        return Ok(get_manifest(false, &[], &[]));
+    }
+
+    let mut builder = reqwest::Client::builder();
+    if config.no_verify_ssl {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
+    let client = builder.build().context("Failed to build CRM HTTP client")?;
+    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false)
+        .await
+        .context("CRM authentication failed while loading status options")?;
+    config.save(&config_path_str)?;
+
+    let config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
+    let statuses = crm_app::crm::gui_fetcher::load_status_options(config, &client)
+        .await
+        .context("Failed to load active CRM status options")?;
+    let ticket_statuses = statuses
+        .get("tickets")
+        .into_iter()
+        .flatten()
+        .map(|status| status.name.clone())
+        .collect::<Vec<_>>();
+    let lead_statuses = statuses
+        .get("leads")
+        .into_iter()
+        .flatten()
+        .map(|status| status.name.clone())
+        .collect::<Vec<_>>();
+
+    if ticket_statuses.is_empty() && lead_statuses.is_empty() {
+        anyhow::bail!("CRM status dropdown did not return active Ticket or Lead statuses");
+    }
+
+    Ok(get_manifest(true, &ticket_statuses, &lead_statuses))
 }
 
 #[cfg(test)]
@@ -155,5 +240,69 @@ mod tests {
             resolve_config_path(Some(absolute_path), &executable_dir().unwrap()),
             expected
         );
+    }
+}
+
+#[cfg(test)]
+mod manifest_status_tests {
+    use super::*;
+
+    #[test]
+    fn gui_manifest_exposes_status_options_only_for_selected_reports() {
+        let manifest = get_manifest(
+            true,
+            &["open".to_string(), "closed".to_string()],
+            &["new".to_string(), "follow-up".to_string()],
+        );
+        let ticket = manifest
+            .arguments
+            .iter()
+            .find(|arg| arg.name == "--ticket-status")
+            .unwrap();
+        assert_eq!(ticket.arg_type, ArgType::MultiList);
+        assert_eq!(
+            ticket.options.as_ref().unwrap(),
+            &vec!["open".to_string(), "closed".to_string()]
+        );
+        assert_eq!(
+            ticket.depends_on.as_ref().unwrap().get("--report").unwrap(),
+            &vec!["tickets".to_string(), "all".to_string()]
+        );
+        let lead = manifest
+            .arguments
+            .iter()
+            .find(|arg| arg.name == "--lead-status")
+            .unwrap();
+        assert_eq!(
+            lead.options.as_ref().unwrap(),
+            &vec!["new".to_string(), "follow-up".to_string()]
+        );
+        assert_eq!(
+            lead.depends_on.as_ref().unwrap().get("--report").unwrap(),
+            &vec!["leads".to_string(), "all".to_string()]
+        );
+    }
+
+    #[test]
+    fn non_gui_manifest_does_not_expose_status_arguments() {
+        let manifest = get_manifest(false, &[], &[]);
+        assert!(!manifest
+            .arguments
+            .iter()
+            .any(|arg| { arg.name == "--ticket-status" || arg.name == "--lead-status" }));
+    }
+
+    #[test]
+    fn status_cli_arguments_accept_comma_delimited_selections() {
+        let options = CrmCliOptions::try_parse_from([
+            "crm",
+            "--ticket-status",
+            "open,closed",
+            "--lead-status",
+            "new",
+        ])
+        .unwrap();
+        assert_eq!(options.ticket_status, vec!["open", "closed"]);
+        assert_eq!(options.lead_status, vec!["new"]);
     }
 }

@@ -25,7 +25,7 @@ Runner tasks can contain multiple steps and actions. Sequential steps execute ac
 
 ### CRM
 
-CRM is a one-shot CLI worker. It authenticates against the configured CRM service, requests selected report types, downloads report payloads, and writes exports into the configured download directory. Ticket exports can be split into bounded date ranges and fetched concurrently; see [Fetcher](./FETCHER.md) and [Downloader](./DOWNLOADER.md).
+CRM is a one-shot CLI worker. It authenticates against the configured CRM service, requests selected report types, downloads report payloads, and writes exports into the configured download directory. In GUI mode, its live process manifest obtains active Ticket/Lead status options from the CRM dropdown endpoint so Runner can expose status multi-selects; only selected status IDs are fetched. Ticket exports can be split into bounded date ranges and fetched concurrently; see [Fetcher](./FETCHER.md) and [Downloader](./DOWNLOADER.md).
 
 ### Yasweb
 
@@ -35,7 +35,7 @@ Yasweb supports two selectable report engines configured by the top-level `Api` 
 
 Tasker is a configured worker that processes tasks from tasker_config.json. Its task implementations include CSV analysis, dashboard refresh, CRM Open Sohail, department splitting, OPD analysis, SAT figures and users export. It uses shared CSV utilities and, where configured, Windows Excel/Outlook COM automation through managed PowerShell scripts.
 
-For csv_analysis, ticket output and lead output are distinct artifacts. The ticket result remains at output_file; when recent lead exports exist, lead_result.csv is written beside it. Lead team is derived from Assignee via the users mapping; only eligible Call Center leads are included in the Call Center leads attachment. Other teams remain in the durable lead result for review. See [Tasker](./TASKER.md).
+For csv_analysis, ticket output and lead output are distinct artifacts. The ticket result remains at output_file; when recent lead exports exist, lead_result.csv is written beside it. For GUI exports, a populated Team column is authoritative and legacy assignment mapping is applied only to rows with blank Team; non-GUI processing remains unchanged. Only eligible Call Center leads are included in the Call Center leads attachment. Other teams remain in the durable lead result for review. See [Tasker](./TASKER.md).
 
 ### WXCC Handler
 

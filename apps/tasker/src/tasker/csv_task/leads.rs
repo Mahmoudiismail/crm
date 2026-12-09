@@ -55,6 +55,18 @@ pub fn generate_lead_result(
         return Ok(None);
     }
 
+    if target_files.iter().any(|path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("lead_report_gui_"))
+    }) {
+        target_files.retain(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("lead_report_gui_"))
+        });
+    }
+
     target_files.sort_by(|a, b| {
         let modified = |path: &Path| {
             path.metadata()
@@ -81,6 +93,11 @@ pub fn generate_lead_result(
         } else {
             b','
         };
+        let file_name = file_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let is_gui_export = file_name.starts_with("lead_report_gui_");
         let mut reader = crate::utils::build_csv_reader_builder()
             .delimiter(delimiter)
             .from_reader(content.as_bytes());
@@ -137,10 +154,18 @@ pub fn generate_lead_result(
                 .unwrap_or("")
                 .trim()
                 .to_uppercase();
-            let team = assignee_map
-                .get(&assignee)
-                .and_then(|user| user.first_position.as_deref())
-                .unwrap_or("");
+            let existing_team = team_idx
+                .and_then(|index| record.get(index))
+                .unwrap_or("")
+                .trim();
+            let team = if is_gui_export && !existing_team.is_empty() {
+                existing_team
+            } else {
+                assignee_map
+                    .get(&assignee)
+                    .and_then(|user| user.first_position.as_deref())
+                    .unwrap_or("")
+            };
 
             let mut output = StringRecord::new();
             for (index, value) in record.iter().enumerate() {
@@ -263,6 +288,60 @@ mod tests {
         assert_eq!(rows.get("L2").map(String::as_str), Some("Admissions"));
         assert_eq!(rows.get("L3").map(String::as_str), Some(""));
         assert_eq!(rows.get("L4").map(String::as_str), Some(""));
+    }
+
+    #[test]
+    fn gui_lead_rows_preserve_existing_team_and_fallback_only_for_blank_team() {
+        let dir = tempdir().unwrap();
+        let download_dir = dir.path().join("downloads");
+        std::fs::create_dir_all(&download_dir).unwrap();
+        let ticket_result = dir.path().join("ticket_result.csv");
+        let lead_input = download_dir.join("lead_report_gui_test.csv");
+        std::fs::write(
+            &lead_input,
+            "Lead Id,Assignee,Team,Status\nL1,alice,CRM Team,New\nL2,bob,,New\nL3,unknown,,New\n",
+        )
+        .unwrap();
+        let users = HashMap::from([
+            (
+                "ALICE".to_string(),
+                UserInfo {
+                    positions: vec!["Legacy Alice Team".to_string()],
+                    first_position: Some("Legacy Alice Team".to_string()),
+                },
+            ),
+            (
+                "BOB".to_string(),
+                UserInfo {
+                    positions: vec!["Legacy Bob Team".to_string()],
+                    first_position: Some("Legacy Bob Team".to_string()),
+                },
+            ),
+        ]);
+
+        let output = generate_lead_result(&download_dir, &ticket_result, 60, &users)
+            .unwrap()
+            .unwrap();
+        let mut reader =
+            crate::utils::build_csv_reader_from_reader(std::fs::File::open(output).unwrap());
+        let headers = reader.headers().unwrap().clone();
+        let team_idx = headers
+            .iter()
+            .position(|header| header.eq_ignore_ascii_case("team"))
+            .unwrap();
+        let rows = reader
+            .records()
+            .map(Result::unwrap)
+            .map(|record| {
+                (
+                    record.get(0).unwrap().to_string(),
+                    record.get(team_idx).unwrap_or("").to_string(),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        assert_eq!(rows.get("L1").map(String::as_str), Some("CRM Team"));
+        assert_eq!(rows.get("L2").map(String::as_str), Some("Legacy Bob Team"));
+        assert_eq!(rows.get("L3").map(String::as_str), Some(""));
     }
 
     #[test]

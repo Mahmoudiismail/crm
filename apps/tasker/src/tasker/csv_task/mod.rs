@@ -301,6 +301,20 @@ fn generate_csv_with_leads(
         return Ok((None, lead_result_path));
     }
 
+    // If both fetch modes have recent files, use the GUI export set only.
+    // Mixing layouts can shift or duplicate the authoritative Team column.
+    if target_files.iter().any(|path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("ticket_report_gui_"))
+    }) {
+        target_files.retain(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("ticket_report_gui_"))
+        });
+    }
+
     // Sort files with modification date newer first
     target_files.sort_by(|a, b| {
         let meta_a = a

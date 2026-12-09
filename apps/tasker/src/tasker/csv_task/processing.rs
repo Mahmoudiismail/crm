@@ -47,6 +47,10 @@ pub fn process_files(
             None => continue,
         };
         let headers: csv::StringRecord = ticket_reader.headers.clone();
+        let is_gui_export = file_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("ticket_report_gui_"));
 
         let mut assignee_idx = None;
         let mut type_idx = None;
@@ -55,6 +59,7 @@ pub fn process_files(
         let mut ticket_id_idx = None;
         let mut branch_idx = None;
         let mut created_at_idx = None;
+        let mut team_idx = None;
 
         for (i, h) in headers.iter().enumerate() {
             let h_trim = h.trim();
@@ -70,6 +75,8 @@ pub fn process_files(
                 ticket_id_idx = Some(i);
             } else if h_trim == "Branch" {
                 branch_idx = Some(i);
+            } else if h_trim.eq_ignore_ascii_case("team") {
+                team_idx = Some(i);
             } else if h_trim.eq_ignore_ascii_case("created at")
                 || h_trim.eq_ignore_ascii_case("creation date")
             {
@@ -87,7 +94,9 @@ pub fn process_files(
         if out_headers.is_none() {
             let mut h = headers.clone();
             h.push_field("Position");
-            h.push_field("team");
+            if !is_gui_export || team_idx.is_none() {
+                h.push_field("team");
+            }
             h.push_field("Is Exception");
             h.push_field("Month");
             out_headers = Some(h);
@@ -97,6 +106,10 @@ pub fn process_files(
         for result in ticket_reader.records() {
             let mut record: csv::StringRecord = result?;
             let mut is_exception_val = "No";
+            let gui_team_is_set = is_gui_export
+                && team_idx
+                    .and_then(|index| record.get(index))
+                    .is_some_and(|team| !team.trim().is_empty());
 
             let mut month_val = String::new();
             if let Some(created_idx) = created_at_idx {
@@ -106,13 +119,15 @@ pub fn process_files(
                 }
             }
 
-            if let Some(start_dt) = parsed_start_date {
-                if let Some(created_idx) = created_at_idx {
-                    let created_val = record.get(created_idx).unwrap_or("").trim();
-                    if let Some(dt) = parse_created_at(created_val) {
-                        if dt < start_dt {
-                            total_filtered_rows += 1;
-                            continue;
+            if !gui_team_is_set {
+                if let Some(start_dt) = parsed_start_date {
+                    if let Some(created_idx) = created_at_idx {
+                        let created_val = record.get(created_idx).unwrap_or("").trim();
+                        if let Some(dt) = parse_created_at(created_val) {
+                            if dt < start_dt {
+                                total_filtered_rows += 1;
+                                continue;
+                            }
                         }
                     }
                 }
@@ -120,7 +135,9 @@ pub fn process_files(
 
             new_record.clear();
             for (i, field) in record.iter().enumerate() {
-                if Some(i) == assignee_idx {
+                if gui_team_is_set {
+                    new_record.push_field(field);
+                } else if Some(i) == assignee_idx {
                     new_record.push_field(field.trim());
                 } else if Some(i) == type_idx || Some(i) == subtype_idx || Some(i) == cat_idx {
                     if field.contains('_') {
@@ -163,7 +180,14 @@ pub fn process_files(
 
             let team2 = assignment_map.get(&(t_cat, t_type, t_subtype)).cloned();
 
-            let (position, mut team) = if let Some(user_info) = assignee_map.get(&assignee) {
+            let (position, mut team) = if gui_team_is_set {
+                let value = team_idx
+                    .and_then(|index| record.get(index))
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                (None, Some(value))
+            } else if let Some(user_info) = assignee_map.get(&assignee) {
                 let pos = if user_info.positions.is_empty() {
                     None
                 } else if let Some(t2) = &team2 {
@@ -182,7 +206,7 @@ pub fn process_files(
                 (None, team2.clone())
             };
 
-            if exclude_branches.contains(&branch_val) {
+            if !gui_team_is_set && exclude_branches.contains(&branch_val) {
                 total_filtered_rows += 1;
                 continue;
             }
@@ -193,7 +217,7 @@ pub fn process_files(
                 .trim()
                 .to_lowercase();
 
-            if exclude_categories.contains(&cat_val) {
+            if !gui_team_is_set && exclude_categories.contains(&cat_val) {
                 let mut matches_exception = false;
                 if let Some(exceptions) = params.category_exceptions {
                     for exc in exceptions {
@@ -228,14 +252,16 @@ pub fn process_files(
                 is_exception_val = "Yes";
             }
 
-            if let Some(start_dt) = filter_start_date_dt {
-                if let Some(created_dt) = created_at_idx
-                    .and_then(|idx| record.get(idx))
-                    .and_then(parse_created_at)
-                {
-                    if created_dt < start_dt {
-                        total_filtered_rows += 1;
-                        continue;
+            if !gui_team_is_set {
+                if let Some(start_dt) = filter_start_date_dt {
+                    if let Some(created_dt) = created_at_idx
+                        .and_then(|idx| record.get(idx))
+                        .and_then(parse_created_at)
+                    {
+                        if created_dt < start_dt {
+                            total_filtered_rows += 1;
+                            continue;
+                        }
                     }
                 }
             }
@@ -249,8 +275,24 @@ pub fn process_files(
                 continue;
             }
 
+            if is_gui_export {
+                if let Some(index) = team_idx {
+                    let mut updated_record = StringRecord::new();
+                    for (field_index, field) in record.iter().enumerate() {
+                        if field_index == index {
+                            updated_record.push_field(team.as_deref().unwrap_or(""));
+                        } else {
+                            updated_record.push_field(field);
+                        }
+                    }
+                    record = updated_record;
+                }
+            }
+
             record.push_field(position.as_deref().unwrap_or(""));
-            record.push_field(team.as_deref().unwrap_or(""));
+            if !is_gui_export || team_idx.is_none() {
+                record.push_field(team.as_deref().unwrap_or(""));
+            }
             record.push_field(is_exception_val);
             record.push_field(&month_val);
 
@@ -274,4 +316,121 @@ pub fn process_files(
         total_filtered_rows,
         total_deduped_rows,
     })
+}
+
+#[cfg(test)]
+mod gui_team_tests {
+    use super::process_files;
+    use crate::tasker::csv_task::models::{CsvAnalysisParams, UserInfo};
+    use std::collections::HashMap;
+    use std::io::Write;
+
+    #[test]
+    fn gui_ticket_rows_use_team_column_and_fallback_for_blank_team_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("ticket_report_gui_test.csv");
+        let mut file = std::fs::File::create(&input).unwrap();
+        writeln!(
+            file,
+            "Ticket Id,Assignee,Ticket Type,Ticket Sub-Type,Ticket Category,Branch,Created At,Team"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "1,alice,GUI_Type,GUI_Subtype,GUI_Category,Main,2026-12-01,CRM Team"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "2,bob,Legacy_Type,Legacy_Subtype,Legacy_Category,Main,2026-12-02,"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "3,alice,GUI_Type,GUI_Subtype,Excluded_Category,ExcludedBranch,2026-11-01,Trusted Team"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "4,alice,Legacy_Type,Legacy_Subtype,Legacy_Category,ExcludedBranch,2026-12-01,"
+        )
+        .unwrap();
+
+        let users = HashMap::from([
+            (
+                "ALICE".to_string(),
+                UserInfo {
+                    positions: vec!["Legacy Alice Team".to_string()],
+                    first_position: Some("Legacy Alice Team".to_string()),
+                },
+            ),
+            (
+                "BOB".to_string(),
+                UserInfo {
+                    positions: vec!["Legacy Bob Team".to_string()],
+                    first_position: Some("Legacy Bob Team".to_string()),
+                },
+            ),
+        ]);
+        let exclude_branches = vec!["ExcludedBranch".to_string()];
+        let exclude_categories = vec!["excluded_category".to_string()];
+        let params = CsvAnalysisParams {
+            users_file: "",
+            assignment_settings_file: "",
+            download_path: "",
+            output_file: "",
+            minutes_ago: 0,
+            start_date: Some("2026-12-02"),
+            exclude_branches: &exclude_branches,
+            exclude_categories: &exclude_categories,
+            category_exceptions: None,
+        };
+
+        let result = process_files(vec![input], &params, &users, &HashMap::new()).unwrap();
+        let headers = result.headers.unwrap();
+        let team_idx = headers
+            .iter()
+            .position(|header| header.eq_ignore_ascii_case("team"))
+            .unwrap();
+        assert_eq!(
+            headers
+                .iter()
+                .filter(|header| header.eq_ignore_ascii_case("team"))
+                .count(),
+            1
+        );
+        let type_idx = headers
+            .iter()
+            .position(|header| header.eq_ignore_ascii_case("Ticket Type"))
+            .unwrap();
+        let rows = result
+            .records
+            .into_iter()
+            .map(|(_, record)| {
+                (
+                    record.get(0).unwrap().to_string(),
+                    (
+                        record.get(team_idx).unwrap_or("").to_string(),
+                        record.get(type_idx).unwrap_or("").to_string(),
+                    ),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+
+        assert_eq!(rows.get("1").map(|row| row.0.as_str()), Some("CRM Team"));
+        assert_eq!(rows.get("1").map(|row| row.1.as_str()), Some("GUI_Type"));
+        assert_eq!(
+            rows.get("2").map(|row| row.0.as_str()),
+            Some("Legacy Bob Team")
+        );
+        assert_eq!(rows.get("2").map(|row| row.1.as_str()), Some("Legacy Type"));
+        assert_eq!(
+            rows.get("3").map(|row| row.0.as_str()),
+            Some("Trusted Team")
+        );
+        assert!(
+            !rows.contains_key("4"),
+            "Blank-Team GUI rows must retain legacy exclusions"
+        );
+    }
 }

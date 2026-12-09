@@ -107,7 +107,7 @@ This task is designed to process multiple ticket report CSV files and augment th
   - `category`: The category string that normally would be excluded.
   - `branch`: (Optional) Only allow the exception if the ticket branch matches this.
   - `team`: (Optional) If specified and the exception matches, this overrides and assigns the ticket to this team.
-- `output_file`: Destination path for the enriched ticket result. Tasker also writes `lead_result.csv` beside this file whenever recent lead exports are available. The lead result preserves the lead columns and adds/updates `team` using the assignee's primary team from `users_file`; an empty or unknown assignee leaves `team` blank. The lead result includes all recent source lead statuses and branches for review. Source files are limited by the configured minutes_ago lookback. Rows are deduplicated by Lead Id across matching recent exports, with the newest source file considered first. The existing ticket output is not replaced by the lead output.
+- `output_file`: Destination path for the enriched ticket result. Tasker also writes `lead_result.csv` beside this file whenever recent lead exports are available. The lead result preserves the lead columns and adds/updates `team` using the assignee's primary team from `users_file`; an empty or unknown assignee leaves `team` blank. For GUI exports (`lead_report_gui_*.csv`), an existing non-empty `Team` value is authoritative and is preserved; only rows with a blank `Team` use the legacy Assignee-to-primary-team lookup. The lead result includes all recent source lead statuses and branches for review. Source files are limited by the configured minutes_ago lookback. Rows are deduplicated by Lead Id across matching recent exports, with the newest source file considered first. The existing ticket output is not replaced by the lead output.
 - `email_config`: (Optional) Specifies automated email configuration via Microsoft Outlook.
   - `team_mapping_file`: Path to CSV configuring email recipients per Team or Branch Name (Requires headers `Team Name`, `To Emails`, `CC`).
   - `body_template_file`: (Optional) Path to an HTML file to use as the email template. If it does not exist, `tasker` will auto-generate it. It extracts the subject from the `<title>` tag and the content from the `<body>` tag, replacing `{bucket_name}`, `{from_date_str}`, `{today_str}`, and `{html_table}` dynamically.
@@ -119,6 +119,15 @@ This task is designed to process multiple ticket report CSV files and augment th
   - `send_per_team_branches`: List of branches that should have their emails sent per team.
   - `send_call_center`: Boolean, if true unifies the "Call Center" tickets from all allowed branches into a single email instead of being grouped with the others. It also builds the leads attachment from `lead_result.csv`, including only rows whose `team` is `Call Center`, whose status is `New` or `Follow-up`, and whose branch is not excluded. Leads assigned to other teams, plus blank/unknown assignees, remain in the durable `lead_result.csv` for review and are not included in the Call Center attachment.
   - `indentation_spaces`: (Optional) Customizable number of non-breaking spaces before the email body content for indentation. Defaults to 4.
+
+### GUI export Team handling
+
+CRM GUI exports are identified by the `ticket_report_gui_*.csv` and `lead_report_gui_*.csv` filename prefixes.
+
+- For GUI Leads, Tasker preserves a non-empty source `Team` value. Only rows with an empty `Team` fall back to the existing Assignee-to-primary-team lookup.
+- For GUI Tickets, a non-empty source `Team` is used as-is and Tasker bypasses legacy assignment/enrichment plus branch/category/date filtering for that row. A blank `Team` row alone uses the complete existing users/assignment-settings and legacy filtering path.
+- Mixed files are supported: populated and blank Team rows follow their respective paths independently. The source Team column is not duplicated, and its position in the original column order is preserved. If both GUI and legacy exports are recent in the same download folder, Tasker uses the GUI export set for that report to avoid mixing incompatible source layouts.
+- Non-GUI exports retain the complete existing Tasker processing behavior. Duplicate protection, required output metadata, report output shape, and downstream team-based email routing remain in place; branch/category/date exclusions apply to blank-Team fallback rows and non-GUI rows.
 
 ### `dashboard_updater` Task
 
