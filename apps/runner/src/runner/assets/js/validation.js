@@ -48,7 +48,7 @@ window.validation = {
             }
         });
 
-        // Map arrays to comma-separated strings for multi_list
+        // Keep branch selections structured; other multi_list arguments retain comma serialization.
         Object.keys(argsMap).forEach(key => {
             if (Array.isArray(argsMap[key])) {
                 argsMap[key] =
