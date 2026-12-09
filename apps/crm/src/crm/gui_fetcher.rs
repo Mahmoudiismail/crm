@@ -184,6 +184,10 @@ async fn load_status_options_with_context(
             payload.get("message").and_then(Value::as_str).unwrap_or("unknown response")
         );
     }
+    parse_status_options(&payload)
+}
+
+fn parse_status_options(payload: &Value) -> Result<HashMap<String, Vec<StatusOption>>> {
     let groups = payload.get("data").and_then(Value::as_array)
         .context("CRM task dropdown response is missing data[]")?;
 
@@ -241,8 +245,9 @@ async fn load_status_options_with_context(
         });
         result.insert(key.to_string(), values);
     }
+
     Ok(result)
-}
+
 
 fn resolve_selected_status_ids(
     available: &[StatusOption],
@@ -1351,5 +1356,72 @@ mod tests {
             ]
         );
         assert_eq!(&LEAD_HEADERS[..2], &["Lead Id", "Assignee"]);
+    }
+}
+
+
+#[cfg(test)]
+mod status_option_tests {
+    use super::{parse_status_options, resolve_selected_status_ids};
+    use serde_json::json;
+
+    #[test]
+    fn dropdown_statuses_are_active_ordered_and_scoped_by_mode() {
+        let payload = json!({
+            "statusCode": 200,
+            "data": [
+                {
+                    "name": "call_type",
+                    "mode": "call_logs",
+                    "values": [{"id":"ignored-call","name":"inbound","order":1,"is_active":true}]
+                },
+                {
+                    "name": "status",
+                    "mode": "call_logs",
+                    "values": [
+                        {"id":"ticket-2","name":"closed","order":2,"is_active":true},
+                        {"id":"ticket-off","name":"disabled","order":3,"is_active":false},
+                        {"id":"ticket-1","name":"open","order":1,"is_active":true}
+                    ]
+                },
+                {
+                    "name": "status",
+                    "mode": "lead",
+                    "values": [
+                        {"id":"lead-2","name":"follow-up","order":2,"is_active":true},
+                        {"id":"lead-1","name":"new","order":1,"is_active":true}
+                    ]
+                }
+            ]
+        });
+        let options = parse_status_options(&payload).unwrap();
+        let tickets = options.get("tickets").unwrap();
+        assert_eq!(tickets.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(), vec!["open", "closed"]);
+        assert_eq!(tickets.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["ticket-1", "ticket-2"]);
+        let leads = options.get("leads").unwrap();
+        assert_eq!(leads.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(), vec!["new", "follow-up"]);
+    }
+
+    #[test]
+    fn selected_status_names_resolve_only_the_requested_ids() {
+        let payload = json!({
+            "statusCode": 200,
+            "data": [{
+                "name": "status",
+                "mode": "lead",
+                "values": [
+                    {"id":"lead-1","name":"new","order":1,"is_active":true},
+                    {"id":"lead-2","name":"follow-up","order":2,"is_active":true}
+                ]
+            }]
+        });
+        let options = parse_status_options(&payload).unwrap();
+        let selected = resolve_selected_status_ids(
+            options.get("leads").unwrap(),
+            &["Follow-up".to_string()],
+            "Lead",
+        )
+        .unwrap();
+        assert_eq!(selected, vec!["lead-2"]);
     }
 }
