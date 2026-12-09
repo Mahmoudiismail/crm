@@ -362,15 +362,17 @@ mod gui_team_tests {
                 },
             ),
         ]);
+        let exclude_branches = vec!["ExcludedBranch".to_string()];
+        let exclude_categories = vec!["excluded_category".to_string()];
         let params = CsvAnalysisParams {
             users_file: "",
             assignment_settings_file: "",
             download_path: "",
             output_file: "",
             minutes_ago: 0,
-            start_date: None,
-            exclude_branches: &[],
-            exclude_categories: &[],
+            start_date: Some("2026-12-02"),
+            exclude_branches: &exclude_branches,
+            exclude_categories: &exclude_categories,
             category_exceptions: None,
         };
 
