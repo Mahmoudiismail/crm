@@ -125,10 +125,27 @@ fn manifest_arg_dependencies_satisfied(
             let Some(actual_value) = effective_args.get(dependency_name) else {
                 return false;
             };
+            let parent_is_multi_list = manifest
+                .get("arguments")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|arguments| {
+                    arguments.iter().find(|candidate| {
+                        candidate.get("name").and_then(serde_json::Value::as_str)
+                            == Some(dependency_name.as_str())
+                    })
+                })
+                .and_then(|parent| parent.get("arg_type"))
+                .and_then(serde_json::Value::as_str)
+                == Some("multi_list");
+            let actual_values = if parent_is_multi_list {
+                actual_value.split(',').map(str::trim).collect::<Vec<_>>()
+            } else {
+                vec![actual_value.as_str()]
+            };
             allowed_values.as_array().is_some_and(|values| {
-                values
-                    .iter()
-                    .any(|value| value.as_str() == Some(actual_value.as_str()))
+                values.iter().filter_map(serde_json::Value::as_str).any(|allowed| {
+                    actual_values.iter().any(|actual| *actual == allowed)
+                })
             })
         })
 }
@@ -699,6 +716,77 @@ mod tests {
             &manifest,
             "--start-date",
             &sat_figures
+        ));
+    }
+
+    #[test]
+    fn multi_list_dependencies_match_any_selected_value() {
+        let manifest = serde_json::json!({
+            "arguments": [
+                {"name": "--report", "arg_type": "multi_list"},
+                {
+                    "name": "--ticket-status",
+                    "arg_type": "multi_list",
+                    "depends_on": {"--report": ["tickets", "all"]}
+                },
+                {
+                    "name": "--lead-status",
+                    "arg_type": "multi_list",
+                    "depends_on": {"--report": ["leads", "all"]}
+                }
+            ]
+        });
+        let both_reports = HashMap::from([
+            ("--report".to_string(), "tickets,leads".to_string()),
+            ("--ticket-status".to_string(), "Open".to_string()),
+            ("--lead-status".to_string(), "New".to_string()),
+        ]);
+        assert!(manifest_arg_dependencies_satisfied(
+            &manifest,
+            "--ticket-status",
+            &both_reports
+        ));
+        assert!(manifest_arg_dependencies_satisfied(
+            &manifest,
+            "--lead-status",
+            &both_reports
+        ));
+
+        let calls_only = HashMap::from([("--report".to_string(), "calls".to_string())]);
+        assert!(!manifest_arg_dependencies_satisfied(
+            &manifest,
+            "--ticket-status",
+            &calls_only
+        ));
+        assert!(!manifest_arg_dependencies_satisfied(
+            &manifest,
+            "--lead-status",
+            &calls_only
+        ));
+    }
+
+    #[test]
+    fn multi_list_dependency_matching_trims_whitespace_and_keeps_scalar_exact() {
+        let manifest = serde_json::json!({
+            "arguments": [
+                {"name": "--report", "arg_type": "multi_list"},
+                {"name": "--filter", "arg_type": "string", "depends_on": {"--report": ["tickets"]}}
+            ]
+        });
+        let selected = HashMap::from([("--report".to_string(), "calls, tickets".to_string())]);
+        assert!(manifest_arg_dependencies_satisfied(&manifest, "--filter", &selected));
+
+        let scalar_manifest = serde_json::json!({
+            "arguments": [
+                {"name": "--task", "arg_type": "string"},
+                {"name": "--start-date", "arg_type": "date_var", "depends_on": {"--task": ["6"]}}
+            ]
+        });
+        let task_six = HashMap::from([("--task".to_string(), "6,5".to_string())]);
+        assert!(!manifest_arg_dependencies_satisfied(
+            &scalar_manifest,
+            "--start-date",
+            &task_six
         ));
     }
 
