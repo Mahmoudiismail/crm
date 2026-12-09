@@ -122,24 +122,28 @@ fn get_manifest(
     ];
 
     if gui_enabled {
-        arguments.push(
-            AppArg::new("--ticket-status", ArgType::MultiList)
-                .required(true)
-                .options(ticket_statuses.iter().cloned())
-                .depends_on(std::collections::HashMap::from([(
-                    "--report".to_string(),
-                    vec!["tickets".to_string(), "all".to_string()],
-                )])),
-        );
-        arguments.push(
-            AppArg::new("--lead-status", ArgType::MultiList)
-                .required(true)
-                .options(lead_statuses.iter().cloned())
-                .depends_on(std::collections::HashMap::from([(
-                    "--report".to_string(),
-                    vec!["leads".to_string(), "all".to_string()],
-                )])),
-        );
+        if !ticket_statuses.is_empty() {
+            arguments.push(
+                AppArg::new("--ticket-status", ArgType::MultiList)
+                    .required(true)
+                    .options(ticket_statuses.iter().cloned())
+                    .depends_on(std::collections::HashMap::from([(
+                        "--report".to_string(),
+                        vec!["tickets".to_string(), "all".to_string()],
+                    )])),
+            );
+        }
+        if !lead_statuses.is_empty() {
+            arguments.push(
+                AppArg::new("--lead-status", ArgType::MultiList)
+                    .required(true)
+                    .options(lead_statuses.iter().cloned())
+                    .depends_on(std::collections::HashMap::from([(
+                        "--report".to_string(),
+                        vec!["leads".to_string(), "all".to_string()],
+                    )])),
+            );
+        }
     }
 
     AppManifest {
@@ -191,8 +195,8 @@ async fn build_manifest(config_arg: Option<&str>) -> Result<AppManifest> {
         .map(|status| status.name.clone())
         .collect::<Vec<_>>();
 
-    if ticket_statuses.is_empty() || lead_statuses.is_empty() {
-        anyhow::bail!("CRM status dropdown did not return active Ticket and Lead statuses");
+    if ticket_statuses.is_empty() && lead_statuses.is_empty() {
+        anyhow::bail!("CRM status dropdown did not return active Ticket or Lead statuses");
     }
 
     Ok(get_manifest(true, &ticket_statuses, &lead_statuses))
