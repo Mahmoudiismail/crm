@@ -422,7 +422,13 @@ mod gui_team_tests {
             Some("Legacy Bob Team")
         );
         assert_eq!(rows.get("2").map(|row| row.1.as_str()), Some("Legacy Type"));
-        assert_eq!(rows.get("3").map(|row| row.0.as_str()), Some("Trusted Team"));
-        assert!(!rows.contains_key("4"), "Blank-Team GUI rows must retain legacy exclusions");
+        assert_eq!(
+            rows.get("3").map(|row| row.0.as_str()),
+            Some("Trusted Team")
+        );
+        assert!(
+            !rows.contains_key("4"),
+            "Blank-Team GUI rows must retain legacy exclusions"
+        );
     }
 }
