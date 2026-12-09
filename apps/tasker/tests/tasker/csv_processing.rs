@@ -292,7 +292,9 @@ fn test_task1_generate_results_and_html_email() {
 
     // Assert we successfully read filtered records
     let csv_content = std::fs::read_to_string(&csv_attachment).unwrap();
-    assert!(csv_content.contains("Ticket Id"));
+    assert!(csv_content.contains("Ticket Type"));
+    assert!(!csv_content.contains("Ticket Id"));
+    assert!(!csv_content.contains("Assignee"));
 
     let _ = std::fs::remove_file(html_path);
     let _ = std::fs::remove_file(csv_attachment);
@@ -341,27 +343,24 @@ fn test_task1_only_call_center() {
     let lead_content = std::fs::read(&lead_result_path).unwrap();
     let mut lead_reader = build_csv_reader_from_reader(lead_content.as_slice());
     let lead_headers = lead_reader.headers().unwrap().clone();
+    assert!(!lead_headers.iter().any(|header| {
+        matches!(
+            header.trim().to_ascii_lowercase().as_str(),
+            "lead id" | "assignee" | "updated at" | "follow up"
+        )
+    }));
     let lead_team_idx = lead_headers
         .iter()
         .position(|header| header.eq_ignore_ascii_case("team"))
         .expect("lead result must include team");
-    let mut lead_teams = std::collections::HashMap::new();
-    for record in lead_reader.records() {
-        let record = record.unwrap();
-        lead_teams.insert(
-            record.get(0).unwrap().to_string(),
-            record.get(lead_team_idx).unwrap_or("").to_string(),
-        );
-    }
-    assert_eq!(
-        lead_teams.get("L-2001").map(String::as_str),
-        Some("Call Center")
-    );
-    assert_eq!(
-        lead_teams.get("L-2002").map(String::as_str),
-        Some("Incomplete Reservation")
-    );
-    assert_eq!(lead_teams.get("L-2003").map(String::as_str), Some(""));
+    let lead_teams = lead_reader
+        .records()
+        .map(|record| record.unwrap().get(lead_team_idx).unwrap_or("").to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(lead_teams.len(), 3);
+    assert!(lead_teams.iter().any(|team| team == "Call Center"));
+    assert!(lead_teams.iter().any(|team| team == "Incomplete Reservation"));
+    assert!(lead_teams.iter().any(String::is_empty));
 
     let temp_dir = dataset.download_dir.path();
     let html_path = find_temp_artifact("Call_Center_", "email.html");
@@ -389,12 +388,15 @@ fn test_task1_only_call_center() {
             use calamine::Reader;
             let mut workbook = calamine::open_workbook_auto(&path).unwrap();
             let sheet = workbook.worksheet_range_at(0).unwrap().unwrap();
-            let lead_ids = sheet
-                .rows()
-                .skip(1)
-                .map(|row| row[0].to_string())
-                .collect::<Vec<_>>();
-            assert_eq!(lead_ids, vec!["L-2001"]);
+            let rows = sheet.rows().collect::<Vec<_>>();
+            assert_eq!(rows.len(), 2, "one eligible lead plus header expected");
+            let headers = rows[0].iter().map(ToString::to_string).collect::<Vec<_>>();
+            assert!(!headers.iter().any(|header| header == "Lead Id"));
+            let lead_type_idx = headers
+                .iter()
+                .position(|header| header == "Lead Type")
+                .expect("lead type must remain in the attachment");
+            assert_eq!(rows[1][lead_type_idx].to_string(), "General Enquiry");
             let _ = std::fs::remove_file(path);
         }
     }
@@ -405,7 +407,9 @@ fn test_task1_only_call_center() {
 
     // Assert we successfully read filtered records
     let csv_content = std::fs::read_to_string(&csv_attachment).unwrap();
-    assert!(csv_content.contains("Ticket Id"));
+    assert!(csv_content.contains("Ticket Type"));
+    assert!(!csv_content.contains("Ticket Id"));
+    assert!(!csv_content.contains("Assignee"));
 
     let _ = std::fs::remove_file(html_path);
     let _ = std::fs::remove_file(csv_attachment);
@@ -554,8 +558,17 @@ fn test_csv_analysis_deduplication() {
         "Output should contain exactly 3 deduplicated records"
     );
 
-    let ids: Vec<&str> = records.iter().map(|r| r.get(0).unwrap()).collect();
-    assert_eq!(ids, vec!["1001", "1002", "1003"]);
+    let headers = rdr.headers().unwrap().clone();
+    assert!(!headers.iter().any(|header| header == "Ticket Id"));
+    let ticket_type_idx = headers
+        .iter()
+        .position(|header| header == "Ticket Type")
+        .expect("ticket type must remain in the final report");
+    let ticket_types: Vec<&str> = records
+        .iter()
+        .map(|record| record.get(ticket_type_idx).unwrap())
+        .collect();
+    assert_eq!(ticket_types, vec!["T1", "T2", "T3"]);
 }
 
 #[test]
@@ -604,6 +617,8 @@ fn test_csv_analysis_mapping() {
     tasker_app::tasker::csv_task::run(&config, false, false).unwrap();
 
     let output_content = std::fs::read_to_string(config.output_file).unwrap();
-    assert!(output_content.contains("Ticket Id"));
-    assert!(output_content.contains("1001"));
+    assert!(!output_content.contains("Ticket Id"));
+    assert!(output_content.contains("Ticket Type"));
+    assert!(output_content.contains("Type1"));
+    assert!(output_content.contains("Team A"));
 }
