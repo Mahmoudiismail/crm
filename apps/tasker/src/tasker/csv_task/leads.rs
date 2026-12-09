@@ -93,7 +93,11 @@ pub fn generate_lead_result(
         } else {
             b','
         };
-        let is_gui_export = name.starts_with("lead_report_gui_");
+        let file_name = file_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let is_gui_export = file_name.starts_with("lead_report_gui_");
         let mut reader = crate::utils::build_csv_reader_builder()
             .delimiter(delimiter)
             .from_reader(content.as_bytes());
