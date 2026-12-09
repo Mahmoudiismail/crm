@@ -34,6 +34,8 @@ pub fn remove_columns_from_csv(output_file_path: &Path, excluded_headers: &[&str
         writer.flush()?;
     }
 
+    // Windows does not allow replacing a file while its reader handle is still open.
+    drop(reader);
     let content = String::from_utf8(output)
         .map_err(|error| anyhow::anyhow!("Report CSV is not valid UTF-8: {error}"))?;
     crm_tool::utils::atomic_write(output_file_path, &content)?;
