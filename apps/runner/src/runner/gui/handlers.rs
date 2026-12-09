@@ -16,7 +16,7 @@ async fn load_runner_config(handle: &RunnerHandle) -> Result<RunnerConfig> {
     crate::runner::engine::dispatcher::helpers::load_config(&handle.runner_config_path).await
 }
 
-const APP_MANIFEST_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+const APP_MANIFEST_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn manifest_plugin_api_version(manifest: &serde_json::Value) -> Option<u32> {
     manifest
