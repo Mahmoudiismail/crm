@@ -4,7 +4,7 @@
 
 ### Final report column visibility
 
-Tasker retains source Ticket and Lead fields through filtering, assignment, deduplication, and email generation. After email processing, the final ticket CSV removes `Ticket Id`, `Assignee`, `Due Date`, `SLA TAT`, and `Follow Up`; operational fields such as Ticket Type, Branch, Status, and the derived Team/Month fields remain. Ticket CSV/XLSX email attachments omit those same internal columns. The Call Center leads XLSX attachment omits `Lead Id`, `Assignee`, `Updated At`, and `Follow Up`. The underlying downloaded source exports and `lead_result.csv` remain unchanged so identifiers and assignment fields are still available to internal processing.
+Tasker retains source Ticket and Lead fields through filtering, assignment, deduplication, and email generation. After email processing, the final ticket CSV removes `Ticket Id`, `Assignee`, `Due Date`, `SLA TAT`, and `Follow Up`; operational fields such as Ticket Type, Branch, Status, and the derived Team/Month fields remain. Ticket CSV/XLSX email attachments omit those same internal columns. The Call Center leads XLSX attachment omits `Lead Id`, `Assignee`, `Updated At`, and `Follow Up`. The downloaded source exports remain unchanged. Tasker sanitizes `output_file` and `lead_result.csv` only after filtering and email generation have finished, so identifiers and assignment fields remain available to internal processing.
 
 ## Excel workbook dependency
 
