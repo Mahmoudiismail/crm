@@ -1756,18 +1756,29 @@ mod status_option_tests {
 
     #[test]
     fn selected_branch_resolves_name_id_or_code_and_empty_means_no_filter() {
-        let branches = vec![super::BranchOption {
-            id: "branch-1".to_string(),
-            name: "DSFMC-Nuzha".to_string(),
-            code: "nzh".to_string(),
-        }];
+        let branches = vec![
+            super::BranchOption {
+                id: "branch-1".to_string(),
+                name: "DSFMC-Nuzha".to_string(),
+                code: "nzh".to_string(),
+            },
+            super::BranchOption {
+                id: "branch-2".to_string(),
+                name: "DSFMC-Basateen".to_string(),
+                code: "bst".to_string(),
+            },
+        ];
         assert_eq!(
             super::resolve_selected_branch_ids(&branches, &["DSFMC-Nuzha".to_string()]).unwrap(),
             vec!["branch-1".to_string()]
         );
         assert_eq!(
-            super::resolve_selected_branch_ids(&branches, &["nzh".to_string(), "branch-1".to_string()]).unwrap(),
-            vec!["branch-1".to_string()]
+            super::resolve_selected_branch_ids(
+                &branches,
+                &["nzh".to_string(), "DSFMC-Basateen".to_string(), "branch-1".to_string()],
+            )
+            .unwrap(),
+            vec!["branch-1".to_string(), "branch-2".to_string()]
         );
         assert!(super::resolve_selected_branch_ids(&branches, &["missing".to_string()]).is_err());
         assert!(super::resolve_selected_branch_ids(&branches, &[]).unwrap().is_empty());
