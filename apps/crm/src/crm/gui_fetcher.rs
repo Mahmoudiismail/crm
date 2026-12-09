@@ -553,6 +553,7 @@ pub async fn fetch_reports(
 
     if selected("tickets") {
         if download_csv
+            && branch_ids.is_empty()
             && has_recent_gui_download(
                 download_dir,
                 &format!("ticket_report_gui_{}_", report_scope(&from_date, &to_date)),
@@ -596,6 +597,7 @@ pub async fn fetch_reports(
 
     if selected("leads") {
         if download_csv
+            && branch_ids.is_empty()
             && has_recent_gui_download(
                 download_dir,
                 &format!("lead_report_gui_{}_", report_scope(&from_date, &to_date)),
