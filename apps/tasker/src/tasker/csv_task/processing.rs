@@ -345,6 +345,16 @@ mod gui_team_tests {
             "2,bob,Legacy_Type,Legacy_Subtype,Legacy_Category,Main,2026-12-02,"
         )
         .unwrap();
+        writeln!(
+            file,
+            "3,alice,GUI_Type,GUI_Subtype,Excluded_Category,ExcludedBranch,2026-11-01,Trusted Team"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "4,alice,Legacy_Type,Legacy_Subtype,Legacy_Category,ExcludedBranch,2026-12-01,"
+        )
+        .unwrap();
 
         let users = HashMap::from([
             (
@@ -412,5 +422,7 @@ mod gui_team_tests {
             Some("Legacy Bob Team")
         );
         assert_eq!(rows.get("2").map(|row| row.1.as_str()), Some("Legacy Type"));
+        assert_eq!(rows.get("3").map(|row| row.0.as_str()), Some("Trusted Team"));
+        assert!(!rows.contains_key("4"), "Blank-Team GUI rows must retain legacy exclusions");
     }
 }
