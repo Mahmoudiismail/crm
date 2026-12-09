@@ -178,7 +178,6 @@ mod tests {
 
     #[test]
     fn ticket_attachments_hide_internal_columns_in_csv_and_xlsx() {
-        let dir = tempfile::tempdir().unwrap();
         let (headers, ticket) = sample_ticket();
 
         let csv_path = generate_ticket_attachment(
@@ -236,7 +235,6 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(xlsx_row, vec!["Inquiry", "Admissions"]);
         std::fs::remove_file(xlsx_path).unwrap();
-        let _ = dir;
     }
 
     #[test]
