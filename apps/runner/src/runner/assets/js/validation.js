@@ -51,7 +51,10 @@ window.validation = {
         // Map arrays to comma-separated strings for multi_list
         Object.keys(argsMap).forEach(key => {
             if (Array.isArray(argsMap[key])) {
-                argsMap[key] = argsMap[key].join(",");
+                argsMap[key] =
+                    key === "--branch"
+                        ? JSON.stringify(argsMap[key])
+                        : argsMap[key].join(",");
             }
         });
 
