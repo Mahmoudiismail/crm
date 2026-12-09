@@ -16,7 +16,7 @@ Expose live CRM status choices in Runner's manifest-driven GUI for GUI-mode Lead
 
 ## Implementation
 1. Extend CRM status retrieval to parse the dropdown response safely, select active `status` values by mode, and expose the values in the dynamic process manifest when GUI mode is enabled.
-2. Add CLI arguments for selected Ticket and Lead status IDs, pass them through `run_once` to the GUI fetcher, validate/normalize IDs, and use them instead of hardcoded status arrays when supplied.
+2. Add CLI arguments for selected Ticket and Lead status names, pass them through `run_once` to the GUI fetcher, resolve them to current IDs, and use those IDs instead of hardcoded status arrays when supplied.
 3. Update Runner/manifest documentation and CRM fetcher/config documentation to describe dynamic status options and selection behavior.
 4. Update Tasker's GUI ticket and lead processing paths to honor non-empty Team values and apply legacy assignment only to blank-Team rows.
 5. Add regression tests for dropdown filtering/order, selected status query construction, GUI ticket populated/blank Team mixed rows, GUI lead populated/blank Team mixed rows, and unchanged non-GUI behavior.
