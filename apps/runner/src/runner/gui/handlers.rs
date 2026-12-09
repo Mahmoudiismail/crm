@@ -1206,8 +1206,11 @@ pub(crate) async fn handle_api_apps_manifest(
         }
 
         let mut child_cmd = tokio::process::Command::new(&app.executable_path);
+        child_cmd.arg("--manifest");
+        if !app.config_path.trim().is_empty() {
+            child_cmd.arg("--config").arg(&app.config_path);
+        }
         child_cmd
-            .arg("--manifest")
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
@@ -1216,7 +1219,7 @@ pub(crate) async fn handle_api_apps_manifest(
             Ok(child) => {
                 let child_pid = child.id();
                 match tokio::time::timeout(
-                    std::time::Duration::from_secs(10),
+                    std::time::Duration::from_secs(30),
                     child.wait_with_output(),
                 )
                 .await
