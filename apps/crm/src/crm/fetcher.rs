@@ -168,6 +168,7 @@ pub async fn fetch_reports(
     download_dir: &Path,
     ticket_status_names: &[String],
     lead_status_names: &[String],
+    branch_selection: Option<&str>,
 ) -> Result<Value> {
     if report_type.is_empty() || report_type.iter().any(|report| report == "none") {
         return Ok(Value::Object(serde_json::Map::new()));
@@ -204,6 +205,7 @@ pub async fn fetch_reports(
         download_dir,
         ticket_status_names,
         lead_status_names,
+        branch_selection,
     )
     .await?;
 
