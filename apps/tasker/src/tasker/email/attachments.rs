@@ -182,7 +182,7 @@ mod tests {
 
         let csv_path = generate_ticket_attachment(
             "Test",
-            &[ticket.clone()],
+            std::slice::from_ref(&ticket),
             &headers,
             Some(9),
             Some(6),
