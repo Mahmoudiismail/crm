@@ -1693,7 +1693,7 @@ mod status_option_tests {
                 {"id":"branch-1","name":"DSFMC-Nuzha","code":"nzh","is_active":true},
                 {"id":"branch-2","name":"DSFMC-Basateen","code":"bst","is_active":true},
                 {"id":"branch-off","name":"Inactive","code":"off","is_active":false},
-                {"id":"branch-no-id","name":"Missing ID","is_active":true},
+                {"name":"Missing ID","is_active":true},
                 {"id":"branch-1","name":"Duplicate","is_active":true}
             ]}
         });
