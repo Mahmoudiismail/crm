@@ -191,12 +191,9 @@ async fn build_manifest(config_arg: Option<&str>) -> Result<AppManifest> {
     config.save(&config_path_str)?;
 
     let config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
-    let statuses = crm_app::crm::gui_fetcher::load_status_options(config, &client)
+    let statuses = crm_app::crm::gui_fetcher::load_status_options(config.clone(), &client)
         .await
         .context("Failed to load active CRM status options")?;
-    let config = std::sync::Arc::new(tokio::sync::Mutex::new(
-        crm_app::crm::config::AppConfig::load(&config_path_str)?,
-    ));
     let branches = crm_app::crm::gui_fetcher::load_branch_options(config, &client)
         .await
         .context("Failed to load active CRM branches")?;
@@ -299,6 +296,33 @@ mod manifest_status_tests {
         assert_eq!(
             lead.depends_on.as_ref().unwrap().get("--report").unwrap(),
             &vec!["leads".to_string(), "all".to_string()]
+        );
+    }
+
+    #[test]
+    fn gui_manifest_exposes_branch_names_as_optional_single_select() {
+        let branches = vec![
+            crm_app::crm::gui_fetcher::BranchOption {
+                id: "branch-id-1".to_string(),
+                name: "DSFMC-Nuzha".to_string(),
+                code: "nzh".to_string(),
+            },
+            crm_app::crm::gui_fetcher::BranchOption {
+                id: "branch-id-2".to_string(),
+                name: "DSFMC-Basateen".to_string(),
+                code: "bst".to_string(),
+            },
+        ];
+        let manifest = get_manifest(true, &[], &[], &branches);
+        let branch = manifest.arguments.iter().find(|arg| arg.name == "--branch").unwrap();
+        assert_eq!(branch.arg_type, ArgType::List);
+        assert_eq!(
+            branch.options.as_ref().unwrap(),
+            &vec!["DSFMC-Nuzha".to_string(), "DSFMC-Basateen".to_string()]
+        );
+        assert_eq!(
+            branch.depends_on.as_ref().unwrap().get("--report").unwrap(),
+            &vec!["tickets".to_string(), "leads".to_string(), "all".to_string()]
         );
     }
 
