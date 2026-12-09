@@ -592,7 +592,7 @@ fn test_csv_analysis_mapping() {
         std::fs::File::create(download_dir.path().join("ticket_report_test.csv")).unwrap();
     writeln!(
         ticket_file,
-        "Ticket Id,Branch Name,Category,Type,Subtype,Status,Creation Date,Assignee"
+        "Ticket Id,Branch,Ticket Category,Ticket Type,Ticket Sub-Type,Status,Creation Date,Assignee"
     )
     .unwrap();
     writeln!(
