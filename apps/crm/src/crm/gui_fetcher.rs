@@ -1447,6 +1447,11 @@ mod status_option_tests {
                 },
                 {
                     "name": "status",
+                    "mode": "call_logs",
+                    "values": [{"id":"call-log-open","name":"open","order":1,"is_active":true}]
+                },
+                {
+                    "name": "status",
                     "mode": "ticket",
                     "values": [
                         {"id":"ticket-2","name":"closed","order":2,"is_active":true},
