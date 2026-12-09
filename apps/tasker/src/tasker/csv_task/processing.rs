@@ -206,7 +206,7 @@ pub fn process_files(
                 (None, team2.clone())
             };
 
-            if !gui_team_is_set && exclude_branches.contains(&branch_val) {
+            if exclude_branches.contains(&branch_val) {
                 total_filtered_rows += 1;
                 continue;
             }
@@ -217,7 +217,7 @@ pub fn process_files(
                 .trim()
                 .to_lowercase();
 
-            if !gui_team_is_set && exclude_categories.contains(&cat_val) {
+            if exclude_categories.contains(&cat_val) {
                 let mut matches_exception = false;
                 if let Some(exceptions) = params.category_exceptions {
                     for exc in exceptions {
@@ -355,6 +355,16 @@ mod gui_team_tests {
             "4,alice,Legacy_Type,Legacy_Subtype,Legacy_Category,ExcludedBranch,2026-12-01,"
         )
         .unwrap();
+        writeln!(
+            file,
+            "5,alice,GUI_Type,GUI_Subtype,Excluded_Category,Main,2026-12-03,Trusted Team"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "6,alice,GUI_Type,GUI_Subtype,Allowed_Category,ExcludedBranch,2026-12-03,Trusted Team"
+        )
+        .unwrap();
 
         let users = HashMap::from([
             (
@@ -424,13 +434,22 @@ mod gui_team_tests {
             Some("Legacy Bob Team")
         );
         assert_eq!(rows.get("2").map(|row| row.1.as_str()), Some("Legacy Type"));
-        assert_eq!(
-            rows.get("3").map(|row| row.0.as_str()),
-            Some("Trusted Team")
+        assert!(
+            !rows.contains_key("3"),
+            "GUI rows with a populated Team must still honor excluded branches"
         );
         assert!(
             !rows.contains_key("4"),
-            "Blank-Team GUI rows must retain legacy exclusions"
+            "Blank-Team GUI rows must retain branch exclusions"
         );
+        assert!(
+            !rows.contains_key("5"),
+            "GUI rows with a populated Team must still honor excluded categories"
+        );
+        assert!(
+            !rows.contains_key("6"),
+            "GUI rows with a populated Team must still honor excluded branches"
+        );
+        assert_eq!(result.total_filtered_rows, 4);
     }
 }
