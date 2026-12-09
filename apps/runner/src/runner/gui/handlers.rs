@@ -1191,13 +1191,41 @@ pub(crate) async fn handle_api_task_preview(
     }
 }
 
+fn build_app_manifest_command(
+    app: &RegisteredApp,
+) -> (
+    tokio::process::Command,
+    std::path::PathBuf,
+    Vec<std::ffi::OsString>,
+) {
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let mut command = tokio::process::Command::new(&executable);
+    let mut args = vec![std::ffi::OsString::from("--manifest")];
+
+    let executable_name = std::path::Path::new(&app.executable_path)
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let is_crm_app = app.id.eq_ignore_ascii_case("crm")
+        || app.name.eq_ignore_ascii_case("CRM One-Shot Fetcher")
+        || executable_name.eq_ignore_ascii_case("crm");
+    if is_crm_app && !app.config_path.trim().is_empty() {
+        let config_path =
+            crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path);
+        args.push(std::ffi::OsString::from("--config"));
+        args.push(config_path.into_os_string());
+    }
+    command.args(&args);
+    (command, executable, args)
+}
+
 pub(crate) async fn handle_api_apps_manifest(
     handle: &RunnerHandle,
     app_id: &str,
 ) -> Result<(u16, &'static str, String)> {
     let cfg = load_runner_config(handle).await?;
     if let Some(app) = cfg.registered_apps.iter().find(|a| a.id == app_id) {
-        if app.executable_path.is_empty() {
+        if app.executable_path.trim().is_empty() {
             return Ok((
                 400,
                 "application/json",
@@ -1205,18 +1233,7 @@ pub(crate) async fn handle_api_apps_manifest(
             ));
         }
 
-        let mut child_cmd = tokio::process::Command::new(&app.executable_path);
-        child_cmd.arg("--manifest");
-        let executable_name = std::path::Path::new(&app.executable_path)
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default();
-        let is_crm_app = app.id.eq_ignore_ascii_case("crm")
-            || app.name.eq_ignore_ascii_case("CRM One-Shot Fetcher")
-            || executable_name.eq_ignore_ascii_case("crm");
-        if is_crm_app && !app.config_path.trim().is_empty() {
-            child_cmd.arg("--config").arg(&app.config_path);
-        }
+        let (mut child_cmd, _, _) = build_app_manifest_command(app);
         child_cmd
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -1304,7 +1321,55 @@ pub(crate) async fn handle_api_apps_manifest(
 
 #[cfg(test)]
 mod manifest_registration_tests {
-    use super::manifest_plugin_api_version;
+    use super::{build_app_manifest_command, manifest_plugin_api_version};
+    use crate::runner::config::RegisteredApp;
+
+    #[test]
+    fn crm_manifest_command_uses_absolute_executable_and_registered_config() {
+        let executable = std::env::current_exe().unwrap();
+        let executable_name = executable.file_name().unwrap().to_string_lossy();
+        let config = "crm_windows/config.json";
+        let expected_config =
+            crate::runner::engine::validation::resolve_relative_to_exe_dir(config);
+        let app = RegisteredApp {
+            id: "CRM".to_string(),
+            name: "CRM".to_string(),
+            executable_path: executable_name.into_owned(),
+            config_path: config.to_string(),
+            plugin_api_version: Some(1),
+            allow_concurrent_tasks: false,
+        };
+
+        let (_, resolved_executable, args) = build_app_manifest_command(&app);
+        assert_eq!(resolved_executable, executable);
+        let args = args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(args[0], "--manifest");
+        assert_eq!(args[1], "--config");
+        assert_eq!(args[2], expected_config.to_string_lossy().into_owned());
+    }
+
+    #[test]
+    fn non_crm_manifest_command_does_not_receive_registered_config() {
+        let executable = std::env::current_exe().unwrap();
+        let app = RegisteredApp {
+            id: "Tasker".to_string(),
+            name: "Tasker".to_string(),
+            executable_path: executable.to_string_lossy().into_owned(),
+            config_path: "tasker_config.json".to_string(),
+            plugin_api_version: Some(1),
+            allow_concurrent_tasks: false,
+        };
+
+        let (_, _, args) = build_app_manifest_command(&app);
+        let args = args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(args, vec!["--manifest"]);
+    }
 
     #[test]
     fn detects_versioned_process_plugin_manifests() {

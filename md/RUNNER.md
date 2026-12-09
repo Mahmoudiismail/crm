@@ -110,10 +110,10 @@ Tasker's `--start-date` argument is declared as a manifest date input and depend
 Runner renders external-app arguments from the executable's manifest. For a
 manifest argument declared as `list`, the UI must render a dropdown with an
 explicit empty option so an optional filter is not silently applied by the
-browser selecting the first item. Arguments depending on `--name` must evaluate
-all checked values when `--name` is a `multi_list`; inspecting only the first
-checkbox can hide filters for the selected report or show filters for an
-unselected report.
+browser selecting the first item. Dependencies whose parent is a `multi_list`
+must match any selected comma-separated value (for example, `tickets,leads`
+satisfies both Ticket and Lead status dependencies). Scalar parent arguments
+continue to use exact matching.
 
 Yasweb declares report-specific filter arguments with `depends_on: { "--name":
 [report names] }`. Cached options for a shared filter are merged across reports
@@ -132,4 +132,6 @@ required fields (such as task/profile identifiers) optional.
 
 ## CRM GUI status selection
 
-When a registered CRM executable uses a config with `gui: true`, Runner requests its live manifest when the External App form is opened. CRM authenticates with its configured credentials/token cache and reads `master/task-drop-down`. The form then shows a Ticket status multi-select when `--report` includes `tickets` (or `all`), and a separate Lead status multi-select when it includes `leads` (or `all`). The options are active status names sorted by the API order. Selected names are passed to CRM and resolved to status IDs before fetching. If GUI mode is disabled, these status controls are not included in the manifest. Keep the registered app's `config_path` correct because Runner passes it to CRM while retrieving the manifest.
+When a registered CRM executable uses a config with `gui: true`, Runner requests its live manifest when the External App form is opened. Runner resolves the executable relative to the Runner executable directory and resolves the registered `config_path` to an absolute path before passing it to CRM; this keeps the manifest probe on the same CRM config used by normal task execution. CRM authenticates with its configured credentials/token cache and reads `master/task-drop-down`. The form then shows a Ticket status multi-select when `--report` includes `tickets` (or `all`), and a separate Lead status multi-select when it includes `leads` (or `all`), including when both reports are selected. The options are active status names sorted by the API order. Selected names are passed to CRM and resolved to status IDs before fetching. Leaving a status selection empty means all active statuses for that report. If GUI mode is disabled, these status controls are not included in the manifest.
+
+For manual `runner_config.json` configuration, put the selected status names in the action's `args` map. Use comma-separated names for multiple selections, for example `"--ticket-status": "Open,Follow-up"` and `"--lead-status": "New,Follow-up"`. The names must match the active CRM dropdown labels (case-insensitive). These arguments are optional; omit them or use an empty value to fetch all active statuses. `--ticket-status` applies to `tickets`/ `all`, and `--lead-status` applies to `leads`/ `all`.
