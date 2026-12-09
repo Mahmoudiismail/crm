@@ -5,6 +5,41 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tracing::{info, trace};
 
+/// Remove report-only columns after all internal processing and email generation is complete.
+pub fn remove_columns_from_csv(output_file_path: &Path, excluded_headers: &[&str]) -> Result<()> {
+    let file = File::open(output_file_path)?;
+    let mut reader = crate::utils::build_csv_reader_from_reader(file);
+    let headers = reader.headers()?.clone();
+    let excluded = excluded_headers
+        .iter()
+        .map(|header| header.trim().to_ascii_lowercase())
+        .collect::<std::collections::HashSet<_>>();
+    let retained = headers
+        .iter()
+        .enumerate()
+        .filter_map(|(index, header)| {
+            (!excluded.contains(&header.trim().to_ascii_lowercase())).then_some(index)
+        })
+        .collect::<Vec<_>>();
+
+    let mut output = Vec::new();
+    output.extend_from_slice(b"\\xEF\\xBB\\xBF");
+    {
+        let mut writer = WriterBuilder::new().from_writer(&mut output);
+        writer.write_record(retained.iter().filter_map(|index| headers.get(*index)))?;
+        for result in reader.records() {
+            let record = result?;
+            writer.write_record(retained.iter().filter_map(|index| record.get(*index)))?;
+        }
+        writer.flush()?;
+    }
+
+    let content = String::from_utf8(output)
+        .map_err(|error| anyhow::anyhow!("Report CSV is not valid UTF-8: {error}"))?;
+    crm_tool::utils::atomic_write(output_file_path, &content)?;
+    Ok(())
+}
+
 pub fn write_processed_records(
     output_file_path: &Path,
     headers: Option<csv::StringRecord>,
