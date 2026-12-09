@@ -84,3 +84,33 @@ pub fn write_processed_records(
 
     Ok(Some(output_file_path.to_path_buf()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::remove_columns_from_csv;
+
+    #[test]
+    fn final_ticket_csv_hides_internal_columns_and_preserves_operational_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("final.csv");
+        std::fs::write(
+            &path,
+            "Ticket Id,Assignee,Ticket Type,Branch,Due Date,SLA TAT,Follow Up,Status\\nT1,agent,Inquiry,Main,2026-12-10,2h,call,Open\\n",
+        )
+        .unwrap();
+
+        remove_columns_from_csv(
+            &path,
+            &["Ticket Id", "Assignee", "Due Date", "SLA TAT", "Follow Up"],
+        )
+        .unwrap();
+
+        let mut reader = crate::utils::build_csv_reader_from_reader(
+            std::fs::File::open(&path).unwrap(),
+        );
+        let headers = reader.headers().unwrap().clone();
+        assert_eq!(headers.iter().collect::<Vec<_>>(), vec!["Ticket Type", "Branch", "Status"]);
+        let row = reader.records().next().unwrap().unwrap();
+        assert_eq!(row.iter().collect::<Vec<_>>(), vec!["Inquiry", "Main", "Open"]);
+    }
+}
