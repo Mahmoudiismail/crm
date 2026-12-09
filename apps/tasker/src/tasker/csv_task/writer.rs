@@ -36,10 +36,61 @@ pub fn remove_columns_from_csv(output_file_path: &Path, excluded_headers: &[&str
 
     // Windows does not allow replacing a file while its reader handle is still open.
     drop(reader);
-    let content = String::from_utf8(output)
-        .map_err(|error| anyhow::anyhow!("Report CSV is not valid UTF-8: {error}"))?;
-    crm_tool::utils::atomic_write(output_file_path, &content)?;
+    persist_csv_replacement(output_file_path, &output)?;
     Ok(())
+}
+
+fn persist_csv_replacement(output_file_path: &Path, contents: &[u8]) -> Result<()> {
+    let parent = output_file_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut temp_file = tempfile::NamedTempFile::new_in(parent)?;
+    temp_file.write_all(contents)?;
+    temp_file.flush()?;
+    temp_file.as_file().sync_all()?;
+
+    #[cfg(windows)]
+    {
+        // NamedTempFile::persist cannot replace an existing destination on Windows.
+        // Move the original aside first and restore it if the new file cannot be installed.
+        let backup_file = tempfile::NamedTempFile::new_in(parent)?;
+        let backup_path = backup_file.path().to_path_buf();
+        drop(backup_file);
+        std::fs::rename(output_file_path, &backup_path)?;
+
+        match temp_file.persist(output_file_path) {
+            Ok(_) => {
+                if let Err(error) = std::fs::remove_file(&backup_path) {
+                    tracing::warn!(
+                        "Could not remove temporary report backup {:?}: {}",
+                        backup_path,
+                        error
+                    );
+                }
+                Ok(())
+            }
+            Err(error) => {
+                if let Err(restore_error) = std::fs::rename(&backup_path, output_file_path) {
+                    anyhow::bail!(
+                        "Failed to replace report {:?}: {}; restoring the previous report also failed: {}",
+                        output_file_path,
+                        error.error,
+                        restore_error
+                    );
+                }
+                Err(error.error.into())
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        temp_file
+            .persist(output_file_path)
+            .map(|_| ())
+            .map_err(|error| error.error.into())
+    }
 }
 
 pub fn write_processed_records(
