@@ -125,7 +125,6 @@ fn get_manifest(
         if !ticket_statuses.is_empty() {
             arguments.push(
                 AppArg::new("--ticket-status", ArgType::MultiList)
-                    .required(true)
                     .options(ticket_statuses.iter().cloned())
                     .depends_on(std::collections::HashMap::from([(
                         "--report".to_string(),
@@ -136,7 +135,6 @@ fn get_manifest(
         if !lead_statuses.is_empty() {
             arguments.push(
                 AppArg::new("--lead-status", ArgType::MultiList)
-                    .required(true)
                     .options(lead_statuses.iter().cloned())
                     .depends_on(std::collections::HashMap::from([(
                         "--report".to_string(),
