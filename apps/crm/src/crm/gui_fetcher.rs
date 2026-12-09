@@ -135,11 +135,145 @@ impl GuiFetchContext {
     }
 }
 
+pub async fn load_status_options(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+) -> Result<HashMap<String, Vec<StatusOption>>> {
+    let context = GuiFetchContext { config };
+    load_status_options_with_context(client, &context).await
+}
+
+async fn load_status_options_with_context(
+    client: &reqwest::Client,
+    context: &GuiFetchContext,
+) -> Result<HashMap<String, Vec<StatusOption>>> {
+    let (base_url, account_id, application_id, timezone) = {
+        let cfg = context.config.lock().await;
+        (
+            cfg.base_url.clone(),
+            cfg.account_id.clone(),
+            cfg.application_id.clone(),
+            cfg.app_timezone_plus_minutes.clone(),
+        )
+    };
+    let url = format!("{}/master/task-drop-down", base_url.trim_end_matches('/'));
+    let mut token = context.token().await;
+    let mut response = send_get(
+        client, &url, &[], &account_id, &application_id, &timezone, &token,
+    )
+    .await
+    .context("Failed to request CRM task dropdown options")?;
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        token = context.refresh_token(client, &token).await?;
+        response = send_get(
+            client, &url, &[], &account_id, &application_id, &timezone, &token,
+        )
+        .await
+        .context("Failed to retry CRM task dropdown request after token refresh")?;
+    }
+    let status = response.status();
+    let body = response.text().await.context("Failed to read CRM task dropdown response")?;
+    if !status.is_success() {
+        anyhow::bail!("CRM task dropdown returned HTTP {}", status);
+    }
+    let payload: Value = serde_json::from_str(&body)
+        .context("CRM task dropdown returned invalid JSON")?;
+    if payload.get("statusCode").and_then(Value::as_u64) != Some(200) {
+        anyhow::bail!(
+            "CRM task dropdown did not report success: {}",
+            payload.get("message").and_then(Value::as_str).unwrap_or("unknown response")
+        );
+    }
+    let groups = payload.get("data").and_then(Value::as_array)
+        .context("CRM task dropdown response is missing data[]")?;
+
+    let mut ticket_groups = groups.iter().filter(|group| {
+        group.get("name").and_then(Value::as_str)
+            .is_some_and(|name| name.eq_ignore_ascii_case("status"))
+            && group.get("mode").and_then(Value::as_str).is_some_and(|mode| {
+                matches!(mode.to_ascii_lowercase().as_str(), "ticket" | "tickets" | "task")
+            })
+    }).collect::<Vec<_>>();
+    if ticket_groups.is_empty() {
+        ticket_groups = groups.iter().filter(|group| {
+            group.get("name").and_then(Value::as_str)
+                .is_some_and(|name| name.eq_ignore_ascii_case("status"))
+                && group.get("mode").and_then(Value::as_str)
+                    .is_some_and(|mode| mode.eq_ignore_ascii_case("call_logs"))
+        }).collect();
+    }
+
+    let lead_groups = groups.iter().filter(|group| {
+        group.get("name").and_then(Value::as_str)
+            .is_some_and(|name| name.eq_ignore_ascii_case("status"))
+            && group.get("mode").and_then(Value::as_str)
+                .is_some_and(|mode| mode.eq_ignore_ascii_case("lead"))
+    }).collect::<Vec<_>>();
+
+    let mut result = HashMap::new();
+    for (key, matching_groups) in [("tickets", ticket_groups), ("leads", lead_groups)] {
+        let mut values = Vec::new();
+        let mut seen_ids = HashSet::new();
+        for group in matching_groups {
+            let Some(items) = group.get("values").and_then(Value::as_array) else {
+                continue;
+            };
+            for item in items {
+                if item.get("is_active").and_then(Value::as_bool) != Some(true) {
+                    continue;
+                }
+                let Some(id) = item.get("id").and_then(Value::as_str)
+                    .filter(|id| !id.trim().is_empty()) else { continue; };
+                let Some(name) = item.get("name").and_then(Value::as_str)
+                    .filter(|name| !name.trim().is_empty()) else { continue; };
+                if !seen_ids.insert(id.to_string()) {
+                    continue;
+                }
+                values.push(StatusOption {
+                    id: id.to_string(),
+                    name: name.to_string(),
+                    order: item.get("order").and_then(Value::as_u64).unwrap_or(u64::MAX) as usize,
+                });
+            }
+        }
+        values.sort_by(|left, right| {
+            left.order.cmp(&right.order).then_with(|| left.name.cmp(&right.name))
+        });
+        result.insert(key.to_string(), values);
+    }
+    Ok(result)
+}
+
+fn resolve_selected_status_ids(
+    available: &[StatusOption],
+    selected_names: &[String],
+    report_name: &str,
+) -> Result<Vec<String>> {
+    if selected_names.is_empty() {
+        return Ok(available.iter().map(|status| status.id.clone()).collect());
+    }
+    let mut resolved = Vec::with_capacity(selected_names.len());
+    for selected in selected_names {
+        let matched = available.iter()
+            .find(|status| status.name.eq_ignore_ascii_case(selected.trim()))
+            .with_context(|| format!(
+                "Selected {} status '{}' is no longer available; refresh the Runner form",
+                report_name, selected
+            ))?;
+        if !resolved.contains(&matched.id) {
+            resolved.push(matched.id.clone());
+        }
+    }
+    Ok(resolved)
+}
+
 pub async fn fetch_reports(
     config: Arc<Mutex<AppConfig>>,
     client: &reqwest::Client,
     report_types: &[String],
     download_dir: &Path,
+    ticket_status_names: &[String],
+    lead_status_names: &[String],
 ) -> Result<Value> {
     if report_types.is_empty() || report_types.iter().any(|item| item == "none") {
         return Ok(Value::Object(Map::new()));
@@ -168,6 +302,9 @@ pub async fn fetch_reports(
         )
     };
     let context = GuiFetchContext { config };
+    let status_options = load_status_options_with_context(client, &context).await?;
+    let ticket_status_ids = resolve_selected_status_ids(status_options.get("tickets").map(Vec::as_slice).unwrap_or(&[]), ticket_status_names, "Ticket")?;
+    let lead_status_ids = resolve_selected_status_ids(status_options.get("leads").map(Vec::as_slice).unwrap_or(&[]), lead_status_names, "Lead")?;
     let mut results = Map::new();
 
     let selected = |name: &str| {
@@ -199,7 +336,7 @@ pub async fn fetch_reports(
                 "task/ticket",
                 TICKET_PAGE_SIZE,
                 query,
-                &TICKET_STATUS_IDS,
+                &ticket_status_ids,
                 true,
             )
             .await
@@ -241,7 +378,7 @@ pub async fn fetch_reports(
                 "task/lead",
                 LEAD_PAGE_SIZE,
                 query,
-                &LEAD_STATUS_IDS,
+                &lead_status_ids,
                 false,
             )
             .await
@@ -360,7 +497,7 @@ async fn fetch_all_statuses(
     endpoint: &str,
     page_size: usize,
     base_query: Vec<(String, String)>,
-    status_ids: &[&str],
+    status_ids: &[String],
     sort_follow_up: bool,
 ) -> Result<Vec<Value>> {
     let mut merged = Vec::new();
