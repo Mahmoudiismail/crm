@@ -283,7 +283,7 @@ mod tests {
         let lead_input = download_dir.join("lead_report_gui_test.csv");
         std::fs::write(
             &lead_input,
-            "Lead Id,Assignee,Team,Status\\nL1,alice,CRM Team,New\\nL2,bob,,New\\nL3,unknown,,New\\n",
+            "Lead Id,Assignee,Team,Status\nL1,alice,CRM Team,New\nL2,bob,,New\nL3,unknown,,New\n",
         )
         .unwrap();
         let users = HashMap::from([
