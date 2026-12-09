@@ -122,11 +122,12 @@ pub fn process_files(
             if !gui_team_is_set {
                 if let Some(start_dt) = parsed_start_date {
                     if let Some(created_idx) = created_at_idx {
-                    let created_val = record.get(created_idx).unwrap_or("").trim();
-                    if let Some(dt) = parse_created_at(created_val) {
-                        if dt < start_dt {
-                            total_filtered_rows += 1;
-                            continue;
+                        let created_val = record.get(created_idx).unwrap_or("").trim();
+                        if let Some(dt) = parse_created_at(created_val) {
+                            if dt < start_dt {
+                                total_filtered_rows += 1;
+                                continue;
+                            }
                         }
                     }
                 }
@@ -254,12 +255,13 @@ pub fn process_files(
             if !gui_team_is_set {
                 if let Some(start_dt) = filter_start_date_dt {
                     if let Some(created_dt) = created_at_idx
-                    .and_then(|idx| record.get(idx))
-                    .and_then(parse_created_at)
-                {
-                    if created_dt < start_dt {
-                        total_filtered_rows += 1;
-                        continue;
+                        .and_then(|idx| record.get(idx))
+                        .and_then(parse_created_at)
+                    {
+                        if created_dt < start_dt {
+                            total_filtered_rows += 1;
+                            continue;
+                        }
                     }
                 }
             }
