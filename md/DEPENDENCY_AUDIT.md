@@ -22,6 +22,10 @@ Use `cargo tree -p <package> -e normal --depth 1` to inspect a package's direct 
 - Tasker's `regex` dependency is declared under `[dev-dependencies]`: the only repository source use is an assertion in a unit test; production Tasker code does not depend on it.
 - These moves do not remove either crate from `Cargo.lock`; they remove them from the corresponding production dependency graphs. The workspace CI remains responsible for validating the manifests and lockfile.
 
+## Security advisory remediation (December 2026)
+
+- Direct workspace declarations of `serde_json` are pinned to the patched `1.0.157` baseline. The prior lockfile resolved `1.0.154`, which triggered three RustSec vulnerabilities in the CI audit. GitHub Actions refreshes `Cargo.lock` from the workspace manifests and verifies the resolved version.
+
 ## Core Infrastructure & Async Runtime
 
 | Dependency | Version | Reputation Summary |
