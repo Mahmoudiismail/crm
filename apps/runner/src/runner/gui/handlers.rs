@@ -1319,12 +1319,15 @@ mod manifest_registration_tests {
     #[test]
     fn crm_manifest_command_uses_absolute_executable_and_registered_config() {
         let executable = std::env::current_exe().unwrap();
-        let config = std::env::temp_dir().join("crm-config-test.json");
+        let executable_name = executable.file_name().unwrap().to_string_lossy();
+        let config = "crm_windows/config.json";
+        let expected_config =
+            crate::runner::engine::validation::resolve_relative_to_exe_dir(config);
         let app = RegisteredApp {
             id: "CRM".to_string(),
             name: "CRM".to_string(),
-            executable_path: executable.to_string_lossy().into_owned(),
-            config_path: config.to_string_lossy().into_owned(),
+            executable_path: executable_name.into_owned(),
+            config_path: config.to_string(),
             plugin_api_version: Some(1),
             allow_concurrent_tasks: false,
         };
@@ -1337,7 +1340,7 @@ mod manifest_registration_tests {
             .collect::<Vec<_>>();
         assert_eq!(args[0], "--manifest");
         assert_eq!(args[1], "--config");
-        assert_eq!(args[2], config.to_string_lossy().into_owned());
+        assert_eq!(args[2], expected_config.to_string_lossy().into_owned());
     }
 
     #[test]
