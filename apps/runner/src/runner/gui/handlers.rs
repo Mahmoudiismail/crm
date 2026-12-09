@@ -1337,7 +1337,7 @@ mod manifest_registration_tests {
             .collect::<Vec<_>>();
         assert_eq!(args[0], "--manifest");
         assert_eq!(args[1], "--config");
-        assert_eq!(args[2], config.to_string_lossy());
+        assert_eq!(args[2], config.to_string_lossy().into_owned());
     }
 
     #[test]
