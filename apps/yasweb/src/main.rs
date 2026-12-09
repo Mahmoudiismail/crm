@@ -1546,7 +1546,10 @@ mod tests_yasweb_finalization {
         let second_guard = TempDownloadDirGuard::new(second.clone());
         drop(first_guard);
 
-        assert!(!first.exists(), "failed invocation's temporary files must be removed");
+        assert!(
+            !first.exists(),
+            "failed invocation's temporary files must be removed"
+        );
         assert!(
             second.join("active.csv").exists(),
             "cleanup must not touch a concurrent invocation's files"

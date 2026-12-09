@@ -14,7 +14,6 @@ fn is_hidden_ticket_output_column(header: &str) -> bool {
     )
 }
 
-
 /// Build a per-process unique path for a generated email artifact.
 pub fn unique_email_artifact_path(bucket_name: &str, suffix: &str) -> PathBuf {
     let safe_name = bucket_name.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
@@ -72,7 +71,9 @@ pub fn generate_ticket_attachment(
                     || position_idx == Some(c_idx)
                     || skip_team_idx == Some(c_idx)
                     || month_idx == Some(c_idx)
-                    || headers.get(c_idx).is_some_and(is_hidden_ticket_output_column)
+                    || headers
+                        .get(c_idx)
+                        .is_some_and(is_hidden_ticket_output_column)
                 {
                     continue;
                 }
@@ -112,7 +113,9 @@ pub fn generate_ticket_attachment(
                     || position_idx == Some(c_idx)
                     || skip_team_idx == Some(c_idx)
                     || month_idx == Some(c_idx)
-                    || headers.get(c_idx).is_some_and(is_hidden_ticket_output_column)
+                    || headers
+                        .get(c_idx)
+                        .is_some_and(is_hidden_ticket_output_column)
                 {
                     continue;
                 }
@@ -135,12 +138,28 @@ mod tests {
 
     fn sample_ticket() -> (StringRecord, TicketRow) {
         let headers = StringRecord::from(vec![
-            "Ticket Id", "Assignee", "Ticket Type", "Due Date", "SLA TAT",
-            "Follow Up", "Position", "Team", "Month", "Is Exception",
+            "Ticket Id",
+            "Assignee",
+            "Ticket Type",
+            "Due Date",
+            "SLA TAT",
+            "Follow Up",
+            "Position",
+            "Team",
+            "Month",
+            "Is Exception",
         ]);
         let row = StringRecord::from(vec![
-            "T-1", "agent@example.test", "Inquiry", "2026-12-10", "2h",
-            "Call", "Position A", "Admissions", "Dec-2026", "No",
+            "T-1",
+            "agent@example.test",
+            "Inquiry",
+            "2026-12-10",
+            "2h",
+            "Call",
+            "Position A",
+            "Admissions",
+            "Dec-2026",
+            "No",
         ]);
         let ticket = TicketRow {
             original_row: row,
@@ -163,25 +182,58 @@ mod tests {
         let (headers, ticket) = sample_ticket();
 
         let csv_path = generate_ticket_attachment(
-            "Test", &[ticket.clone()], &headers, Some(9), Some(6), None, Some(8), true,
-        ).unwrap();
-        let mut reader = crate::utils::build_csv_reader_from_reader(
-            std::fs::File::open(&csv_path).unwrap(),
-        );
+            "Test",
+            &[ticket.clone()],
+            &headers,
+            Some(9),
+            Some(6),
+            None,
+            Some(8),
+            true,
+        )
+        .unwrap();
+        let mut reader =
+            crate::utils::build_csv_reader_from_reader(std::fs::File::open(&csv_path).unwrap());
         let csv_headers = reader.headers().unwrap().clone();
-        assert_eq!(csv_headers.iter().collect::<Vec<_>>(), vec!["Ticket Type", "Team"]);
+        assert_eq!(
+            csv_headers.iter().collect::<Vec<_>>(),
+            vec!["Ticket Type", "Team"]
+        );
         let csv_row = reader.records().next().unwrap().unwrap();
-        assert_eq!(csv_row.iter().collect::<Vec<_>>(), vec!["Inquiry", "Admissions"]);
+        assert_eq!(
+            csv_row.iter().collect::<Vec<_>>(),
+            vec!["Inquiry", "Admissions"]
+        );
         std::fs::remove_file(csv_path).unwrap();
 
         let xlsx_path = generate_ticket_attachment(
-            "Test", &[ticket], &headers, Some(9), Some(6), None, Some(8), false,
-        ).unwrap();
+            "Test",
+            &[ticket],
+            &headers,
+            Some(9),
+            Some(6),
+            None,
+            Some(8),
+            false,
+        )
+        .unwrap();
         let mut workbook = calamine::open_workbook_auto(&xlsx_path).unwrap();
         let sheet = workbook.worksheet_range_at(0).unwrap().unwrap();
-        let xlsx_headers = sheet.rows().next().unwrap().iter().map(ToString::to_string).collect::<Vec<_>>();
+        let xlsx_headers = sheet
+            .rows()
+            .next()
+            .unwrap()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
         assert_eq!(xlsx_headers, vec!["Ticket Type", "Team"]);
-        let xlsx_row = sheet.rows().nth(1).unwrap().iter().map(ToString::to_string).collect::<Vec<_>>();
+        let xlsx_row = sheet
+            .rows()
+            .nth(1)
+            .unwrap()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
         assert_eq!(xlsx_row, vec!["Inquiry", "Admissions"]);
         std::fs::remove_file(xlsx_path).unwrap();
         let _ = dir;

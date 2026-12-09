@@ -105,12 +105,17 @@ mod tests {
         )
         .unwrap();
 
-        let mut reader = crate::utils::build_csv_reader_from_reader(
-            std::fs::File::open(&path).unwrap(),
-        );
+        let mut reader =
+            crate::utils::build_csv_reader_from_reader(std::fs::File::open(&path).unwrap());
         let headers = reader.headers().unwrap().clone();
-        assert_eq!(headers.iter().collect::<Vec<_>>(), vec!["Ticket Type", "Branch", "Status"]);
+        assert_eq!(
+            headers.iter().collect::<Vec<_>>(),
+            vec!["Ticket Type", "Branch", "Status"]
+        );
         let row = reader.records().next().unwrap().unwrap();
-        assert_eq!(row.iter().collect::<Vec<_>>(), vec!["Inquiry", "Main", "Open"]);
+        assert_eq!(
+            row.iter().collect::<Vec<_>>(),
+            vec!["Inquiry", "Main", "Open"]
+        );
     }
 }

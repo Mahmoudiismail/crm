@@ -281,15 +281,24 @@ fn resolve_selected_branch_ids(
     selected_names: &[String],
 ) -> Result<Vec<String>> {
     let mut resolved = Vec::with_capacity(selected_names.len());
-    for selected in selected_names.iter().map(|value| value.trim()).filter(|value| !value.is_empty()) {
-        let branch = available.iter().find(|branch| {
-            branch.name.eq_ignore_ascii_case(selected)
-                || branch.id.eq_ignore_ascii_case(selected)
-                || (!branch.code.is_empty() && branch.code.eq_ignore_ascii_case(selected))
-        }).with_context(|| format!(
-            "Selected CRM branch '{}' is no longer available; refresh the Runner form",
-            selected
-        ))?;
+    for selected in selected_names
+        .iter()
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+    {
+        let branch = available
+            .iter()
+            .find(|branch| {
+                branch.name.eq_ignore_ascii_case(selected)
+                    || branch.id.eq_ignore_ascii_case(selected)
+                    || (!branch.code.is_empty() && branch.code.eq_ignore_ascii_case(selected))
+            })
+            .with_context(|| {
+                format!(
+                    "Selected CRM branch '{}' is no longer available; refresh the Runner form",
+                    selected
+                )
+            })?;
         if !resolved.contains(&branch.id) {
             resolved.push(branch.id.clone());
         }
@@ -627,7 +636,11 @@ pub async fn fetch_reports(
             info!(
                 "GUI API fetched {} lead records across {} selected branches and selected statuses",
                 leads.len(),
-                if branch_ids.is_empty() { "all".to_string() } else { branch_ids.len().to_string() }
+                if branch_ids.is_empty() {
+                    "all".to_string()
+                } else {
+                    branch_ids.len().to_string()
+                }
             );
             if download_csv {
                 write_lead_csv(download_dir, &leads, &from_date, &to_date).await?;
@@ -1777,13 +1790,19 @@ mod status_option_tests {
         assert_eq!(
             super::resolve_selected_branch_ids(
                 &branches,
-                &["nzh".to_string(), "DSFMC-Basateen".to_string(), "branch-1".to_string()],
+                &[
+                    "nzh".to_string(),
+                    "DSFMC-Basateen".to_string(),
+                    "branch-1".to_string()
+                ],
             )
             .unwrap(),
             vec!["branch-1".to_string(), "branch-2".to_string()]
         );
         assert!(super::resolve_selected_branch_ids(&branches, &["missing".to_string()]).is_err());
-        assert!(super::resolve_selected_branch_ids(&branches, &[]).unwrap().is_empty());
+        assert!(super::resolve_selected_branch_ids(&branches, &[])
+            .unwrap()
+            .is_empty());
     }
 
     #[test]

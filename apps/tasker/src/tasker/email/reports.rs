@@ -56,8 +56,11 @@ pub fn generate_leads_report(
         .enumerate()
         .filter_map(|(index, header)| {
             let normalized = header.trim().to_ascii_lowercase();
-            (!matches!(normalized.as_str(), "lead id" | "assignee" | "updated at" | "follow up"))
-                .then_some(index)
+            (!matches!(
+                normalized.as_str(),
+                "lead id" | "assignee" | "updated at" | "follow up"
+            ))
+            .then_some(index)
         })
         .collect::<Vec<_>>();
 
@@ -103,7 +106,11 @@ pub fn generate_leads_report(
     }
 
     for (column_index, source_index) in output_columns.iter().enumerate() {
-        worksheet.write_string(0, column_index as u16, headers.get(*source_index).unwrap_or(""))?;
+        worksheet.write_string(
+            0,
+            column_index as u16,
+            headers.get(*source_index).unwrap_or(""),
+        )?;
     }
 
     let unique_id = std::time::SystemTime::now()
@@ -160,7 +167,10 @@ mod tests {
         assert_eq!(rows.len(), 3, "header plus two eligible leads expected");
         let headers = rows[0].iter().map(ToString::to_string).collect::<Vec<_>>();
         assert!(!headers.iter().any(|header| {
-            matches!(header.to_ascii_lowercase().as_str(), "lead id" | "assignee" | "updated at" | "follow up")
+            matches!(
+                header.to_ascii_lowercase().as_str(),
+                "lead id" | "assignee" | "updated at" | "follow up"
+            )
         }));
         assert!(headers.iter().any(|header| header == "Branch"));
         assert!(headers.iter().any(|header| header == "Status"));
