@@ -23,6 +23,7 @@ crm.exe [--report <REPORTS>] [--config <PATH>] [--start-date <DATE>] [--end-date
 - --custom-download-folder PATH overrides the download folder for this run; it does not persist the override.
 - --ticket-status NAMES selects comma-separated active Ticket status names in GUI mode. Runner exposes this multi-select only when Tickets are selected.
 - --lead-status NAMES selects comma-separated active Lead status names in GUI mode. Runner exposes this multi-select only when Leads are selected.
+- --branch NAMES selects comma-separated active CRM branch names, codes, or IDs in GUI mode. Runner exposes this as a multi-select with Select All and Clear All actions; omitting it or clearing all selections preserves the all-branches behavior. A legacy single branch value remains supported.
 - In direct GUI-mode CLI use, omitting a status argument fetches all active statuses for that report.
 - --manifest is a hidden integration option; in GUI mode it loads live status options using the registered CRM config.
 
