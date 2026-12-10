@@ -1,0 +1,903 @@
+[2026-12-10T23:58:45.431226700+03:00] ==================================================
+[2026-12-10T23:58:45.431226700+03:00] TASK INITIATED: report callcenter (ID: report_callcenter)
+[2026-12-10T23:58:45.431226700+03:00] ==================================================
+[2026-12-10T23:58:45.434647500+03:00] Initializing task execution...
+[2026-12-10T23:58:45.434752100+03:00] Task execution started; scheduled_time=2026-12-10T20:58:45.431161400+00:00, actual_start_time=2026-12-10T20:58:45.434747200+00:00
+[2026-12-10T23:58:45.434867+03:00] Waiting for exclusive lock on app 'CRM'...
+[2026-12-10T23:58:45.436033900+03:00] Acquired exclusive lock on app 'CRM'.
+[2026-12-10T23:58:46.578524800+03:00] Resolved date period for app 'CRM' at 2026-12-10T20:58:45.431161400+00:00: start_expression='2026-10-01', end_expression='today', periods=2026-10-01 -> 2026-12-10
+[2026-12-10T23:58:47.728066400+03:00] Resolved date arguments for app 'CRM': start_arg=Some("--start-date"), start_date=2026-10-01, end_arg=Some("--end-date"), end_date=2026-12-10
+[2026-12-10T23:58:47.728327+03:00] --------------------------------------------------
+[2026-12-10T23:58:47.728453100+03:00] >>> EXECUTING ACTION: external app 'CRM' (C:\Users\Rayacorp21\Downloads\runner_windows\crm_windows\crm.exe)
+[2026-12-10T23:58:47.728619900+03:00] --------------------------------------------------
+[2026-12-10T23:58:52.458377600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.092090700+03:00  INFO ThreadId(01) crm: Loaded config: AppConfig {
+[2026-12-10T23:58:52.458397200+03:00] STDOUT:     region: "ap-south-1",
+[2026-12-10T23:58:52.458400600+03:00] STDOUT:     user_pool_id: "ap-south-1_wjZE70ShT",
+[2026-12-10T23:58:52.458404400+03:00] STDOUT:     client_id: "i7g0t35boqicb1tdc4rgthk6",
+[2026-12-10T23:58:52.458407200+03:00] STDOUT:     username: "***REDACTED***",
+[2026-12-10T23:58:52.458409800+03:00] STDOUT:     password: "***REDACTED***",
+[2026-12-10T23:58:52.458430500+03:00] STDOUT:     no_verify_ssl: true,
+[2026-12-10T23:58:52.458435800+03:00] STDOUT:     remember_secrets: true,
+[2026-12-10T23:58:52.458439400+03:00] STDOUT:     email: "Mahmoud_iismail@rayacx.com",
+[2026-12-10T23:58:52.458442700+03:00] STDOUT:     from_date: "2026-12-10",
+[2026-12-10T23:58:52.458446100+03:00] STDOUT:     calls_from_date: "2026-08-01",
+[2026-12-10T23:58:52.458449400+03:00] STDOUT:     to_date: "2026-12-31",
+[2026-12-10T23:58:52.458453+03:00] STDOUT:     download_csv: true,
+[2026-12-10T23:58:52.458457+03:00] STDOUT:     gui: true,
+[2026-12-10T23:58:52.458460500+03:00] STDOUT:     ticket_page_size: 10000,
+[2026-12-10T23:58:52.458465+03:00] STDOUT:     account_id: "233b5ff5-8aff-4445-815b-39d7916a1d46",
+[2026-12-10T23:58:52.458468300+03:00] STDOUT:     report_date_range_days: 30,
+[2026-12-10T23:58:52.458471400+03:00] STDOUT:     application_id: "83921976-97dd-4679-9b36-ee936ecf50d1",
+[2026-12-10T23:58:52.458474700+03:00] STDOUT:     app_timezone_plus_minutes: "180",
+[2026-12-10T23:58:52.458477900+03:00] STDOUT:     base_url: "https://crm.fakeeh.care/medi-crm/vault/v1/",
+[2026-12-10T23:58:52.458480300+03:00] STDOUT:     scheduled_time: "01:00",
+[2026-12-10T23:58:52.458482800+03:00] STDOUT:     custom_download_folder: None,
+[2026-12-10T23:58:52.458485100+03:00] STDOUT:     recent_download_window_seconds: 1,
+[2026-12-10T23:58:52.458487400+03:00] STDOUT:     retention_days: Some(
+[2026-12-10T23:58:52.458489500+03:00] STDOUT:         30,
+[2026-12-10T23:58:52.458491600+03:00] STDOUT:     ),
+[2026-12-10T23:58:52.458494+03:00] STDOUT:     access_token: "***REDACTED***",
+[2026-12-10T23:58:52.458496500+03:00] STDOUT:     access_token_expiry: "2026-12-10T21:58:46.507623400+00:00",
+[2026-12-10T23:58:52.458498700+03:00] STDOUT:     id_token: "***REDACTED***",
+[2026-12-10T23:58:52.458503100+03:00] STDOUT:     refresh_token: "***REDACTED***",
+[2026-12-10T23:58:52.458505600+03:00] STDOUT:     token_timestamp: "***REDACTED***",
+[2026-12-10T23:58:52.458518+03:00] STDOUT:     dynamic_to_date: false,
+[2026-12-10T23:58:52.458520600+03:00] STDOUT:     dynamic_calls_from_date: false,
+[2026-12-10T23:58:52.458522800+03:00] STDOUT:     log_stdout_level: "TRACE",
+[2026-12-10T23:58:52.458525300+03:00] STDOUT:     log_file_level: "ERROR",
+[2026-12-10T23:58:52.458527500+03:00] STDOUT: }
+[2026-12-10T23:58:52.458529700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.094681+03:00  INFO ThreadId(01) crm: ==================================================
+[2026-12-10T23:58:52.458533400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.094696700+03:00  INFO ThreadId(01) crm: CRM - One-shot run started
+[2026-12-10T23:58:52.458536300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.094706500+03:00  INFO ThreadId(01) crm: ==================================================
+[2026-12-10T23:58:52.458539700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.094771500+03:00 TRACE ThreadId(01) crm_app::crm: Runtime fields finalized: from_date=2026-10-01, to_date=2026-12-10
+[2026-12-10T23:58:52.458543200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.094906700+03:00  INFO ThreadId(01) crm_app::crm: Ensuring authentication...
+[2026-12-10T23:58:52.458546500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.094947200+03:00  INFO ThreadId(01) crm_app::crm::auth: Cached token still valid (expires 2026-12-10 21:58:46.507623400 +00:00)
+[2026-12-10T23:58:52.458549900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.094978700+03:00 TRACE ThreadId(01) crm_app::crm: Authentication successful.
+[2026-12-10T23:58:52.458552700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.104717+03:00  INFO ThreadId(01) crm_app::crm::config: Config saved to C:\Users\Rayacorp21\Downloads\runner_windows\crm_windows\config.json
+[2026-12-10T23:58:52.458556200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.104784100+03:00  INFO ThreadId(01) crm_app::crm: Using default download folder: "C:\\Users\\Rayacorp21\\Downloads\\runner_windows\\crm_windows\\Downloads"
+[2026-12-10T23:58:52.458559600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.105674100+03:00  INFO ThreadId(01) crm_app::crm: Fetching reports for type: ["tickets", "leads"]
+[2026-12-10T23:58:52.458597+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.105936400+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: checkout waiting for idle connection: ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458599900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.106055200+03:00 TRACE ThreadId(01) hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("https"), host=Some("crm.fakeeh.care"), port=None
+[2026-12-10T23:58:52.458602700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.162069300+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::connect::http: connecting to 172.16.1.98:443
+[2026-12-10T23:58:52.458606300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.163431200+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::connect::http: connected to 172.16.1.98:443
+[2026-12-10T23:58:52.458610100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.237905100+03:00 TRACE ThreadId(01) hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+[2026-12-10T23:58:52.458613+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.237977600+03:00 TRACE ThreadId(01) hyper_util::client::legacy::client: waiting for connection to be ready
+[2026-12-10T23:58:52.458615600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.238134300+03:00 TRACE ThreadId(01) hyper_util::client::legacy::client: connection is ready
+[2026-12-10T23:58:52.458618600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.238192800+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: checkout dropped for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458621900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.269995400+03:00 TRACE ThreadId(08) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458624500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.270073800+03:00 DEBUG ThreadId(08) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458627200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.270881+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458630+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.270941400+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458632400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.291075500+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458635200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.291148700+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458638+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.291448300+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458640400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.291475800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458642800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.354626100+03:00 TRACE ThreadId(03) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458645500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.354703700+03:00 DEBUG ThreadId(03) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458648300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.354714600+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=32398
+[2026-12-10T23:58:52.458651600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.356343900+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458654100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.356393600+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458656700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.402803+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458659100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.402876+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458661600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.402946+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=6912
+[2026-12-10T23:58:52.458667100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.403292600+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458669700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.403322700+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458672100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.456027700+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458674500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.456104+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458677+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.456178600+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458679500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.456269700+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458681900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.456294800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458684600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.506952700+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458686900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.507022800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458689300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.507089700+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=4269
+[2026-12-10T23:58:52.458692100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.507324500+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458694600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.507340900+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458697+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.656396300+03:00 TRACE ThreadId(05) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458699400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.656463300+03:00 DEBUG ThreadId(05) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458701800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.657369+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=393743
+[2026-12-10T23:58:52.458704500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.674992900+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458706900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.675075+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458709500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.731668400+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458711900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.731748800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458714400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.731831500+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=12539
+[2026-12-10T23:58:52.458716800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.732240200+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458722100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.732265900+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458724500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.786131900+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458727100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.786218300+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458729800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.786334600+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=16684
+[2026-12-10T23:58:52.458732200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.786869400+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458734600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.786904100+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458737+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.853871+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458739400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.853965300+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458741800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.854177200+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=105482
+[2026-12-10T23:58:52.458762300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.857792500+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458765100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:48.857870200+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458767900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.009507200+03:00 TRACE ThreadId(08) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458770300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.009588300+03:00 DEBUG ThreadId(08) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458772900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.010371100+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=343408
+[2026-12-10T23:58:52.458777600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.024264+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458780100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.024340800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458782500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.095815500+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458784900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.095908500+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458787300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.096100400+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=50190
+[2026-12-10T23:58:52.458802400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.097887300+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458804900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.097950500+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458807300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.168409500+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458809700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.168476100+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458812100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.168588400+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=38010
+[2026-12-10T23:58:52.458823200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.169884300+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458825900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.169931300+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458828500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.234494900+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458830900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.234575900+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458833300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.234656300+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=4199
+[2026-12-10T23:58:52.458835800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.235010300+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458838200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.235042400+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458840700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.283465700+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458843+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.283553+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458845600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.283646+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458848+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.283726600+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458852800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.283741400+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458855200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.329568400+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458857600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.329652700+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458860+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.329715200+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458862300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.329784400+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458864900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.329798200+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458867300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.375370+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458872300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.375456300+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458874800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.375530100+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458877200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.375598500+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458879500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.375612900+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458881900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.424979600+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458884300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.425067800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458886900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.425137200+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458889300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.425204+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458893800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.425218900+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458896300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.476334500+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458898700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.476406400+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458901100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.476510700+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=20791
+[2026-12-10T23:58:52.458904100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.477246200+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458906500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.477293100+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458908900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.530492400+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458911300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.530566900+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458913600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.530639400+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458916100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.530712600+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458918700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.530727100+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458921200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.575388700+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458923600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.575455500+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458926+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.575517200+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458928300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.575582500+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458930700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.575596200+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458933+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.620153200+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458935300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.620227300+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458937600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.620291500+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458940+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.620375100+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458942300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.620394800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458944700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.668820+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458947100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.668900800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458949500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.668981100+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=4253
+[2026-12-10T23:58:52.458952300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.669272600+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458954700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.669399200+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458957100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.716374+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458959500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.716458100+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458961900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.716523700+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458964300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.716604200+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458966900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.716620800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458969300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.760106+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458971800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.760203+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458974300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.760290100+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458976700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.760368+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458979300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.760399+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458982+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.809587+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458984300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.809649300+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.458986700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.809712800+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/ticket offset=0 limit=10000 status=200 OK response_bytes=111
+[2026-12-10T23:58:52.458989100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.809782700+03:00  INFO ThreadId(01) crm_app::crm::gui_fetcher: GUI API fetched 248 ticket records across 6 selected branches and selected statuses
+[2026-12-10T23:58:52.458992100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.870247800+03:00  INFO ThreadId(01) crm_app::crm::gui_fetcher: Wrote GUI API report: C:\Users\Rayacorp21\Downloads\runner_windows\crm_windows\Downloads\ticket_report_gui_2026_10_01_2026_12_10_20261210_235849_856071300.csv
+[2026-12-10T23:58:52.458995500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.876342600+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.458998+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.876398700+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459000200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.942038500+03:00 TRACE ThreadId(05) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459002600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.942109100+03:00 DEBUG ThreadId(05) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459005+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.942351100+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=126324
+[2026-12-10T23:58:52.459007200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.947056400+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459009600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:49.947118700+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459012+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.000354200+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459014400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.000427900+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459016800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.000535100+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=35537
+[2026-12-10T23:58:52.459019200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.002119200+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459021600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.002178200+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459024+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.603485800+03:00 TRACE ThreadId(03) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459041500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.603565600+03:00 DEBUG ThreadId(03) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459044300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.609016800+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=3019284
+[2026-12-10T23:58:52.459046700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.736977800+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459049100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.737066400+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459051500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.782750600+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459053900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.782837400+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459058800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.782912600+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=3606
+[2026-12-10T23:58:52.459061600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.783950800+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459064100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:50.784004+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459066900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:51.273525900+03:00 TRACE ThreadId(05) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459069300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:51.273604800+03:00 DEBUG ThreadId(05) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459090500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:51.277546+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=2133176
+[2026-12-10T23:58:52.459093400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:51.364823400+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459095900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:51.364909800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459098300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:51.867765900+03:00 TRACE ThreadId(08) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459100700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:51.867848300+03:00 DEBUG ThreadId(08) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459105200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:51.872691400+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=2895448
+[2026-12-10T23:58:52.459107600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.029982700+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459110300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.030063+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459115300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.072502100+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459117800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.072579200+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459120200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.072652700+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=110
+[2026-12-10T23:58:52.459125300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.072735700+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459127800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.072760200+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459132700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.109296600+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459135100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.109373700+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459137500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.109479400+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=110
+[2026-12-10T23:58:52.459139900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.109560300+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459142300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.109574900+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459144700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.151217+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459147100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.151298500+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459149600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.151366400+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=110
+[2026-12-10T23:58:52.459152+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.151433800+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459154300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.151447200+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459156700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.187128800+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459159100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.187212700+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459161500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.187286100+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=7140
+[2026-12-10T23:58:52.459163800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.187539300+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459166200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.187562300+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459168800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.228489400+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459171500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.228557800+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459174+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.228641100+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=10471
+[2026-12-10T23:58:52.459176700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.229035300+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: take? ("https", crm.fakeeh.care): expiration = Some(90s)
+[2026-12-10T23:58:52.459179100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.229063600+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: reuse idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459181500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.264273900+03:00 TRACE ThreadId(01) hyper_util::client::legacy::pool: put; add idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459183900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.264376900+03:00 DEBUG ThreadId(01) hyper_util::client::legacy::pool: pooling idle connection for ("https", crm.fakeeh.care)
+[2026-12-10T23:58:52.459186300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.264446900+03:00 DEBUG ThreadId(01) crm_app::crm::gui_fetcher: GUI API task/lead offset=0 limit=1000 status=200 OK response_bytes=110
+[2026-12-10T23:58:52.459188700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.264652900+03:00  INFO ThreadId(01) crm_app::crm::gui_fetcher: GUI API fetched 2144 lead records across 6 selected branches and selected statuses
+[2026-12-10T23:58:52.459191500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.318501600+03:00  INFO ThreadId(01) crm_app::crm::gui_fetcher: Wrote GUI API report: C:\Users\Rayacorp21\Downloads\runner_windows\crm_windows\Downloads\lead_report_gui_2026_10_01_2026_12_10_20261210_235852_300975000.csv
+[2026-12-10T23:58:52.459194200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.446986400+03:00 TRACE ThreadId(01) crm_app::crm: Fetch reports results received.
+[2026-12-10T23:58:52.459197600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.447787100+03:00 DEBUG ThreadId(01) crm_app::crm::config: Config unchanged, skipping file write
+[2026-12-10T23:58:52.459200600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.448078900+03:00  INFO ThreadId(01) crm: CRM - One-shot run completed successfully
+[2026-12-10T23:58:52.459203100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:52.448114400+03:00 TRACE ThreadId(05) hyper_util::client::legacy::pool: pool closed, canceling idle interval
+[2026-12-10T23:58:52.459634100+03:00] Main pipeline completed. Executing post run steps...
+[2026-12-10T23:58:52.460024400+03:00] Waiting for exclusive lock on app 'Tasker'...
+[2026-12-10T23:58:52.460148800+03:00] Acquired exclusive lock on app 'Tasker'.
+[2026-12-10T23:58:53.667333+03:00] --------------------------------------------------
+[2026-12-10T23:58:53.667505300+03:00] >>> EXECUTING ACTION: external app 'Tasker' (C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\tasker.exe)
+[2026-12-10T23:58:53.667668200+03:00] --------------------------------------------------
+[2026-12-10T23:58:56.733003200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.037824900+03:00  INFO ThreadId(01) crm_tool::script_manager: Reusing existing persistent script at "C:\\Users\\Rayacorp21\\Downloads\\runner_windows\\tasker_windows\\scripts\\Email\\outlook_mail.ps1" (Generator hash unchanged)
+[2026-12-10T23:58:56.733032100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.042439200+03:00  INFO ThreadId(01) crm_tool::script_manager: Reusing existing persistent script at "C:\\Users\\Rayacorp21\\Downloads\\runner_windows\\tasker_windows\\scripts\\Dashboard Updater\\dashboard_updater.ps1" (Generator hash unchanged)
+[2026-12-10T23:58:56.733044800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.043948700+03:00  INFO ThreadId(01) crm_tool::script_manager: Reusing existing persistent script at "C:\\Users\\Rayacorp21\\Downloads\\runner_windows\\tasker_windows\\scripts\\Department Split\\department_split.ps1" (Generator hash unchanged)
+[2026-12-10T23:58:56.733051300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.045394+03:00  INFO ThreadId(01) crm_tool::script_manager: Reusing existing persistent script at "C:\\Users\\Rayacorp21\\Downloads\\runner_windows\\tasker_windows\\scripts\\CRM Open Sohail\\slicer_extract_2026-11-15_02-14-58.ps1" (Generator hash unchanged)
+[2026-12-10T23:58:56.733062400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.046818600+03:00  INFO ThreadId(01) crm_tool::script_manager: Reusing existing persistent script at "C:\\Users\\Rayacorp21\\Downloads\\runner_windows\\tasker_windows\\scripts\\OPD Analysis\\opd_analysis_email.ps1" (Generator hash unchanged)
+[2026-12-10T23:58:56.733067200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.048077500+03:00  INFO ThreadId(01) crm_tool::script_manager: Reusing existing persistent script at "C:\\Users\\Rayacorp21\\Downloads\\runner_windows\\tasker_windows\\scripts\\Sat Figures\\sat_figures_email.ps1" (Generator hash unchanged)
+[2026-12-10T23:58:56.733074400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.048221700+03:00  INFO ThreadId(01) tasker: Tasker started.
+[2026-12-10T23:58:56.733078800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.049108600+03:00  INFO ThreadId(01) tasker: Loaded config: TaskerConfig {
+[2026-12-10T23:58:56.733083500+03:00] STDOUT:     tasks: [
+[2026-12-10T23:58:56.733086700+03:00] STDOUT:         CsvAnalysis(
+[2026-12-10T23:58:56.733089900+03:00] STDOUT:             CsvAnalysisConfig {
+[2026-12-10T23:58:56.733101300+03:00] STDOUT:                 download_path: "../crm_windows/Downloads",
+[2026-12-10T23:58:56.733108300+03:00] STDOUT:                 users_file: "./task1/users.csv",
+[2026-12-10T23:58:56.733118100+03:00] STDOUT:                 assignment_settings_file: "./task1/assignments.csv",
+[2026-12-10T23:58:56.733121700+03:00] STDOUT:                 minutes_ago: 10,
+[2026-12-10T23:58:56.733125500+03:00] STDOUT:                 start_date: Some(
+[2026-12-10T23:58:56.733128700+03:00] STDOUT:                     "01-Jan-2026",
+[2026-12-10T23:58:56.733132500+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733135400+03:00] STDOUT:                 exclude_branches: [
+[2026-12-10T23:58:56.733139100+03:00] STDOUT:                     "Dr. Soliman Fakeeh Hospital Madinah",
+[2026-12-10T23:58:56.733143+03:00] STDOUT:                     "Medical Fakeeh",
+[2026-12-10T23:58:56.733147900+03:00] STDOUT:                     "Fakeeh Home Health Care - Jeddah",
+[2026-12-10T23:58:56.733151700+03:00] STDOUT:                     "Fakeeh Home Health Care - Riyadh",
+[2026-12-10T23:58:56.733155200+03:00] STDOUT:                     "Fakeeh Home Health Care - Makkah",
+[2026-12-10T23:58:56.733158900+03:00] STDOUT:                     "Fakeeh Home Health Care - Madinah",
+[2026-12-10T23:58:56.733162400+03:00] STDOUT:                     "Fakeeh Home Health Care - Dammam",
+[2026-12-10T23:58:56.733165700+03:00] STDOUT:                     "Fakeeh Home Health Care - Abha",
+[2026-12-10T23:58:56.733169900+03:00] STDOUT:                 ],
+[2026-12-10T23:58:56.733173100+03:00] STDOUT:                 exclude_categories: [
+[2026-12-10T23:58:56.733176300+03:00] STDOUT:                     "incomplete reservation",
+[2026-12-10T23:58:56.733179800+03:00] STDOUT:                     "Incomplete Reservation",
+[2026-12-10T23:58:56.733183400+03:00] STDOUT:                 ],
+[2026-12-10T23:58:56.733187+03:00] STDOUT:                 category_exceptions: Some(
+[2026-12-10T23:58:56.733190300+03:00] STDOUT:                     [
+[2026-12-10T23:58:56.733193400+03:00] STDOUT:                         CategoryException {
+[2026-12-10T23:58:56.733197100+03:00] STDOUT:                             category: "incomplete reservation",
+[2026-12-10T23:58:56.733200500+03:00] STDOUT:                             branch: Some(
+[2026-12-10T23:58:56.733204100+03:00] STDOUT:                                 "Dr. Soliman Fakeeh Hospital Jeddah",
+[2026-12-10T23:58:56.733207700+03:00] STDOUT:                             ),
+[2026-12-10T23:58:56.733211100+03:00] STDOUT:                             team: Some(
+[2026-12-10T23:58:56.733214700+03:00] STDOUT:                                 "Incomplete Reservation",
+[2026-12-10T23:58:56.733220300+03:00] STDOUT:                             ),
+[2026-12-10T23:58:56.733223800+03:00] STDOUT:                         },
+[2026-12-10T23:58:56.733228+03:00] STDOUT:                         CategoryException {
+[2026-12-10T23:58:56.733231600+03:00] STDOUT:                             category: "Incomplete Reservation",
+[2026-12-10T23:58:56.733234800+03:00] STDOUT:                             branch: Some(
+[2026-12-10T23:58:56.733238100+03:00] STDOUT:                                 "Dr. Soliman Fakeeh Hospital Jeddah",
+[2026-12-10T23:58:56.733241800+03:00] STDOUT:                             ),
+[2026-12-10T23:58:56.733245700+03:00] STDOUT:                             team: Some(
+[2026-12-10T23:58:56.733249300+03:00] STDOUT:                                 "Incomplete Reservation",
+[2026-12-10T23:58:56.733253100+03:00] STDOUT:                             ),
+[2026-12-10T23:58:56.733256700+03:00] STDOUT:                         },
+[2026-12-10T23:58:56.733260300+03:00] STDOUT:                     ],
+[2026-12-10T23:58:56.733263700+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733267200+03:00] STDOUT:                 output_file: "./results.csv",
+[2026-12-10T23:58:56.733270600+03:00] STDOUT:                 email_config: Some(
+[2026-12-10T23:58:56.733274+03:00] STDOUT:                     EmailConfig {
+[2026-12-10T23:58:56.733277500+03:00] STDOUT:                         team_mapping_file: "./task1/teams.csv",
+[2026-12-10T23:58:56.733281300+03:00] STDOUT:                         body_template_file: Some(
+[2026-12-10T23:58:56.733285400+03:00] STDOUT:                             "./task1/email_template.html",
+[2026-12-10T23:58:56.733289100+03:00] STDOUT:                         ),
+[2026-12-10T23:58:56.733292700+03:00] STDOUT:                         initial_cc: "aaabdulhamid@fakeeh.care; sabduallahali@fakeeh.care;",
+[2026-12-10T23:58:56.733296400+03:00] STDOUT:                         ending_cc: "Adel_TGomaa@rayacx.com; mahmoud_iismail@rayacx.com;",
+[2026-12-10T23:58:56.733327800+03:00] STDOUT:                         send_emails: Some(
+[2026-12-10T23:58:56.733332400+03:00] STDOUT:                             true,
+[2026-12-10T23:58:56.733336+03:00] STDOUT:                         ),
+[2026-12-10T23:58:56.733339800+03:00] STDOUT:                         default_to_email: "mahmoud_iismail@rayacx.com",
+[2026-12-10T23:58:56.733343500+03:00] STDOUT:                         send_per_team_all_branches: [
+[2026-12-10T23:58:56.733347500+03:00] STDOUT:                             "PRE-AUTHORIZATION",
+[2026-12-10T23:58:56.733360200+03:00] STDOUT:                             "Fakeeh tech / mobile app development",
+[2026-12-10T23:58:56.733364+03:00] STDOUT:                             "Information Technology / IT Support",
+[2026-12-10T23:58:56.733367600+03:00] STDOUT:                         ],
+[2026-12-10T23:58:56.733371100+03:00] STDOUT:                         send_per_branch_branches: [
+[2026-12-10T23:58:56.733374400+03:00] STDOUT:                             "DSFMC-Nuzha",
+[2026-12-10T23:58:56.733378200+03:00] STDOUT:                             "DSFMC-Basateen",
+[2026-12-10T23:58:56.733381800+03:00] STDOUT:                             "executive clinic",
+[2026-12-10T23:58:56.733386+03:00] STDOUT:                             "DSFMC-Awali",
+[2026-12-10T23:58:56.733389600+03:00] STDOUT:                         ],
+[2026-12-10T23:58:56.733393900+03:00] STDOUT:                         send_per_team_branches: Some(
+[2026-12-10T23:58:56.733400200+03:00] STDOUT:                             [
+[2026-12-10T23:58:56.733403800+03:00] STDOUT:                                 "Dr. Soliman Fakeeh Hospital Jeddah",
+[2026-12-10T23:58:56.733407800+03:00] STDOUT:                             ],
+[2026-12-10T23:58:56.733411300+03:00] STDOUT:                         ),
+[2026-12-10T23:58:56.733415200+03:00] STDOUT:                         send_call_center: Some(
+[2026-12-10T23:58:56.733421300+03:00] STDOUT:                             false,
+[2026-12-10T23:58:56.733424900+03:00] STDOUT:                         ),
+[2026-12-10T23:58:56.733428400+03:00] STDOUT:                         send_exceptions: Some(
+[2026-12-10T23:58:56.733434500+03:00] STDOUT:                             false,
+[2026-12-10T23:58:56.733438100+03:00] STDOUT:                         ),
+[2026-12-10T23:58:56.733441700+03:00] STDOUT:                         indentation_spaces: Some(
+[2026-12-10T23:58:56.733447600+03:00] STDOUT:                             4,
+[2026-12-10T23:58:56.733451300+03:00] STDOUT:                         ),
+[2026-12-10T23:58:56.733455100+03:00] STDOUT:                         save_attachment_as_csv: None,
+[2026-12-10T23:58:56.733461300+03:00] STDOUT:                         save_email_as_html: None,
+[2026-12-10T23:58:56.733465100+03:00] STDOUT:                     },
+[2026-12-10T23:58:56.733468600+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733472300+03:00] STDOUT:             },
+[2026-12-10T23:58:56.733475900+03:00] STDOUT:         ),
+[2026-12-10T23:58:56.733484+03:00] STDOUT:         DashboardUpdater(
+[2026-12-10T23:58:56.733487600+03:00] STDOUT:             DashboardUpdaterConfig {
+[2026-12-10T23:58:56.733493400+03:00] STDOUT:                 download_path: "../crm_windows/Downloads",
+[2026-12-10T23:58:56.733497100+03:00] STDOUT:                 users_file: "./task1/users.csv",
+[2026-12-10T23:58:56.733503200+03:00] STDOUT:                 assignment_settings_file: "./task1/assignments.csv",
+[2026-12-10T23:58:56.733507100+03:00] STDOUT:                 minutes_ago: 10,
+[2026-12-10T23:58:56.733510600+03:00] STDOUT:                 start_date: None,
+[2026-12-10T23:58:56.733514200+03:00] STDOUT:                 exclude_branches: [
+[2026-12-10T23:58:56.733517700+03:00] STDOUT:                     "Dr. Soliman Fakeeh Hospital Madinah",
+[2026-12-10T23:58:56.733521600+03:00] STDOUT:                     "Medical Fakeeh",
+[2026-12-10T23:58:56.733525300+03:00] STDOUT:                     "Fakeeh Home Health Care - Jeddah",
+[2026-12-10T23:58:56.733528900+03:00] STDOUT:                     "Fakeeh Home Health Care - Riyadh",
+[2026-12-10T23:58:56.733532400+03:00] STDOUT:                     "Fakeeh Home Health Care - Makkah",
+[2026-12-10T23:58:56.733536100+03:00] STDOUT:                     "Fakeeh Home Health Care - Madinah",
+[2026-12-10T23:58:56.733578900+03:00] STDOUT:                     "Fakeeh Home Health Care - Dammam",
+[2026-12-10T23:58:56.733587100+03:00] STDOUT:                     "Fakeeh Home Health Care - Abha",
+[2026-12-10T23:58:56.733591500+03:00] STDOUT:                 ],
+[2026-12-10T23:58:56.733595200+03:00] STDOUT:                 exclude_categories: [
+[2026-12-10T23:58:56.733601800+03:00] STDOUT:                     "incomplete reservation",
+[2026-12-10T23:58:56.733605800+03:00] STDOUT:                     "Incomplete Reservation",
+[2026-12-10T23:58:56.733609600+03:00] STDOUT:                 ],
+[2026-12-10T23:58:56.733613300+03:00] STDOUT:                 category_exceptions: Some(
+[2026-12-10T23:58:56.733617100+03:00] STDOUT:                     [
+[2026-12-10T23:58:56.733622900+03:00] STDOUT:                         CategoryException {
+[2026-12-10T23:58:56.733627100+03:00] STDOUT:                             category: "incomplete reservation",
+[2026-12-10T23:58:56.733633200+03:00] STDOUT:                             branch: Some(
+[2026-12-10T23:58:56.733637200+03:00] STDOUT:                                 "Dr. Soliman Fakeeh Hospital Jeddah",
+[2026-12-10T23:58:56.733640800+03:00] STDOUT:                             ),
+[2026-12-10T23:58:56.733644200+03:00] STDOUT:                             team: Some(
+[2026-12-10T23:58:56.733648+03:00] STDOUT:                                 "Incomplete Reservation",
+[2026-12-10T23:58:56.733652+03:00] STDOUT:                             ),
+[2026-12-10T23:58:56.733655300+03:00] STDOUT:                         },
+[2026-12-10T23:58:56.733661300+03:00] STDOUT:                         CategoryException {
+[2026-12-10T23:58:56.733664800+03:00] STDOUT:                             category: "Incomplete Reservation",
+[2026-12-10T23:58:56.733670800+03:00] STDOUT:                             branch: Some(
+[2026-12-10T23:58:56.733674700+03:00] STDOUT:                                 "Dr. Soliman Fakeeh Hospital Jeddah",
+[2026-12-10T23:58:56.733678400+03:00] STDOUT:                             ),
+[2026-12-10T23:58:56.733682100+03:00] STDOUT:                             team: Some(
+[2026-12-10T23:58:56.733685700+03:00] STDOUT:                                 "Incomplete Reservation",
+[2026-12-10T23:58:56.733691100+03:00] STDOUT:                             ),
+[2026-12-10T23:58:56.733694400+03:00] STDOUT:                         },
+[2026-12-10T23:58:56.733700800+03:00] STDOUT:                     ],
+[2026-12-10T23:58:56.733704+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733707+03:00] STDOUT:                 output_file: "./results.csv",
+[2026-12-10T23:58:56.733712600+03:00] STDOUT:                 dashboard_file: "../../CRM Dashboard.xlsx",
+[2026-12-10T23:58:56.733716100+03:00] STDOUT:                 email_to: Some(
+[2026-12-10T23:58:56.733722+03:00] STDOUT:                     "aaabdulhamid@fakeeh.care;sabduallahali@fakeeh.care;",
+[2026-12-10T23:58:56.733725400+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733728500+03:00] STDOUT:                 email_cc: Some(
+[2026-12-10T23:58:56.733732400+03:00] STDOUT:                     "Adel_TGomaa@rayacx.com;Mahmoud_IIsmail@rayacx.com;",
+[2026-12-10T23:58:56.733736+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733739100+03:00] STDOUT:                 save_email_as_html: Some(
+[2026-12-10T23:58:56.733744200+03:00] STDOUT:                     false,
+[2026-12-10T23:58:56.733747300+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733752800+03:00] STDOUT:                 indentation_spaces: Some(
+[2026-12-10T23:58:56.733756300+03:00] STDOUT:                     4,
+[2026-12-10T23:58:56.733759700+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733762600+03:00] STDOUT:             },
+[2026-12-10T23:58:56.733765600+03:00] STDOUT:         ),
+[2026-12-10T23:58:56.733768500+03:00] STDOUT:         CrmOpenSohail(
+[2026-12-10T23:58:56.733771700+03:00] STDOUT:             CrmOpenSohailConfig {
+[2026-12-10T23:58:56.733775100+03:00] STDOUT:                 dashboard_config: DashboardUpdaterConfig {
+[2026-12-10T23:58:56.733782600+03:00] STDOUT:                     download_path: "../crm_windows/Downloads",
+[2026-12-10T23:58:56.733785800+03:00] STDOUT:                     users_file: "./task1/users.csv",
+[2026-12-10T23:58:56.733791700+03:00] STDOUT:                     assignment_settings_file: "./task1/assignments.csv",
+[2026-12-10T23:58:56.733795200+03:00] STDOUT:                     minutes_ago: 10,
+[2026-12-10T23:58:56.733798500+03:00] STDOUT:                     start_date: None,
+[2026-12-10T23:58:56.733802400+03:00] STDOUT:                     exclude_branches: [
+[2026-12-10T23:58:56.733807600+03:00] STDOUT:                         "Dr. Soliman Fakeeh Hospital Madinah",
+[2026-12-10T23:58:56.733811200+03:00] STDOUT:                         "Medical Fakeeh",
+[2026-12-10T23:58:56.733814900+03:00] STDOUT:                         "Fakeeh Home Health Care - Jeddah",
+[2026-12-10T23:58:56.733838800+03:00] STDOUT:                         "Fakeeh Home Health Care - Riyadh",
+[2026-12-10T23:58:56.733841700+03:00] STDOUT:                         "Fakeeh Home Health Care - Makkah",
+[2026-12-10T23:58:56.733844+03:00] STDOUT:                         "Fakeeh Home Health Care - Madinah",
+[2026-12-10T23:58:56.733846500+03:00] STDOUT:                         "Fakeeh Home Health Care - Dammam",
+[2026-12-10T23:58:56.733849200+03:00] STDOUT:                         "Fakeeh Home Health Care - Abha",
+[2026-12-10T23:58:56.733851400+03:00] STDOUT:                     ],
+[2026-12-10T23:58:56.733853500+03:00] STDOUT:                     exclude_categories: [
+[2026-12-10T23:58:56.733855700+03:00] STDOUT:                         "incomplete reservation",
+[2026-12-10T23:58:56.733858200+03:00] STDOUT:                         "Incomplete Reservation",
+[2026-12-10T23:58:56.733860400+03:00] STDOUT:                     ],
+[2026-12-10T23:58:56.733862600+03:00] STDOUT:                     category_exceptions: None,
+[2026-12-10T23:58:56.733864900+03:00] STDOUT:                     output_file: "./results.csv",
+[2026-12-10T23:58:56.733867100+03:00] STDOUT:                     dashboard_file: "../../CRM Dashboard.xlsx",
+[2026-12-10T23:58:56.733869400+03:00] STDOUT:                     email_to: Some(
+[2026-12-10T23:58:56.733871900+03:00] STDOUT:                         "",
+[2026-12-10T23:58:56.733874100+03:00] STDOUT:                     ),
+[2026-12-10T23:58:56.733876200+03:00] STDOUT:                     email_cc: Some(
+[2026-12-10T23:58:56.733878500+03:00] STDOUT:                         "",
+[2026-12-10T23:58:56.733889600+03:00] STDOUT:                     ),
+[2026-12-10T23:58:56.733892+03:00] STDOUT:                     save_email_as_html: Some(
+[2026-12-10T23:58:56.733894400+03:00] STDOUT:                         false,
+[2026-12-10T23:58:56.733896600+03:00] STDOUT:                     ),
+[2026-12-10T23:58:56.733898700+03:00] STDOUT:                     indentation_spaces: Some(
+[2026-12-10T23:58:56.733901300+03:00] STDOUT:                         4,
+[2026-12-10T23:58:56.733903700+03:00] STDOUT:                     ),
+[2026-12-10T23:58:56.733905900+03:00] STDOUT:                 },
+[2026-12-10T23:58:56.733908+03:00] STDOUT:                 sender_account_email: "miismail@fakeeh.care",
+[2026-12-10T23:58:56.733910300+03:00] STDOUT:                 reply_subject_prefix: "Open TKTs ",
+[2026-12-10T23:58:56.733912700+03:00] STDOUT:                 team_mapping_file: "./task1/teams.csv",
+[2026-12-10T23:58:56.733914900+03:00] STDOUT:                 body_template_file: None,
+[2026-12-10T23:58:56.733917100+03:00] STDOUT:                 subject_template: None,
+[2026-12-10T23:58:56.733919400+03:00] STDOUT:                 branch_filter: None,
+[2026-12-10T23:58:56.733931200+03:00] STDOUT:                 month_filter: None,
+[2026-12-10T23:58:56.733933700+03:00] STDOUT:                 fallback_oul: Some(
+[2026-12-10T23:58:56.733935900+03:00] STDOUT:                     "",
+[2026-12-10T23:58:56.733938100+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733940200+03:00] STDOUT:                 dashboard_sheet_name: Some(
+[2026-12-10T23:58:56.733942500+03:00] STDOUT:                     "Sheet1",
+[2026-12-10T23:58:56.733944800+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733947500+03:00] STDOUT:                 dashboard_pivot_name: Some(
+[2026-12-10T23:58:56.733949900+03:00] STDOUT:                     "PivotTable2",
+[2026-12-10T23:58:56.733952400+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.733954700+03:00] STDOUT:                 table_column_widths: Some(
+[2026-12-10T23:58:56.733957100+03:00] STDOUT:                     [
+[2026-12-10T23:58:56.733959300+03:00] STDOUT:                         "25%",
+[2026-12-10T23:58:56.733961500+03:00] STDOUT:                         "10%",
+[2026-12-10T23:58:56.733974400+03:00] STDOUT:                         "10%",
+[2026-12-10T23:58:56.733976800+03:00] STDOUT:                         "10%",
+[2026-12-10T23:58:56.733979200+03:00] STDOUT:                         "10%",
+[2026-12-10T23:58:56.733981400+03:00] STDOUT:                         "10%",
+[2026-12-10T23:58:56.733983600+03:00] STDOUT:                         "25%",
+[2026-12-10T23:58:56.733986+03:00] STDOUT:                     ],
+[2026-12-10T23:58:56.733999800+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.734002200+03:00] STDOUT:             },
+[2026-12-10T23:58:56.734004400+03:00] STDOUT:         ),
+[2026-12-10T23:58:56.734006500+03:00] STDOUT:         DepartmentSplit(
+[2026-12-10T23:58:56.734008700+03:00] STDOUT:             DepartmentSplitConfig {
+[2026-12-10T23:58:56.734011+03:00] STDOUT:                 dashboard_file: "C:/Users/Rayacorp21/Downloads/10-OP.xlsm",
+[2026-12-10T23:58:56.734013400+03:00] STDOUT:                 chair_file: "C:/Users/Rayacorp21/Downloads/sub files/Chair.xlsx",
+[2026-12-10T23:58:56.734015700+03:00] STDOUT:                 output_dir: "C:/Users/Rayacorp21/Downloads/Department_Files",
+[2026-12-10T23:58:56.734018+03:00] STDOUT:             },
+[2026-12-10T23:58:56.734020200+03:00] STDOUT:         ),
+[2026-12-10T23:58:56.734022300+03:00] STDOUT:         OpdAnalysis(
+[2026-12-10T23:58:56.734024400+03:00] STDOUT:             OpdAnalysisConfig {
+[2026-12-10T23:58:56.734026700+03:00] STDOUT:                 download_path: "../yasweb_windows/downloads/OPD",
+[2026-12-10T23:58:56.734028900+03:00] STDOUT:                 cus_input: "./cus_input.csv",
+[2026-12-10T23:58:56.734031100+03:00] STDOUT:                 cus_file: "./cus_output.csv",
+[2026-12-10T23:58:56.734033300+03:00] STDOUT:                 exclude_specialities: [
+[2026-12-10T23:58:56.734035600+03:00] STDOUT:                     "ECG",
+[2026-12-10T23:58:56.734038300+03:00] STDOUT:                     "Laser Hair Removal",
+[2026-12-10T23:58:56.734040600+03:00] STDOUT:                     "24 hrs Virtual Consultation",
+[2026-12-10T23:58:56.734042900+03:00] STDOUT:                 ],
+[2026-12-10T23:58:56.734045+03:00] STDOUT:                 exclude_emp_names: [
+[2026-12-10T23:58:56.734047200+03:00] STDOUT:                     "Echo Doctor 2",
+[2026-12-10T23:58:56.734049500+03:00] STDOUT:                     "Neurophysiology",
+[2026-12-10T23:58:56.734060900+03:00] STDOUT:                     "Obgyn Imaging Routine",
+[2026-12-10T23:58:56.734063300+03:00] STDOUT:                     "Pre Marital Screening Doctor",
+[2026-12-10T23:58:56.734065600+03:00] STDOUT:                 ],
+[2026-12-10T23:58:56.734067800+03:00] STDOUT:                 exclude_depts: [
+[2026-12-10T23:58:56.734070+03:00] STDOUT:                     "Khadija Attar Center for Special Needs",
+[2026-12-10T23:58:56.734072500+03:00] STDOUT:                     "Patient Education",
+[2026-12-10T23:58:56.734074900+03:00] STDOUT:                 ],
+[2026-12-10T23:58:56.734077100+03:00] STDOUT:                 exclude_speciality_prefixes: [
+[2026-12-10T23:58:56.734079400+03:00] STDOUT:                     "Exe",
+[2026-12-10T23:58:56.734081800+03:00] STDOUT:                 ],
+[2026-12-10T23:58:56.734083900+03:00] STDOUT:                 email_to: Some(
+[2026-12-10T23:58:56.734086300+03:00] STDOUT:                     "dd@merrywillow.mailk.us",
+[2026-12-10T23:58:56.734088500+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.734090600+03:00] STDOUT:                 email_subject: Some(
+[2026-12-10T23:58:56.734093+03:00] STDOUT:                     "201009977888-1576573266@g.us",
+[2026-12-10T23:58:56.734095300+03:00] STDOUT:                 ),
+[2026-12-10T23:58:56.734097400+03:00] STDOUT:                 special_column_name: "Special",
+[2026-12-10T23:58:56.734099600+03:00] STDOUT:                 date_column_name: "KSA Time",
+[2026-12-10T23:58:56.734101900+03:00] STDOUT:                 check_current_year: true,
+[2026-12-10T23:58:56.734104100+03:00] STDOUT:             },
+[2026-12-10T23:58:56.734106200+03:00] STDOUT:         ),
+[2026-12-10T23:58:56.734108200+03:00] STDOUT:         SatFigures(
+[2026-12-10T23:58:56.734118200+03:00] STDOUT:             SatFiguresConfig {
+[2026-12-10T23:58:56.734120600+03:00] STDOUT:                 enabled: true,
+[2026-12-10T23:58:56.734122900+03:00] STDOUT:                 download_path: "../yasweb_windows/downloads/Sat figures",
+[2026-12-10T23:58:56.734125200+03:00] STDOUT:                 minutes_ago: 10,
+[2026-12-10T23:58:56.734127500+03:00] STDOUT:                 output_file: "./sat_figures.csv",
+[2026-12-10T23:58:56.734129700+03:00] STDOUT:                 email_to: "dd@merrywillow.mailk.us",
+[2026-12-10T23:58:56.734132+03:00] STDOUT:                 email_cc: "",
+[2026-12-10T23:58:56.734134400+03:00] STDOUT:                 email_subject: "201009977888-1576573266@g.us",
+[2026-12-10T23:58:56.734145100+03:00] STDOUT:             },
+[2026-12-10T23:58:56.734147500+03:00] STDOUT:         ),
+[2026-12-10T23:58:56.734149700+03:00] STDOUT:         UsersExport(
+[2026-12-10T23:58:56.734151800+03:00] STDOUT:             UsersExportConfig {
+[2026-12-10T23:58:56.734154+03:00] STDOUT:                 enabled: true,
+[2026-12-10T23:58:56.734156400+03:00] STDOUT:                 download_path: "../crm_windows/Downloads",
+[2026-12-10T23:58:56.734158600+03:00] STDOUT:                 mapping_workbook: "../../users.xlsm",
+[2026-12-10T23:58:56.734160900+03:00] STDOUT:                 overrides_file: "./user_team_overrides.csv",
+[2026-12-10T23:58:56.734163100+03:00] STDOUT:                 output_file: "./task1/users.csv",
+[2026-12-10T23:58:56.734173800+03:00] STDOUT:                 minutes_ago: 10,
+[2026-12-10T23:58:56.734176300+03:00] STDOUT:             },
+[2026-12-10T23:58:56.734178400+03:00] STDOUT:         ),
+[2026-12-10T23:58:56.734180500+03:00] STDOUT:     ],
+[2026-12-10T23:58:56.734182700+03:00] STDOUT:     log_stdout_level: "TRACE",
+[2026-12-10T23:58:56.734184800+03:00] STDOUT:     log_file_level: "ERROR",
+[2026-12-10T23:58:56.734187+03:00] STDOUT: }
+[2026-12-10T23:58:56.734189100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.049502100+03:00 TRACE ThreadId(01) tasker: Processing task #1 from configuration.
+[2026-12-10T23:58:56.734192900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.049520900+03:00  INFO ThreadId(01) tasker: Running task #1
+[2026-12-10T23:58:56.734195400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.049532800+03:00 TRACE ThreadId(01) tasker: Executing CsvAnalysis for task #1.
+[2026-12-10T23:58:56.734198600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.049546700+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Starting CsvAnalysis task (only_call_center: true, send_exceptions: false). Config: CsvAnalysisConfig { download_path: "../crm_windows/Downloads", users_file: "./task1/users.csv", assignment_settings_file: "./task1/assignments.csv", minutes_ago: 10, start_date: Some("01-Jan-2026"), exclude_branches: ["Dr. Soliman Fakeeh Hospital Madinah", "Medical Fakeeh", "Fakeeh Home Health Care - Jeddah", "Fakeeh Home Health Care - Riyadh", "Fakeeh Home Health Care - Makkah", "Fakeeh Home Health Care - Madinah", "Fakeeh Home Health Care - Dammam", "Fakeeh Home Health Care - Abha"], exclude_categories: ["incomplete reservation", "Incomplete Reservation"], category_exceptions: Some([CategoryException { category: "incomplete reservation", branch: Some("Dr. Soliman Fakeeh Hospital Jeddah"), team: Some("Incomplete Reservation") }, CategoryException { category: "Incomplete Reservation", branch: Some("Dr. Soliman Fakeeh Hospital Jeddah"), team: Some("Incomplete Reservation") }]), output_file: "./results.csv", email_config: Some(EmailConfig { team_mapping_file: "./task1/teams.csv", body_template_file: Some("./task1/email_template.html"), initial_cc: "aaabdulhamid@fakeeh.care; sabduallahali@fakeeh.care;", ending_cc: "Adel_TGomaa@rayacx.com; mahmoud_iismail@rayacx.com;", send_emails: Some(true), default_to_email: "mahmoud_iismail@rayacx.com", send_per_team_all_branches: ["PRE-AUTHORIZATION", "Fakeeh tech / mobile app development", "Information Technology / IT Support"], send_per_branch_branches: ["DSFMC-Nuzha", "DSFMC-Basateen", "executive clinic", "DSFMC-Awali"], send_per_team_branches: Some(["Dr. Soliman Fakeeh Hospital Jeddah"]), send_call_center: Some(false), send_exceptions: Some(false), indentation_spaces: Some(4), save_attachment_as_csv: None, save_email_as_html: None }) }
+[2026-12-10T23:58:56.734205100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.049581800+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Starting CSV Generation (minutes_ago: 10)
+[2026-12-10T23:58:56.734209100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.049602900+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Loading users file from C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\./task1/users.csv
+[2026-12-10T23:58:56.734213600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.051986100+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Loaded 886 user mappings.
+[2026-12-10T23:58:56.734218600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.539443300+03:00  WARN ThreadId(01) tasker_app::tasker::csv_task::leads: Lead result contains 97 records without a resolved assignee team.
+[2026-12-10T23:58:56.734230800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.539507700+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task::leads: Wrote 2144 enriched lead records to C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\lead_result.csv
+[2026-12-10T23:58:56.734234700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.543254400+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Loading assignment settings from C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\./task1/assignments.csv
+[2026-12-10T23:58:56.734237700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.543964600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "General Enquiry", subtype: "Website", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734242100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544021200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Audiology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734245700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544043200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Bariatric Surgery", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734249800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544058100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Cardiology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734252900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544076500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Chest and respiratory diseases", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734256700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544093700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Dental & Maxillofacial", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734260+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544109600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Dermatology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734262600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544120700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Diabetology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734265200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544134+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734268500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544146+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Doctor Form", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734279600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544157300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Endocrinology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734283600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544169600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "ENT", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734286200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544186800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Family Medicine", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734288800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544202700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Gastroenterology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734291600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544214500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "General Surgery", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734294500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544227700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Generic Booking", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734297200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544243500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "GERD & Hiatal Hernia", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734300200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544254100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Hematology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734303100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544267+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Infectious Diseases", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734305700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544283100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Internal Medicine", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734308300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544298300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Kidney Disease", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734310700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544312500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Lasik Surgery", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734313700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544325200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Nephrology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734316300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544342700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Neurology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734318800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544358200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Neurosurgery", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734330100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544369900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Obstetrics & Gynecology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734332700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544380500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Ophthalmology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734335900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544390900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Orthopedic", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734340500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544401700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pain Management", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734344500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544423+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Palliative Care Services", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734348600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544439400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pediatric Allergy/Immunology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734353900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544454+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pediatric Cardiology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734367400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544464700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pediatric Gastroenterology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734371+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544479600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pediatric Neurology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734385200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544492+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pediatric NICU", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734389400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544507+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pediatric Orthopedic", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734393100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544520300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pediatric Pulmonology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734396900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544533700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pediatric Surgery", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734400600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544544200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pediatric", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734404300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544554500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Physical Therapy", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734407900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544565100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Plastic Surgery", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734411400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544575500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Psychiatry", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734415100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544586+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Psychology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734418400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544596100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Pulmonology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734421900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544606500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Rheumatology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734441700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544617200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "RZM", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734472400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544628+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Sleep Medicine", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734479600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544638400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Urology", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734483200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544648700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Varicocele", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734487400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544659700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Inquiry Online Callback Lead", subtype: "Vascular surgery", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734492700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544672500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "New Request", subtype: "Geriatrics", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734496800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544683600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Social Media", subtype: "Facebook Enquiry", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734499700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544698200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "", type_: "Social Media", subtype: "Instagram Enquiry", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734502900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544715600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Insurance Coverage", type_: "Inquiry", subtype: "Approval", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734506200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544732+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Status", type_: "Inquiry", subtype: "Approval", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734510500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544745400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Status - Dental", type_: "Inquiry", subtype: "Approval", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734514100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544756900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Approval", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734516800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544799700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Cancellation - Dental", type_: "Request", subtype: "Approval", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734520+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544814600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Rejection - Dental", type_: "Request", subtype: "Approval", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734524700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544825400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Cancellation", type_: "Request", subtype: "Approval", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734527300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544835900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Request Approval", type_: "Request", subtype: "Approval", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734530+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544846600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Request Approval - Dental", type_: "Request", subtype: "Approval", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734533100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544857700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Rejection", type_: "Request", subtype: "Approval", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734535900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544868500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Transfer", type_: "Request", subtype: "Approval", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734538400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544879500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Add Insurance", type_: "Request", subtype: "Approval", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734540900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544891200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Billing", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734543600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544906+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Issues", type_: "Request", subtype: "Billing", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734546300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544917+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Requset", type_: "Request", subtype: "Billing", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734549+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544927700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Refund", type_: "Request", subtype: "Billing", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734551600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544939200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Request - Yasser Jamal", type_: "Request", subtype: "Circumcision", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734554300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544950100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Circumcision", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734556700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544960900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Request", type_: "Request", subtype: "Elite Patient", auto_agent_team_assignment: Some("ELITE LOUNGE") }
+[2026-12-10T23:58:56.734559100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544972900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Gastro Endoscopy", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734561600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544984300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Requset", type_: "Request", subtype: "Gastro Endoscopy", auto_agent_team_assignment: Some("Admission and Discharge") }
+[2026-12-10T23:58:56.734564100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.544995+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Website", type_: "Inquiry", subtype: "General Inquiry", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734566800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545005800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Geriatrics", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734569400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545017200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Prepration", type_: "Inquiry", subtype: "Lab", auto_agent_team_assignment: Some("Lab Team") }
+[2026-12-10T23:58:56.734572+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545028300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Status", type_: "Inquiry", subtype: "Lab", auto_agent_team_assignment: Some("Lab Team") }
+[2026-12-10T23:58:56.734576400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545039500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Lab", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734578800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545051+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Status", type_: "Inquiry", subtype: "Medical Report", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.734582600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545063600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Status", type_: "Request", subtype: "Medical Report", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.734586100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545077900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Medical Report", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.734589600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545093100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Sick Leave", type_: "Request", subtype: "Medical Report", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.734592400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545104900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Request", type_: "Request", subtype: "Medical Report", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.734594900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545115400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Newborns vaccine", type_: "Request", subtype: "Medical Report", auto_agent_team_assignment: Some("Sahty") }
+[2026-12-10T23:58:56.734598900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545126500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Operations Coordinators", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734602800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545137200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Requset", type_: "Request", subtype: "Operations Coordinators", auto_agent_team_assignment: Some("Case Manager") }
+[2026-12-10T23:58:56.734605400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545148400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "new request", type_: "request", subtype: "operations coordinators", auto_agent_team_assignment: Some("Case Manager") }
+[2026-12-10T23:58:56.734607900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545159300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Pharmacy", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734610500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545169900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability of Medications", type_: "Inquiry", subtype: "Pharmacy", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.734613700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545181600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Medication Inquiry", type_: "Inquiry", subtype: "Pharmacy", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.734616200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545192800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Medication home Delivery", type_: "Request", subtype: "Pharmacy", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.734618700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545204300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Radiology", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734621200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545215400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "NM / PET", type_: "Request", subtype: "Radiology", auto_agent_team_assignment: Some("NM - PET team") }
+[2026-12-10T23:58:56.734623700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545226200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Request", type_: "Request", subtype: "Radiology", auto_agent_team_assignment: Some("Radiology Team") }
+[2026-12-10T23:58:56.734626100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545237400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "US / MRI", type_: "Request", subtype: "Radiology", auto_agent_team_assignment: Some("Radiology Team") }
+[2026-12-10T23:58:56.734628900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545248800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Services Availability", type_: "Inquiry", subtype: "Radiology", auto_agent_team_assignment: Some("Radiology Team") }
+[2026-12-10T23:58:56.734631500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545260300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "X-Ray", type_: "Request", subtype: "Radiology", auto_agent_team_assignment: Some("Radiology Team") }
+[2026-12-10T23:58:56.734634100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545271+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Early Booking", type_: "Request", subtype: "Call Center Booking", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734636600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545281700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Incomplete reservation", type_: "Request", subtype: "Call Center Booking", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734639300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545292700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "appointment followup", type_: "request", subtype: "call center booking", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734641800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545305200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reassigned Appointment", type_: "Request", subtype: "Call Center Booking", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734644500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545322800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Procedure", type_: "Request", subtype: "Call Center Booking", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734647+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545336400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Admission Availability", type_: "Inquiry", subtype: "Services", auto_agent_team_assignment: Some("Admission and Discharge") }
+[2026-12-10T23:58:56.734649500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545350100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability", type_: "Inquiry", subtype: "Services", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734651900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545361100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Laboratory Result", type_: "Inquiry", subtype: "Services", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734654400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545372100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Radiology Result", type_: "Inquiry", subtype: "Services", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734656800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545384700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Services Prices", type_: "Inquiry", subtype: "Services", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734659300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545395500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Home Care Complaint", type_: "Request", subtype: "Services", auto_agent_team_assignment: Some("Home Healthcare") }
+[2026-12-10T23:58:56.734661800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545406400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Estimated Cost", type_: "Request", subtype: "Services", auto_agent_team_assignment: Some("Estimation Cost") }
+[2026-12-10T23:58:56.734664200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545417400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Home Care", type_: "Request", subtype: "Services", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734666700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545429+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Services", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734669300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545439600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Merge Files - Dublicated", type_: "Request", subtype: "Services", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734671900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545477700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Sleep Lab", auto_agent_team_assignment: Some("Call Center - source") }
+[2026-12-10T23:58:56.734674500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545490100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New Request", type_: "Request", subtype: "Sleep Lab", auto_agent_team_assignment: Some("Sleep lab team") }
+[2026-12-10T23:58:56.734677100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545501100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Pending - Missed", type_: "Request", subtype: "Virtual", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734679600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545512400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Request", subtype: "Virtual", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734682200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545523400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Audio Visual Complaint (Reported)", type_: "Request", subtype: "Virtual", auto_agent_team_assignment: Some("Telecommunication") }
+[2026-12-10T23:58:56.734685+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545535400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reported (Previous)", type_: "Request", subtype: "Virtual", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734687500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545552200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Issues", type_: "Request", subtype: "Application", auto_agent_team_assignment: Some("fakeeh tech / mobile app development") }
+[2026-12-10T23:58:56.734689900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545565500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Radiology", type_: "Inquiry", subtype: "Radiology", auto_agent_team_assignment: Some("Radiology Team") }
+[2026-12-10T23:58:56.734692400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545576200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Lab Service", type_: "request", subtype: "services", auto_agent_team_assignment: Some("Lab Team") }
+[2026-12-10T23:58:56.734695+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545588900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Medication Refill", type_: "request", subtype: "services", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.734697300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545599300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "new request", type_: "request", subtype: "billing", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734699800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545609700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "cancellation", type_: "request", subtype: "services", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734702300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545620200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "new request", type_: "request", subtype: "gastro endoscopy", auto_agent_team_assignment: Some("Case Manager") }
+[2026-12-10T23:58:56.734704800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545632500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "cancellation", type_: "request", subtype: "services", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734707600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545643100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Vaccination", type_: "request", subtype: "services", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734710200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545653300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Doctor Visit", type_: "request", subtype: "services", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734713+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545663800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Medication Delivery - HHC", type_: "inquiry", subtype: "pharmacy", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.734715400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545676800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability of Medications - HHC", type_: "inquiry", subtype: "pharmacy", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.734718600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545687300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Update Patient Data", type_: "inquiry", subtype: "services", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734734500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545702500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Nursing Service", type_: "request", subtype: "services", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734738400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545722300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Medication Delivery - HHC", type_: "request", subtype: "pharmacy", auto_agent_team_assignment: Some("Call Center") }
+[2026-12-10T23:58:56.734741+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545734600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Update Patient Data", type_: "request", subtype: "services", auto_agent_team_assignment: Some("REGISTRATION AND ELIGBILITY") }
+[2026-12-10T23:58:56.734743500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545746400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Service availability / query", type_: "Inquiry", subtype: "Inquiry - admissions", auto_agent_team_assignment: Some("admission and discharge") }
+[2026-12-10T23:58:56.734748900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545757700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Cancellation", type_: "Request", subtype: "Request - admissions", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734752+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545770600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reschedule", type_: "Request", subtype: "Request - admissions", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734754700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545781300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - billing", auto_agent_team_assignment: Some("registration and eligbility") }
+[2026-12-10T23:58:56.734757400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545792+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Issues / queries", type_: "Inquiry", subtype: "Inquiry - billing", auto_agent_team_assignment: Some("registration and eligbility") }
+[2026-12-10T23:58:56.734760+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545805400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Refund", type_: "Request", subtype: "Request - billing", auto_agent_team_assignment: Some("registration and eligbility") }
+[2026-12-10T23:58:56.734765400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545821200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734767900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545834100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Closing doctor schedule", type_: "Request", subtype: "Request - consult", auto_agent_team_assignment: Some("call center - source") }
+[2026-12-10T23:58:56.734770600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545844800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Followup", type_: "Request", subtype: "Request - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734773+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545856600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "No show", type_: "Request", subtype: "Request - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734778+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545866800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Opening doctor schedule", type_: "Request", subtype: "Request - consult", auto_agent_team_assignment: Some("call center - source") }
+[2026-12-10T23:58:56.734780400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545877+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Referral", type_: "Request", subtype: "Request - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734782900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545887+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reminder", type_: "Request", subtype: "Request - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734788+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545900800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - consult virtual", auto_agent_team_assignment: Some("registration and eligbility") }
+[2026-12-10T23:58:56.734790600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545911900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request", subtype: "Request - consult virtual", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.734793100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545922400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "No show", type_: "Request", subtype: "Request - consult virtual", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734795600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545933500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Building & floor / directions / late arrival", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734800800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545944200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Service availability", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center - source") }
+[2026-12-10T23:58:56.734803400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545954900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Service prices", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center - source") }
+[2026-12-10T23:58:56.734806200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545967200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Care pathway guidance", type_: "Inquiry", subtype: "Request - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734808700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545978+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Mobile application support", type_: "Inquiry", subtype: "Request - general", auto_agent_team_assignment: Some("information technology / it support") }
+[2026-12-10T23:58:56.734811600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545988600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Talk to nurse", type_: "Request", subtype: "Request - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734857600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.545999+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - home care", auto_agent_team_assignment: Some("patient experience") }
+[2026-12-10T23:58:56.734860800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546009400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability/general", type_: "Inquiry", subtype: "Inquiry - home care", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734863500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546020400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Cancellation", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.734865900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546030800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Related to booking", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734917600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546042+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734929200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546052400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Medication home delivery", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.734934900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546066100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - insurance", auto_agent_team_assignment: Some("patient experience") }
+[2026-12-10T23:58:56.734939200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546081500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Approval-rejection", type_: "Inquiry", subtype: "Inquiry - insurance", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734944100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546092500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Approval-status", type_: "Inquiry", subtype: "Inquiry - insurance", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734948500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546103+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Eligibility check", type_: "Inquiry", subtype: "Inquiry - insurance", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734952700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546113500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Add insurance", type_: "Request", subtype: "Request - insurance", auto_agent_team_assignment: Some("registration and eligbility") }
+[2026-12-10T23:58:56.734957200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546124100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Approval-cancellation", type_: "Request", subtype: "Request - insurance", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734961300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546134700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Approval-referral", type_: "Request", subtype: "Request - insurance", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734971400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546145100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Transfer", type_: "Request", subtype: "Request - insurance", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.734975800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546155900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - lab", auto_agent_team_assignment: Some("patient experience") }
+[2026-12-10T23:58:56.734980100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546166800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reminder/preparation", type_: "Request", subtype: "Request - lab", auto_agent_team_assignment: Some("lab team") }
+[2026-12-10T23:58:56.734984100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546178+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Report status", type_: "Request", subtype: "Request - lab", auto_agent_team_assignment: Some("call center - source") }
+[2026-12-10T23:58:56.734988100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546188700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - medical records", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.734992200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546200100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Birth registration", type_: "Request", subtype: "Request - medical records", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.734996300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546210900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Merge duplicate files/profiles", type_: "Request", subtype: "Request - medical records", auto_agent_team_assignment: Some("registration and eligbility") }
+[2026-12-10T23:58:56.735055100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546228400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request", subtype: "Request - medical records", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.735080200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546239100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Patient data update", type_: "Request", subtype: "Request - medical records", auto_agent_team_assignment: Some("registration and eligbility") }
+[2026-12-10T23:58:56.735855+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546249700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Status", type_: "Request", subtype: "Request - medical records", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.735864500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546260300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Vaccine registration/certificate", type_: "Request", subtype: "Request - medical records", auto_agent_team_assignment: Some("sahty") }
+[2026-12-10T23:58:56.735912900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546272200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - pharmacy", auto_agent_team_assignment: Some("patient experience") }
+[2026-12-10T23:58:56.735925200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546283+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability of medication", type_: "Request", subtype: "Request - pharmacy", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.735929800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546296800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Home delivery", type_: "Request", subtype: "Request - pharmacy", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.735934+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546312+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Medication inquiry/refill", type_: "Request", subtype: "Request - pharmacy", auto_agent_team_assignment: Some("Pharmacy Management") }
+[2026-12-10T23:58:56.735950200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546325100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Erx", type_: "Request", subtype: "Request - pharmacy", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.735956500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546336500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - procedure/therapy", auto_agent_team_assignment: Some("patient experience") }
+[2026-12-10T23:58:56.735961200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546347100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Cancellation", type_: "Request", subtype: "Request - procedure/therapy", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.735965300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546360+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Followup", type_: "Request", subtype: "Request - procedure/therapy", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.735969300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546370300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request", subtype: "Request - procedure/therapy", auto_agent_team_assignment: Some("sleep lab team") }
+[2026-12-10T23:58:56.735973300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546380700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "No show", type_: "Request", subtype: "Request - procedure/therapy", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.735977500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546394900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Referral", type_: "Request", subtype: "Request - procedure/therapy", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.735982+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546405400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reschedule", type_: "Request", subtype: "Request - procedure/therapy", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.735986+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546415600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - radiology", auto_agent_team_assignment: Some("patient experience") }
+[2026-12-10T23:58:56.735995+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546427+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability/general", type_: "Inquiry", subtype: "Inquiry - radiology", auto_agent_team_assignment: Some("radiology reception team") }
+[2026-12-10T23:58:56.735999+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546438+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reminder", type_: "Request", subtype: "Request - procedure/therapy", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736002600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546448500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Cancellation", type_: "Request", subtype: "Request - radiology", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736006100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546458900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "No show", type_: "Request", subtype: "Request - radiology", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736009600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546469300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Referral", type_: "Request", subtype: "Request - radiology", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736013800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546479600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reschedule", type_: "Request", subtype: "Request - radiology", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736018600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546490100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reminder", type_: "Request", subtype: "Request - radiology", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736022600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546504500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Report status", type_: "Request", subtype: "Request - radiology", auto_agent_team_assignment: Some("call center - source") }
+[2026-12-10T23:58:56.736027+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546515300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request", subtype: "Request - health packages", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736030900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546534300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Send payment link", type_: "Request", subtype: "Request - consult virtual", auto_agent_team_assignment: Some("registration and eligbility") }
+[2026-12-10T23:58:56.736035600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546547800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General", type_: "Complaint", subtype: "Complaint - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736039500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546558700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Sick leave- sehaty", type_: "Request", subtype: "Request - general", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.736043600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546569100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Sick leave", type_: "Request", subtype: "Request - general", auto_agent_team_assignment: Some("Medical Report Team") }
+[2026-12-10T23:58:56.736050400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546579300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Elite patient", type_: "Request", subtype: "Request - general", auto_agent_team_assignment: Some("elite lounge") }
+[2026-12-10T23:58:56.736055+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546589700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Surgery information", type_: "Request", subtype: "Request - admissions", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736058800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546600100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "General information", type_: "Request", subtype: "Request - admissions", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736062800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546610800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Complaint", type_: "Complaint", subtype: "Complaint - admissions", auto_agent_team_assignment: Some("patient experience") }
+[2026-12-10T23:58:56.736066700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546621900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request", subtype: "Request - billing", auto_agent_team_assignment: Some("registration and eligbility") }
+[2026-12-10T23:58:56.736070600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546632600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Prescription copy", type_: "Request", subtype: "Request - pharmacy", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736074600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546645800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Double booking", type_: "Request", subtype: "Request - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736078500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546656100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Send payment link", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736082300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546666300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Nursing service", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736086500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546676900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Doctor visit", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736090600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546689700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Lab service", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736094700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546704500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Other services", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736101400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546716700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Dialysis service", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736106+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546727300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Physiotherapy", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736110+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546738600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Vaccination", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736114100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546748900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Wound care", type_: "Request", subtype: "Request - home care", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736118900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546760200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability/ general", type_: "Inquiry - consult", subtype: "Inquiry - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736123100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546771900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request - consult", subtype: "Request - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736127600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546787200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reschedule", type_: "Request - consult", subtype: "Request - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736131800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546860400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability/general", type_: "Request - consult virtual", subtype: "Inquiry - consult virtual", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736136300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546875900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Cancellation", type_: "Request - consult virtual", subtype: "Request - consult virtual", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736140700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546887100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reschedule", type_: "Request - consult virtual", subtype: "Request - consult virtual", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736145400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546898600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Cancellation", type_: "Request - consult", subtype: "Request - consult", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736149500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546909100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Training department", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736153700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546927200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Delivery packages", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736163700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546938100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Emergency doctor", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736167900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546948400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Working hours", type_: "Request", subtype: "Request - pharmacy", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736171700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546960700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Vaccination", type_: "Request", subtype: "Request - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736175400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546971600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Patient visit history", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736179+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546982200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Service hours", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736182700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.546992600+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Dialysis services", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736208800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547003800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Covid-19 test", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736212700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547015700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Visiting time", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736216800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547030500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Fakeeh international", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736220600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547044200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "BUPA / ARAMCO", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("pre-authorization") }
+[2026-12-10T23:58:56.736226300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547054900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Other", type_: "Inquiry", subtype: "Inquiry - general", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736230400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547067800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Follow up", type_: "Request", subtype: "Request - consult virtual", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736239400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547079+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Reminder", type_: "Request", subtype: "Request - consult virtual", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736243600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547089500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability/general", type_: "Inquiry", subtype: "Inquiry - lab", auto_agent_team_assignment: Some("lab team") }
+[2026-12-10T23:58:56.736250300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547100500+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Availability/general", type_: "Inquiry", subtype: "Inquiry - lab", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736254500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547111800+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request", subtype: "Request - radiology", auto_agent_team_assignment: Some("nm - pet team") }
+[2026-12-10T23:58:56.736261+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547122200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request", subtype: "Request - radiology", auto_agent_team_assignment: Some("radiology team") }
+[2026-12-10T23:58:56.736264900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547133100+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "New request", type_: "Request", subtype: "Request - radiology", auto_agent_team_assignment: Some("radiology reception team") }
+[2026-12-10T23:58:56.736268800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547146200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "ALL", type_: "ALL", subtype: "ALL", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736287600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547156900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "ALL", type_: "Post discharge callback", subtype: "ER", auto_agent_team_assignment: Some("er nurse team") }
+[2026-12-10T23:58:56.736291900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547167300+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "ALL", type_: "Post discharge callback", subtype: "IP", auto_agent_team_assignment: Some("ip nurse team") }
+[2026-12-10T23:58:56.736295700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547178200+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "ALL", type_: "Service booking", subtype: "Elective surgery", auto_agent_team_assignment: Some("case manager") }
+[2026-12-10T23:58:56.736299600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547189+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "ALL", type_: "General enquiry", subtype: "Manual lead", auto_agent_team_assignment: Some("call center - source") }
+[2026-12-10T23:58:56.736305900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547200400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "ALL", type_: "Inquiry Online Callback Lead", subtype: "International patient services", auto_agent_team_assignment: Some("international patient services") }
+[2026-12-10T23:58:56.736311900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547211700+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Website", type_: "Inquiry", subtype: "Inquiry - General", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736321100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547222400+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task: Processing assignment setting: AssignmentSettings { category: "Early Booking", type_: "Request", subtype: "Request - General", auto_agent_team_assignment: Some("call center") }
+[2026-12-10T23:58:56.736338800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547233700+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Loaded 254 assignment settings.
+[2026-12-10T23:58:56.736344+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.547243300+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Scanning for target ticket CSVs in C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\../crm_windows/Downloads (modified in last 10 min)
+[2026-12-10T23:58:56.736362200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.898441600+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Found 1 target ticket files.
+[2026-12-10T23:58:56.736366700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.898549+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Filtering records with created_at >= 2026-01-01T00:00:00
+[2026-12-10T23:58:56.736372+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.899486+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task::processing: Processing file: C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\../crm_windows/Downloads\ticket_report_gui_2026_10_01_2026_12_10_20261210_235849_856071300.csv
+[2026-12-10T23:58:56.736375400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.958281400+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task::writer: Processing ticket files and writing to output: C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\./results.csv
+[2026-12-10T23:58:56.736380800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.967159800+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task::writer: Writing 248 joined records to output file (deduped: 0, filtered: 0).
+[2026-12-10T23:58:56.736404300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.971345900+03:00 TRACE ThreadId(01) tasker_app::tasker::csv_task::writer: Flushing output writer...
+[2026-12-10T23:58:56.736411900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.971431400+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task::writer: CSV generation completed successfully. Output written to C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\./results.csv
+[2026-12-10T23:58:56.736417+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995038400+03:00  INFO ThreadId(01) tasker_app::tasker::csv_task: Email config present, starting email processing...
+[2026-12-10T23:58:56.736423800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995099100+03:00  INFO ThreadId(01) tasker_app::tasker::email::client: Starting email processing module. Reading output from C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\./results.csv (only_call_center: true, send_exceptions: false)
+[2026-12-10T23:58:56.736428+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995585900+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'DSFMC-Nuzha'. Recipient details omitted.
+[2026-12-10T23:58:56.736445600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995632300+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'DSFMC-Basateen'. Recipient details omitted.
+[2026-12-10T23:58:56.736460300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995644900+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Call Center - source'. Recipient details omitted.
+[2026-12-10T23:58:56.736465500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995655400+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Admission and Discharge'. Recipient details omitted.
+[2026-12-10T23:58:56.736474+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995667400+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Case Manager'. Recipient details omitted.
+[2026-12-10T23:58:56.736477800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995676900+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'ELITE LOUNGE'. Recipient details omitted.
+[2026-12-10T23:58:56.736481300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995686200+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Estimation Cost'. Recipient details omitted.
+[2026-12-10T23:58:56.736485400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995695300+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Lab Team'. Recipient details omitted.
+[2026-12-10T23:58:56.736489800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995706200+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'NM - PET team'. Recipient details omitted.
+[2026-12-10T23:58:56.736493300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995715600+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Pharmacy Management'. Recipient details omitted.
+[2026-12-10T23:58:56.736498200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995724700+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'pre-authorization'. Recipient details omitted.
+[2026-12-10T23:58:56.736502500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995734900+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Radiology Team'. Recipient details omitted.
+[2026-12-10T23:58:56.736506300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995743700+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Registration and eligbility'. Recipient details omitted.
+[2026-12-10T23:58:56.736509800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995753400+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Telecommunication'. Recipient details omitted.
+[2026-12-10T23:58:56.736512300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995762400+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Sahty'. Recipient details omitted.
+[2026-12-10T23:58:56.736515600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995780200+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Medical Report Team'. Recipient details omitted.
+[2026-12-10T23:58:56.736518500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995790300+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Patient Experience'. Recipient details omitted.
+[2026-12-10T23:58:56.736521100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995799700+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'radiology reception team'. Recipient details omitted.
+[2026-12-10T23:58:56.736523800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995809800+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Fakeeh Tech / Mobile app development'. Recipient details omitted.
+[2026-12-10T23:58:56.736528400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995822300+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'information technology / it support'. Recipient details omitted.
+[2026-12-10T23:58:56.736531200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995832100+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'executive clinic'. Recipient details omitted.
+[2026-12-10T23:58:56.736533700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995841300+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Home Healthcare'. Recipient details omitted.
+[2026-12-10T23:58:56.736540200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995850300+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Sleep lab team'. Recipient details omitted.
+[2026-12-10T23:58:56.736543900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995859800+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Call Center'. Recipient details omitted.
+[2026-12-10T23:58:56.736547600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995869300+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'Incomplete Reservation'. Recipient details omitted.
+[2026-12-10T23:58:56.736551100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995878600+03:00 TRACE ThreadId(01) tasker_app::tasker::email::recipients: Loaded team mapping for team 'DSFMC-Awali'. Recipient details omitted.
+[2026-12-10T23:58:56.736554500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.995934400+03:00  INFO ThreadId(01) tasker_app::tasker::email::recipients: Loaded 26 team mappings.
+[2026-12-10T23:58:56.736558600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:54.998037500+03:00  INFO ThreadId(01) tasker_app::tasker::email::client: Loaded 248 tickets for email evaluation.
+[2026-12-10T23:58:56.736562800+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:55.032183300+03:00  INFO ThreadId(01) tasker_app::tasker::email::reports: Generated Call Center leads attachment with 147 records from C:\Users\Rayacorp21\Downloads\runner_windows\tasker_windows\lead_result.csv
+[2026-12-10T23:58:56.736567400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:55.033280800+03:00  INFO ThreadId(01) tasker_app::tasker::email::client: Generating email for Call Center with 14 rows.
+[2026-12-10T23:58:56.736572+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:55.050628600+03:00  INFO ThreadId(01) crm_tool::script_manager: Reusing existing persistent script at "C:\\Users\\Rayacorp21\\Downloads\\runner_windows\\tasker_windows\\scripts\\Email\\outlook_mail.ps1" (Generator hash unchanged)
+[2026-12-10T23:58:56.736576600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:55.053950+03:00  INFO ThreadId(01) crm_tool::script_manager: Executing persistent PowerShell script: "C:\\Users\\Rayacorp21\\Downloads\\runner_windows\\tasker_windows\\scripts\\Email\\outlook_mail.ps1" with parameters ["-Mode", "-To", "-Cc", "-Subject", "-HtmlBodyPath", "-AttachmentListPath", "-DisplayOrSend", "-BodyMode", "-SenderAccount", "-SubjectPrefix", "-AdditionalTo", "-SendAtNextSevenAm"]
+[2026-12-10T23:58:56.736581200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672172+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Script entry; attachment count=2
+[2026-12-10T23:58:56.736585700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672244700+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Starting; mode=New; action=Send()
+[2026-12-10T23:58:56.736589300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672262800+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Creating Outlook.Application
+[2026-12-10T23:58:56.736592900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672273+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Outlook.Application created
+[2026-12-10T23:58:56.736596600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672282400+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Creating new mail item
+[2026-12-10T23:58:56.736599900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672332+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Mail item ready
+[2026-12-10T23:58:56.736604400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672340200+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Recipient stage complete
+[2026-12-10T23:58:56.736608300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672348500+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Recipient diagnostics; To field configured=True; resolved recipient collection count=1
+[2026-12-10T23:58:56.736611900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672357300+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Subject stage complete
+[2026-12-10T23:58:56.736615400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672365+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Reading HTML body file
+[2026-12-10T23:58:56.736619500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672372700+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] HTML body stage complete
+[2026-12-10T23:58:56.736623500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672380600+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Attachment paths received; count=2
+[2026-12-10T23:58:56.736627200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672389500+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Validating and adding attachment
+[2026-12-10T23:58:56.736630100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672397300+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Validating and adding attachment
+[2026-12-10T23:58:56.736633100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672405100+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Attachment stage complete
+[2026-12-10T23:58:56.736636+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672413200+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Sending item
+[2026-12-10T23:58:56.736639400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672456500+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Send returned successfully
+[2026-12-10T23:58:56.736641900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.672500600+03:00 TRACE ThreadId(01) crm_tool::script_manager: PS: [Outlook] Operation completed
+[2026-12-10T23:58:56.736644600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.675128500+03:00  INFO ThreadId(01) tasker_app::tasker::email::client: Successfully processed email for Call Center
+[2026-12-10T23:58:56.736647500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.677391600+03:00  INFO ThreadId(01) tasker_app::tasker::email::client: Email processing complete.
+[2026-12-10T23:58:56.736650200+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.721922300+03:00 TRACE ThreadId(01) tasker: CsvAnalysis for task #1 finished.
+[2026-12-10T23:58:56.736653+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722000400+03:00 TRACE ThreadId(01) tasker: Processing task #2 from configuration.
+[2026-12-10T23:58:56.736655400+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722021900+03:00 TRACE ThreadId(01) tasker: Skipping task #2 due to filter (target: 1).
+[2026-12-10T23:58:56.736658+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722036400+03:00 TRACE ThreadId(01) tasker: Processing task #3 from configuration.
+[2026-12-10T23:58:56.736660300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722053700+03:00 TRACE ThreadId(01) tasker: Skipping task #3 due to filter (target: 1).
+[2026-12-10T23:58:56.736662700+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722064800+03:00 TRACE ThreadId(01) tasker: Processing task #4 from configuration.
+[2026-12-10T23:58:56.736665100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722075900+03:00 TRACE ThreadId(01) tasker: Skipping task #4 due to filter (target: 1).
+[2026-12-10T23:58:56.736667600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722087300+03:00 TRACE ThreadId(01) tasker: Processing task #5 from configuration.
+[2026-12-10T23:58:56.736670100+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722097800+03:00 TRACE ThreadId(01) tasker: Skipping task #5 due to filter (target: 1).
+[2026-12-10T23:58:56.736672500+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722109+03:00 TRACE ThreadId(01) tasker: Processing task #6 from configuration.
+[2026-12-10T23:58:56.736675+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722120200+03:00 TRACE ThreadId(01) tasker: Skipping task #6 due to filter (target: 1).
+[2026-12-10T23:58:56.736677300+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722131400+03:00 TRACE ThreadId(01) tasker: Processing task #7 from configuration.
+[2026-12-10T23:58:56.736679900+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722142200+03:00 TRACE ThreadId(01) tasker: Skipping task #7 due to filter (target: 1).
+[2026-12-10T23:58:56.736682600+03:00] STDOUT: [f43a59aefdab] 2026-12-10T23:58:56.722163300+03:00  INFO ThreadId(01) tasker: All tasks completed.
+[2026-12-10T23:58:56.737240700+03:00] Task and post run steps completed successfully.
+[2026-12-10T23:58:56.737397500+03:00] Task execution ended; duration_ms=11302, status=ok

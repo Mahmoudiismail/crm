@@ -1,0 +1,594 @@
+﻿Ticket Id,Contact Name,UHID,Phone No,Alternate Phone No,Email,Gender,Age,Ticket Type,Ticket Sub-Type,Ticket Category,Branch,Source,Priority,Status,Reason,Assignee,Follow-up Date&Time,Due Date,Created At,Created By,Updated On,Description,Remarks,Department,Doctor,Outcome,CF Doctor Name,CF Doctor Speciality,CF Reason,Team,Month
+206393,tahany hamad,1373039,500676776,,,female,,Request,Request - General,Sick Leave,DSFMC-Nuzha,incoming_call,medium,follow-up,,,2026-10-29T20:02:00.000Z,2026-10-07T12:34:48.000Z,2026-10-07T11:34:48.240Z,habiba essam mohmed ali,2026-12-02T13:36:04.497Z,,,,,,,,,registration and eligbility,
+219482,ashraf salah ramdan (اشرف صلاح حجاب),2724399,541495605,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,,2026-11-22T05:14:00.000Z,2026-10-26T10:51:32.000Z,2026-10-26T10:51:32.396Z,radwa sayed younes ahmed,2026-11-24T15:43:26.432Z,,Please close it ASAI,,,request_initiated_(needs_back-office_action),,,,fakeeh tech / mobile app development,
+220000,waleed suliman haron (وليد سليمان هارون),2296568,505662971,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T07:22:00.808Z,2026-10-27T07:54:39.617Z,zeinab shabaan zeinab,2026-12-09T06:18:23.880Z,,,,,request_initiated_(needs_back-office_action),,,,patient experience,
+224131,elham husein,,504507911,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T07:22:00.808Z,2026-11-03T07:24:01.008Z,mariam karam saad nakey,2026-12-09T06:18:23.837Z,,Reminder,Obstetric And Gynecology,,request_initiated_(needs_back-office_action),,,,patient experience,
+224212,noura ali al ghamdi (نوره على الغامدى),1024549,555146715,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,whatsapp,medium,expired,,,,2026-12-09T07:22:00.808Z,2026-11-03T09:15:16.609Z,nouran mahmoud mohamed,2026-12-09T06:18:23.961Z,,,Physical Medicine And Rehabilitation,,request_initiated_(needs_back-office_action),,,,patient experience,
+224288,hatun ibrahim alshaikhi,22811675,561878469,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,omar alattas,,2026-11-03T10:53:02.000Z,2026-11-03T10:53:02.998Z,habiba essam mohmed ali,2026-11-24T16:03:27.206Z,,,,,request_initiated_(needs_back-office_action),,,,fakeeh tech / mobile app development,
+226732,ziad salem,,562277789,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T07:22:00.808Z,2026-11-08T09:48:39.508Z,zeinab shabaan zeinab,2026-12-09T06:18:24.089Z,,,,,request_initiated_(needs_back-office_action),,,,patient experience,
+228674,suhail mahmoud qudayh (سهيل محمود قديح),22549208,599829625,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T07:22:00.808Z,2026-11-11T09:07:25.527Z,mayar mahmoud abdelaziz ismail,2026-12-09T06:18:24.045Z,,,,,request_initiated_(needs_back-office_action),,,,patient experience,
+228834,ratha mubarak ali (رثعا مبارك على),2095227,504691563,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T07:22:00.808Z,2026-11-11T11:58:20.954Z,mariam karam saad nakey,2026-12-09T06:18:24.005Z,,,Physical Medicine And Rehabilitation,,request_initiated_(needs_back-office_action),,,,patient experience,
+229771,shada abdulrahmann,40086814,545549051,,,female,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,2026-11-16T10:33:00.000Z,2026-11-13T11:57:00.000Z,2026-11-13T11:57:00.290Z,zeinab saleh taha ahmed,2026-12-07T11:24:43.215Z,,,,,request_initiated_(needs_back-office_action),,,,radiology team,
+229847,adel abdullah mohammed,2608191,505621573,,,male,,Request,Request - Home Care,Medication Home Delivery,Dr. Soliman Fakeeh Hospital Jeddah,outbound_call,medium,open,,seba abdelhasib ahmed elkasrawy,,2026-11-13T16:27:07.000Z,2026-11-13T16:27:07.571Z,adham mohamed metwaly,2026-11-17T14:48:38.348Z,,,,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+229978,alanoud mohammed hassan (العنود محمد حسن),22833465,569727250,,,female,,Request,Request - Radiology,New Request,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-11-14T08:48:40.546Z,aya momtaz hassanein,2026-12-09T06:18:45.971Z,,,Obstetric And Gynecology,hisham nasief,request_initiated_(needs_back-office_action),,,,patient experience,
+230010,fardan aziz ahmed,2706502,505367365,,,male,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,omar alattas,2026-11-15T07:21:00.000Z,2026-11-14T09:41:19.000Z,2026-11-14T09:41:19.344Z,habiba essam mohmed ali,2026-11-24T15:52:17.962Z,,,,,request_initiated_(needs_back-office_action),,,,fakeeh tech / mobile app development,
+230104,reem mohamed ali (ريم محمد على),22617367,565525287,,,female,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,on-hold,,omar alattas,,2026-11-14T11:30:18.000Z,2026-11-14T11:30:18.454Z,khadija ezzeldin,2026-11-24T16:03:17.539Z,,,,,request_initiated_(needs_back-office_action),,,,fakeeh tech / mobile app development,
+230416,nejoud abdo,,544003085,,,female,,Request,Request - Admissions,Surgery Information,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,expired,,aisha esmail,,2026-11-15T05:55:35.000Z,2026-11-15T05:55:35.998Z,nehad wessam elhouda,2026-11-15T06:04:28.636Z,,PT CONTACTED,Pediatric Surgery,hisham ahmed basamh,request_initiated_(needs_back-office_action),,,,case manager,
+230542,hamad daghriri haddad (حمد دغريرى دغريري),2267308,505651318,,,male,,Inquiry,Inquiry - General,Service Hours,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,karema mohamed almahdy,,2026-11-15T08:33:57.000Z,2026-11-15T08:33:57.462Z,aya momtaz hassanein,2026-11-19T15:12:18.561Z,,برجاء المتابعه,,,information_provided_(resolved),,,,international patient services,
+230714,meaad abbas mohammed,1264739,551038154,,,female,,Inquiry,Request - General,Mobile application support,DSFMC-Basateen,incoming_call,medium,expired,,,2026-11-18T12:01:00.000Z,2026-11-15T11:46:39.000Z,2026-11-15T11:46:39.912Z,rahma belal habib ibrahim,2026-12-09T06:14:11.770Z,,,,,request_initiated_(needs_back-office_action),,,,radiology team,
+230723,namat hisham hassan (نعمات هشام حسن),40068949,539000175,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T07:22:00.808Z,2026-11-15T11:59:59.449Z,sammar sayed,2026-12-09T06:18:24.129Z,,,"Ear, Nose, And Throat",,request_initiated_(needs_back-office_action),,,,patient experience,
+233328,عبدالرحمن عبدالله الشهري,40072094,547000071,,,male,,Request - Consult,Request - Consult,Cancellation,DSFMC-Basateen,incoming_call,high,open,,abdullah matran,,2026-11-19T07:08:30.000Z,2026-11-19T07:08:30.373Z,waad fahad alharbi,2026-11-19T18:32:19.269Z,,,Adult Pulmonology And Respiratory Diseases,abdulhameed ali basbrain,appointment_booked,,,,registration and eligbility,
+233791,rawan moustafa al harbi (روان مصطفى ال حربى),80311261,596100992,,,female,,Complaint,Complaint - Consult Virtual,General,DSFMC-Nuzha,incoming_call,medium,expired,,,,2026-11-19T16:13:56.000Z,2026-11-19T16:13:56.331Z,eman saeed abdelaal ibrahim,2026-12-02T13:36:04.469Z,,,Obstetric And Gynecology,kholoud samy bekhit abdelsaleheen,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+234012,ahmed mostafa ahmed (احمد مصطفى احمد),23090839,530854739,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,outbound_call,medium,open,,omar alattas,,2026-11-20T16:35:10.000Z,2026-11-20T16:35:10.466Z,tarek abdelrahmn mohmed,2026-11-24T15:52:17.465Z,,,,,request_initiated_(needs_back-office_action),,,,fakeeh tech / mobile app development,
+234050,fareda saed,22565824,545549051,,,female,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,omar alattas,2026-12-08T11:34:00.000Z,2026-11-21T05:37:39.000Z,2026-11-21T05:37:39.425Z,engy hesham mohamed mohamed,2026-12-06T11:35:05.862Z,,,,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+235560,mohammed ahmed mohammed (محمد احمد محمد),22905535,503666163,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,ahmed mohammed saeed alraydhi,,2026-11-23T12:40:05.000Z,2026-11-23T12:40:05.183Z,naira bahaaeldin bahaaeldin,2026-12-02T06:44:29.884Z,,,,,request_initiated_(needs_back-office_action),,,,radiology team,
+236162,ali abbas mohammed (علي عباس محمد),2794384,543636748,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,abdullah matran,,2026-11-24T08:14:04.000Z,2026-11-24T08:14:04.987Z,nada essam aldeen,2026-11-24T09:32:18.039Z,,fyc,"Ear, Nose, And Throat",abdullah mohammad abdullah bahakimbahakim,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+236226,adel abdullah mansour (عادل عبدالله منصور),2421159,505719483,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-24T09:18:00.365Z,2026-11-24T09:18:00.382Z,rahma belal habib ibrahim,2026-12-02T11:08:28.755Z,,"يريد من منسقه العمليات التواصل معه بشان العملية
+Dr.Abdullah Saleh Abdullah Alqahtani
+
+Adel Abdullah Mansour Mansour
+2421159 
+0505719483",,,request_initiated_(needs_back-office_action),,,,case manager,
+236286,doha naser,,535478254,,,female,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-24T09:58:36.000Z,2026-11-24T09:58:36.818Z,mai ragab mohamed elsayed,2026-12-02T11:08:28.942Z,,reminder,,,request_initiated_(needs_back-office_action),,,,case manager,
+236344,nabeel mohammed ali (نبيل محمد على),40060081,503005199,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-24T10:38:42.062Z,2026-11-24T10:38:42.099Z,malak fathy abdelqawey,2026-12-02T11:08:29.421Z,,"المريض محتاج يعرف التحضيرات الخاصه بالمنظار مع الطبيب هاني اكرم جاوه 
+و يتاكد من موعد المنظار يوم الاحد القادم ام لا 
+Nabeel Mohammed Ali Saleh
+40060081  
+503005199 رقم التواصل",Adult Gastroenterology,hani akram ameen jawajawa,request_initiated_(needs_back-office_action),,,,case manager,
+236392,nada ahmed abdullah,2738183,549202249,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,abdullah matran,,2026-11-24T11:15:17.000Z,2026-11-24T11:15:17.684Z,hadeer adel shaker,2026-11-28T08:44:29.126Z,,fyc,Radiology,mutaz helmy abdulshafi,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+236812,samer ref,,126135600,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,,2026-11-25T20:20:00.000Z,2026-11-24T16:08:33.000Z,2026-11-24T16:08:33.588Z,mai ragab mohamed elsayed,2026-11-25T10:07:27.710Z,,,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+237391,hoor elsayed metwally (حور السيد اسماعيل),23096638,507059386,,,female,,Request,Request - Procedure/Therapy,New Request,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,,,2026-11-25T11:30:55.108Z,2026-11-25T11:30:55.126Z,yasmin ahmad sopah,2026-11-25T11:30:55.126Z,,"25-11 الطبيب : محمد برزنجي - تريد حجز اختبارات النوم 23096638- وتواصلت عل الرقم لاستاذ يوسف كما و ضح لها الطبيب و لم يوجد رد :05022047216-ويوضح انه غير صحيح-
+ملف23096638",,,request_initiated_(needs_back-office_action),,,,sleep lab team,
+237423,jamila ahmed hassan,2652427,539039979,,,female,,Request,Request - Medical Records,New Request,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,2026-11-26T09:27:00.000Z,2026-11-25T11:59:32.000Z,2026-11-25T11:59:32.251Z,saif bayumi,2026-12-02T11:08:28.885Z,,I think this with nursing team,,,request_initiated_(needs_back-office_action),,,,case manager,
+237533,refused refused,,555708983,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-25T13:09:37.000Z,2026-11-25T13:09:38.008Z,salah hashem salah,2026-12-02T11:08:30.037Z,,,Dental And Maxillofacial,,request_initiated_(needs_back-office_action),,,,case manager,
+237595,nabila yousef saleh (نبيلة يوسف صالح),619116,505619566,,,female,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-25T13:50:11.000Z,2026-11-25T13:50:11.472Z,aya momtaz hassanein,2026-12-02T11:08:29.867Z,,"الطلب من 
+03-Nov-2026
+ 5:48 PM
+ 12 mins
+Dr.Ammar Abdulmohimen Aldabbagh
+ Adult Gastroenterology
+ Adult Gastroenterology
+CPOE
+Other Clinical Procedures
+Pre-Operative Investigations - (More than 40 years)
+Package
+LOWER G.I.T ENDOSCOPY - COLONOSCOPY - ( DIAGNOSTIC )
+UPPER G.I.T ENDOSCOPY ( DIAGNOSTIC )
+Surgeries/Procedures
+Lower GI Endoscopy ( Colonoscopy)
+Upper Gastrointestinal (UGI) Endoscopy (Diagnostic)",,,request_initiated_(needs_back-office_action),,,,case manager,
+237671,abdulaziz saeed a (عبدالعزيز سعيد القحطاني),22830638,555590999,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-25T14:29:21.000Z,2026-11-25T14:29:21.553Z,malak fathy abdelqawey,2026-12-02T11:08:31.008Z,,reminder,Ophthalmology,abdullah saleh abdullah alqahtani,request_initiated_(needs_back-office_action),,,,case manager,
+237775,abdulrahman mohammed ghalib (عبدالرحمن محمد غالب),2128826,534496111,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-25T15:50:06.920Z,2026-11-25T15:50:06.953Z,naira bahaaeldin bahaaeldin,2026-12-02T11:08:29.551Z,,"534496111
+Abdulrahman Mohammed G Alamri
+2128826  
+المريض يريد معرفة موعد القدوم للمستشفى لان لديه عملية من الطبيب عمار الدباغ واذا توجد اى تحضيرات وهل ستكون فى فرع البساتين",,,request_initiated_(needs_back-office_action),,,,case manager,
+238170,feryal ahmed ahmed (فريال احمد احمد),23021332,566025023,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,abdullah matran,,2026-11-26T07:50:43.000Z,2026-11-26T07:50:43.862Z,aya momtaz hassanein,2026-11-28T08:44:29.071Z,,,Physical Medicine And Rehabilitation,omar ali saleh alqarni,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+238242,abrar mohammed saeed,2776789,569965672,,,female,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-26T08:49:49.948Z,2026-11-26T08:49:49.963Z,reem hussien ibrahim abdelgawad,2026-12-02T11:08:29.043Z,,"المريضه ابنها عنده عمليه لوز يوم السبت و ابنها تعب عنده حراره والتهاب في الحلق ومحتاجه تواصل ضروري هل العمليه هتم ف ميعادها عادي ولا هيكون فيه اختلاف او هتحتاج شئ اخر 
+العمليه مع دكتور عقيل النجار 
+الطفل عمره 3 سنوات",,,request_initiated_(needs_back-office_action),,,,case manager,
+238348,hamed khalil hamed (حامد خليل حامد),40094613,541039366,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,whatsapp,medium,open,,ahmed othman,,2026-11-26T10:08:21.000Z,2026-11-26T10:08:21.156Z,nouran mahmoud mohamed,2026-12-02T11:08:30.634Z,,IGNORE,,,request_initiated_(needs_back-office_action),,,,case manager,
+238483,fatimah saif yousef (فاطمه سيف يوسف),23066319,533149933,,,female,,Inquiry,Inquiry - Lab,Availability/General,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-10T06:18:00.448Z,2026-11-26T11:45:42.774Z,esraa mohamed farid abdelhamid,2026-12-09T06:19:07.830Z,,,Adult Rheumatology,myaddah fuad bawayan,request_initiated_(needs_back-office_action),,,,patient experience,
+238551,yousef kmal abdulwahb,22612513,537731600,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-26T12:42:43.000Z,2026-11-26T12:42:43.476Z,sondos ayman abdalmonaam alsayed,2026-12-02T11:08:28.681Z,,REMINDER,Adult Gastroenterology,ammar abdulmohimen aldabbagh,request_initiated_(needs_back-office_action),,,,case manager,
+238839,hamza mohamed saed,22641576,557723495,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-26T17:27:31.000Z,2026-11-26T17:27:31.153Z,habiba essam mohmed ali,2026-12-02T11:04:31.805Z,,reminder,,,request_initiated_(needs_back-office_action),,,,case manager,
+239241,matloba refused,,540098841,,,female,,Inquiry,Request - General,Mobile application support,DSFMC-Basateen,whatsapp,medium,follow-up,,omar alattas,2026-12-08T11:34:00.000Z,2026-11-28T08:14:55.000Z,2026-11-28T07:16:38.219Z,nouran mahmoud mohamed,2026-12-06T11:34:31.660Z,,,,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+239263,khloud mohammed ahmed (خلود محمد احمد),40002975,565389994,,,female,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-28T07:44:12.000Z,2026-11-28T07:44:12.933Z,khadija ezzeldin,2026-12-02T11:05:32.561Z,,,,,request_initiated_(needs_back-office_action),,,,case manager,
+239372,abdulelah shoae jamil (عبدالاله شوعي جميل),2470260,555598385,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-11-28T09:23:43.000Z,2026-11-28T09:23:43.615Z,kholoud hany abdelfattah aly,2026-12-02T11:05:39.447Z,,,Adult Gastroenterology,mohammed abdullah mohammed alfawazalfawaz,request_initiated_(needs_back-office_action),,,,case manager,
+239799,roza esam hamzah (روزة عصام حمزه),818343,554080178,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-10T06:18:00.448Z,2026-11-28T14:54:42.091Z,adham aly,2026-12-09T06:19:07.926Z,,,,,information_provided_(resolved),,,,patient experience,
+239804,afaf awwadh furayhan (عفاف عواض فريحان),22922982,541696058,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-10T06:18:00.448Z,2026-11-28T14:58:35.744Z,esraa ayman fawzy eldegwy,2026-12-09T06:19:07.896Z,,,Urology,rehab mustafa attar,request_initiated_(needs_back-office_action),,,,patient experience,
+239982,badriah ahmed awadh (بدريه احمد عوض),22670740,558662559,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-10T06:18:00.448Z,2026-11-28T17:30:01.335Z,eslam ehab mohamed gmail,2026-12-09T06:19:07.864Z,,"اضافه التامين علي الملف 
+1135149001
+تامين تعاونيه 
+22670740",,,request_initiated_(needs_back-office_action),,,,patient experience,
+240003,salha mohammed khalofa,2425025,503667066,,,female,,Request,Request - Billing,Refund,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-10T06:18:00.448Z,2026-11-28T17:57:31.634Z,esraa ayman fawzy eldegwy,2026-12-09T06:19:07.957Z,,"اوضحت انه تم الدفع من خلال بطاقة بنكية للكشفية من خلال الاستقبال وكان هناك مبلغ 50 ريال اوضحو له انه سيتم اضافته على المحفظة وهي وتريد استرداد المبلغ على البطاقة البنكية
+0503667066
+2425025",,,request_initiated_(needs_back-office_action),,,,patient experience,
+240541,walaa mohammed s,23074632,552107361,,,male,,Request,Request - Home Care,Medication Home Delivery,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sara almofareh,,2026-11-29T11:42:48.182Z,2026-11-29T11:42:48.211Z,abeer mohamed ali,2026-11-29T13:00:25.494Z,,"توصيل الادوية للمنزل 
+من قبل الطبيب 
+ثريا الطبيب فيصل 
+تم التواصل مع المريض واخباره بانه سوف يتم ارسال رابط الدفع ولم يتم الى الان ارسال الرابط",Services Only,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+242644,abdulaziz ahmad a (عبدالعزيز أحمد دارى),2881743,500514787,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-12-01T08:43:18.000Z,2026-12-01T08:43:18.830Z,esraa mohamed farid abdelhamid,2026-12-03T03:47:39.350Z,,,Orthopedics And Spine,eiad shamsi basha,request_initiated_(needs_back-office_action),,,,case manager,
+242723,rana ali muslam,2227509,543247272,,,female,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-12-01T09:49:34.000Z,2026-12-01T09:49:34.761Z,mariam karam saad nakey,2026-12-03T03:47:48.935Z,,,,,request_initiated_(needs_back-office_action),,,,case manager,
+244104,salman refused,22711347,541766304,,,male,,Request,Request - Lab,Report Status,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,,2026-12-02T14:43:00.000Z,2026-12-02T11:53:00.000Z,2026-12-02T11:53:00.658Z,rahma belal habib ibrahim,2026-12-02T17:05:58.755Z,,يوضح انه لا يظهر في التطبيق جميع التحاليل ظاهرة عدا اخر تحليل,,,request_initiated_(needs_back-office_action),,,,lab team,
+244241,abdullah saeed saeed (عبدالله سعيد سعيد),23076898,530468476,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-02T13:28:52.000Z,2026-12-02T13:28:52.865Z,yasmin ahmad sopah,2026-12-10T09:57:01.191Z,,"المريض يوضح ايضا انه تواصل مع الطبيب والطبيب اخبره ان التقرير خانة ملاحظات 
+العيادة",Orthopedics And Spine,hani ahmed zamil,request_initiated_(needs_back-office_action),,,,patient experience,
+244295,khaled hamdi,,561188166,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T07:22:00.808Z,2026-12-02T14:10:02.814Z,nehad wessam elhouda,2026-12-09T06:18:23.739Z,,,Physical Medicine And Rehabilitation,ehab thafar muhammed bakhsh,request_initiated_(needs_back-office_action),,,,patient experience,
+244328,fahad ahmed ibrahim (فهد احمد ابراهيم),2501086,563551828,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-10T06:18:00.448Z,2026-12-02T14:33:56.763Z,salah hashem salah,2026-12-09T06:19:07.791Z,,care of insurance team,,,request_initiated_(needs_back-office_action),,,,patient experience,
+244331,hassan saeed alshehri,22735997,553199993,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-12-02T14:36:09.128Z,alyaa mohamed kamal,2026-12-09T06:18:46.376Z,,add insurance,,,request_initiated_(needs_back-office_action),,,,patient experience,
+244375,saeed ahmed abshan alzahrani,,555667545,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,omar alattas,,2026-12-02T15:11:30.000Z,2026-12-02T15:11:30.492Z,radwa sayed younes ahmed,2026-12-07T12:00:39.170Z,,,,,request_initiated_(needs_back-office_action),,,,mobile app development,
+244419,fehan saoud khalid (فيحان سعود خالد),2502323,565999442,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-12-02T15:37:20.472Z,ismael salah fathy sayed,2026-12-09T06:18:46.008Z,,,,,request_initiated_(needs_back-office_action),,,,patient experience,
+244432,faisal ali m (فيصل على alabeedi),22463604,556961444,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-12-02T15:43:58.314Z,mariam ahmed galal,2026-12-09T06:18:46.347Z,,add insurance,,,request_initiated_(needs_back-office_action),,,,patient experience,
+244450,fatima ahmed s (فاطمة احمد سعد),40096216,545334375,,,female,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,outbound_call,medium,open,,ahmed othman,,2026-12-02T15:51:35.000Z,2026-12-02T15:51:35.666Z,mohamed hany esmail,2026-12-06T03:40:08.147Z,,,Adult Gastroenterology,mohammed abdullah mohammed alfawazalfawaz,request_initiated_(needs_back-office_action),,,,case manager,
+244479,mohammed bin mesfer abdulghani alamri,23098090,550671389,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-12-02T16:14:11.687Z,ahmed ashraf mohamed mohamed,2026-12-09T06:18:46.318Z,,add insurance,,,request_initiated_(needs_back-office_action),,,,patient experience,
+244480,rawan emad khalifa (روان عماد خليفه),40030617,542818154,,,female,,Complaint,Complaint - Consult Virtual,General,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-12-02T16:15:46.800Z,sammar sayed,2026-12-09T06:18:46.288Z,,,Vascular Surgery,hussein othman barayanbarayan,request_initiated_(needs_back-office_action),,,,patient experience,
+244622,rawan samir yasin,2370729,560001491,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-12-02T18:05:17.943Z,ziad khaled,2026-12-09T06:18:46.145Z,,add insurance,,,request_initiated_(needs_back-office_action),,,,patient experience,
+244636,katelyn southlea kearney (كاتلين ساوثليا كيرني),22946456,547942248,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,outbound_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-12-02T18:15:14.749Z,abdel rahman saad,2026-12-09T06:18:46.112Z,,add insurance,General And Laparoscopic Surgery,hanaa mohammed noeim abdulshakoor tashkanditashkandi,request_initiated_(needs_back-office_action),,,,patient experience,
+244662,mohammed hassan mohammed (محمد حسن محمد),2828426,503795381,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-12-02T18:50:09.917Z,mariam ahmed galal,2026-12-09T06:18:46.077Z,,add insurance,,,request_initiated_(needs_back-office_action),,,,patient experience,
+244673,shawkat aly,,126135600,,,male,,Complaint,Complaint - Pharmacy,General,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,,,2026-12-02T18:58:12.888Z,2026-12-02T18:58:12.905Z,adham aly,2026-12-02T18:58:12.905Z,,"المريض يوضح أن الأدويه التي وصلت له صلاحيتها سوف تنتهي في شهر مارس 2027
+ويريد التواصل به وتغير الأدويه لأن الأدويه يستخدمها المريض في غضون 6 أشهر 
+الملف :
+ hawkat Ali Mohammed Mrsi
+2254536
+الجوال:0553662258",Family Medicine,madina ahmed mohamed aliali,information_provided_(resolved),,,,patient experience,
+244748,miss dalal ahmed mohammed alkhayri,2252805,555977681,,,female,,Inquiry,Request - General,Mobile application support,DSFMC-Basateen,incoming_call,medium,open,,fouad hawari,,2026-12-03T05:34:23.000Z,2026-12-03T05:34:23.758Z,esraa ayman sayed,2026-12-06T20:00:29.440Z,,,Adult Endocrinology,shaza samargandysamargandy,request_initiated_(needs_back-office_action),,,,patient experience,
+244811,reem saad jobran (ريم سعد الشهراني),22470151,504330301,,,female,,Request,Request - Radiology,New Request,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T06:18:00.214Z,2026-12-03T06:55:48.389Z,zeinab saleh taha ahmed,2026-12-09T06:18:46.044Z,,care of radiology,,,request_initiated_(needs_back-office_action),,,,patient experience,
+244902,yahya musleh mohammed (يحيى مصلح محمد),23095571,535780918,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-03T08:23:16.000Z,2026-12-03T08:23:16.043Z,amira khaled mekkawy abdelhaleem,2026-12-03T09:10:15.966Z,,لماذا تصله رساله وهو حاجز موعد,Adult Endocrinology,ghofran noor mohammad qorban,request_initiated_(needs_back-office_action),,,,information technology / it support,
+244998,alanoud refused,,538337578,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,follow-up,,fouad hawari,,2026-12-03T09:59:12.915Z,2026-12-03T09:59:12.941Z,yasmin ahmad sopah,2026-12-03T09:59:12.941Z,,تم الاضياح لها من خلال الطبيب روان منسقه الطبيب زياد الحربي ان تتوجه للمنسقه نجيه بالبساتين و لم يتواجد احد,,,request_initiated_(needs_back-office_action),,,,call center - source,
+245106,tahra refused,,560093631,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-03T11:13:37.000Z,2026-12-03T11:13:37.113Z,mariam ahmed galal,2026-12-03T12:34:44.794Z,,,,,request_initiated_(needs_back-office_action),,,,marketing - team,
+245139,norah musallam salem (نوره مسلم سالم),23060984,554631856,,,female,,Complaint,Complaint - Consult Virtual,General,DSFMC-Basateen,incoming_call,medium,expired,,,,2026-12-09T07:22:00.808Z,2026-12-03T11:37:10.684Z,mennaallah mohamed mostafa ali,2026-12-09T06:18:23.797Z,,"554631856
+23060984   
+Norah Musallam Salem Alezima
+المريضة لديها موعد عن بعد اليوم والطبيبة لم تتواصل 
+03-Dec-2026
+ 2:25 PM
+ 25 mins
+Dr.Nehal Hassan Elkholy
+ Psychiatry",,,request_initiated_(needs_back-office_action),,,,patient experience,
+245342,mohammed abdullah mohammed (محمد عبدالله محمد),23096474,567047627,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,outbound_call,medium,follow-up,,,2026-12-04T16:44:00.000Z,2026-12-03T14:05:42.000Z,2026-12-03T14:05:42.365Z,rana medhat ahmed,2026-12-04T16:52:17.828Z,,please for your support,General Pediatrics,hasham abdulmalik kabil essa,request_initiated_(needs_back-office_action),,,,company office team,
+245720,nouraa refused,,126135600,,,female,,Request,Request - Insurance,Transfer,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sara almofareh,,2026-12-04T11:01:20.000Z,2026-12-04T11:01:20.550Z,ahmed hamdy elsayed,2026-12-05T10:40:34.847Z,,برجاء تحديد اسم الدواء الذي لم تقم المريضه بصرفه ليتم تحويله,Dermatology,ahmed abdelhakim mohamed elsadik,request_initiated_(needs_back-office_action),,,,pharmacy management,
+246019,feras abdulaziz mohamed,22712267,555607099,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-12-05T07:52:31.000Z,2026-12-05T07:52:31.334Z,aya momtaz hassanein,2026-12-06T03:39:30.348Z,,,Adult Gastroenterology,ammar abdulmohimen aldabbagh,request_initiated_(needs_back-office_action),,,,case manager,
+246083,thamer mohammed abdullah (ثامر محمد بن عبدالله),23064055,567392305,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,high,open,,ahmed othman,,2026-12-05T08:37:06.000Z,2026-12-05T08:37:06.787Z,esraa mohamed farid abdelhamid,2026-12-06T03:39:24.457Z,,,Adult Gastroenterology,hani akram ameen jawajawa,request_initiated_(needs_back-office_action),,,,case manager,
+247741,mohammed azmi muhammad (محمد عزمى محمد),913222,503659820,,,male,,Complaint,Complaint - Pharmacy,General,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sara almofareh,,2026-12-06T14:11:07.000Z,2026-12-06T14:11:07.810Z,eman saeed abdelaal ibrahim,2026-12-07T07:20:35.813Z,,,"Ear, Nose, And Throat",razi maher ghayyadah,request_initiated_(needs_back-office_action),,,,pharmacy management,
+247857,faizah omar allan abdulhamid (فايزه عمر علان عبدالحامد),40056464,556069018,,,female,,Request,Request - Pharmacy,Home Delivery,DSFMC-Basateen,incoming_call,medium,follow-up,,amjad atiah alzahrani,2026-12-07T05:50:00.000Z,2026-12-08T05:50:00.000Z,2026-12-06T15:15:41.530Z,esraa ayman fawzy eldegwy,2026-12-07T05:50:20.520Z,,,Family Medicine,lubna hafizhafiz,request_initiated_(needs_back-office_action),,,,pharmacy management,
+248129,samira refused,,542858278,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sherif mohammed kashasha,,2026-12-06T17:56:11.000Z,2026-12-06T17:56:11.361Z,mohamed osama aboalsaoud,2026-12-07T06:50:33.234Z,,بكام ارجوا تزويدنا بالسعر,,,request_initiated_(needs_back-office_action),,,,estimation cost,
+248265,haitham jaber naseir (هيثم جابر نصير),22935858,554934092,,,male,,Request,Request - Home Care,Medication Home Delivery,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sara almofareh,,2026-12-06T20:21:48.830Z,2026-12-06T20:21:48.852Z,mohammed attia abd elbaset abd elwahed,2026-12-07T07:20:33.920Z,,"Haitham Jaber Naseir Siam
+22935858  
+المريض يريد توصيل الادوية للمنزل واوضح انه لم يتم التواصل معه الي الان ويريد التواصل في اسرع وقت الزيارة كانت مع الطبيب عادل متولي بتاريخ اليوم 6 ديسمبر 
+SENNA(45 MG)MG, ISPAGULA HUSK(330 MG)MG, PLANTAGINIS(7800 MG)MG
+العنوان 
+حي الصفا شارع الامير متعب ابراج الصفوه",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+248332,abeer aljabry,,509473538,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-07T06:04:11.000Z,2026-12-07T06:04:11.574Z,aya momtaz hassanein,2026-12-07T08:42:36.817Z,,"متوفره مع الدكتور حسام العامودي 
+الرجاء الافاده بالسعر",,,request_initiated_(needs_back-office_action),,,,estimation cost,
+248521,bassam sameer hassan (بسام سمير حسن),40105588,555505139,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-12-07T08:38:22.000Z,2026-12-07T08:38:22.614Z,aya momtaz hassanein,2026-12-08T05:17:57.584Z,,,General Surgery,mohammed mustafa ghareeb badri,request_initiated_(needs_back-office_action),,,,case manager,
+249136,mounia mohamed,23095700,560569861,,,female,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-12-07T14:38:39.000Z,2026-12-07T14:38:39.600Z,yara ibarhem mohmed,2026-12-08T05:17:50.432Z,,,Adult Gastroenterology,senda ajili,request_initiated_(needs_back-office_action),,,,case manager,
+249162,maryam samayl suwaymil (مريم صميل صويمل),1308716,562207080,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-07T14:53:31.000Z,2026-12-07T14:53:31.697Z,saif bayumi,2026-12-07T15:56:37.853Z,,,,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+249202,mounia mohamed,23095700,560569861,,,female,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-12-07T15:15:17.000Z,2026-12-07T15:15:17.600Z,reem hussien ibrahim abdelgawad,2026-12-08T05:17:41.440Z,,,,,request_initiated_(needs_back-office_action),,,,case manager,
+249495,refused refused,,538627887,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,whatsapp,medium,open,,,,2026-12-07T18:00:00.000Z,2026-12-07T18:00:00.116Z,ali mohamed,2026-12-08T08:19:37.968Z,,,,,request_initiated_(needs_back-office_action),,,,estimation cost,
+250128,nouf abdullah alshamarani (نوف عبدالله الشمرانى),551244,546442833,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,adel abdulaziz gashash,,2026-12-08T11:11:14.000Z,2026-12-08T11:11:14.158Z,esraa ayman fawzy eldegwy,2026-12-10T13:40:27.142Z,,,Infectious Diseases,anouf abdulmajid abdulaziz nematallah,request_initiated_(needs_back-office_action),,,,medical report team,
+250288,yaser refusedddd,,500077352,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,high,on-hold,,shada ahmed siam,2026-12-09T09:18:34.000Z,2026-12-08T12:32:57.000Z,2026-12-08T12:32:57.677Z,mohammed attia abd elbaset abd elwahed,2026-12-09T12:46:54.832Z,,تم الارسال للقسم المختص ليبلغو الطبيب بتعديل كود العمليه,,,request_initiated_(needs_back-office_action),,,,pre-authorization,
+250435,najd muteb awwadh,40070582,550212799,,,female,,Complaint,Complaint - Consult Virtual,General,DSFMC-Basateen,outbound_call,medium,on-hold,,,,2026-12-08T14:00:34.000Z,2026-12-08T14:00:34.840Z,abdel rahman saad,2026-12-09T05:45:41.406Z,,,General Internal Medicine,aisha abdu alghamdi,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+250513,sultan ref,,550303362,,,male,,Request,Request - Lab,Report Status,DSFMC-Nuzha,incoming_call,medium,open,,,,2026-12-08T14:57:19.000Z,2026-12-08T14:57:19.995Z,reem hussien ibrahim abdelgawad,2026-12-10T11:15:10.114Z,,reminder,,,request_initiated_(needs_back-office_action),,,,lab team,
+250607,abdulmalik mishal s (عبدالملك مشعل سرور),22928823,541888306,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-08T16:00:23.000Z,2026-12-08T16:00:23.274Z,salah hashem salah,2026-12-08T16:46:13.026Z,,?متوفر - بكم السعر,,,request_initiated_(needs_back-office_action),,,,estimation cost,
+250675,mariam fahad abdulrahman,2207540,550781785,,,female,,Complaint,Complaint - Pharmacy,General,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,,2026-12-09T05:56:00.000Z,2026-12-08T16:46:25.000Z,2026-12-08T16:46:25.244Z,eman saeed abdelaal ibrahim,2026-12-09T05:57:09.557Z,,صيدليه,General Pediatrics,omar ahmed bajaber,request_initiated_(needs_back-office_action),,,,pharmacy management,
+250855,qamra abdulmajeed akmotire (قمره عبدالمجيد المطيري),40100107,549232110,,,female,,Inquiry,Inquiry - Insurance,Approval-Rejection,DSFMC-Basateen,incoming_call,medium,open,,saif bayumi,,2026-12-08T19:14:12.000Z,2026-12-08T19:14:12.211Z,eslam ehab mohamed gmail,2026-12-10T20:51:55.574Z,,"Required data has been provided تمت مشاركة المعلومات المطلوبة مع شركة التأمين
+ ولكن ما زالت الموافقه مرفوضه بعد اعاده الرفع أكثر من مره بكافه المبررات الطبيه",General Pediatrics,ahmed mohammed allam,request_initiated_(needs_back-office_action),,,,call center,
+250857,sally sirag alhaddad (سيراج),d000140220,543354365,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-08T19:18:09.000Z,2026-12-08T19:18:09.466Z,ahmed hamdy elsayed,2026-12-09T08:10:49.578Z,,,,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+250864,bandar mansour,40075110,556645661,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,aimee jumaoas,,2026-12-08T19:27:13.000Z,2026-12-08T19:27:13.851Z,eslam ehab mohamed gmail,2026-12-09T11:19:22.572Z,,,"Ear, Nose, And Throat",aqeel abdulmuti najjarnajjar,request_initiated_(needs_back-office_action),,,,case manager,
+250873,ghala obaid samran (غلا عبيد سمران),40083696,549232110,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,fouad hawari,,2026-12-08T19:44:16.000Z,2026-12-08T19:44:16.737Z,ahmed hamdy elsayed,2026-12-09T20:20:27.374Z,,,General Pediatrics,ahmed mohammed allam,request_initiated_(needs_back-office_action),,,,patient experience,
+250945,sahar mansi ahmed,2315986,561304422,,,female,,Inquiry,Inquiry - General,Service Prices,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T05:54:59.000Z,2026-12-09T05:54:59.174Z,karim akram mohamed,2026-12-09T10:28:46.846Z,,,Orthopedics And Spine,mahdi bassi,request_initiated_(needs_back-office_action),,,,admission and discharge,
+250974,talal amer amar (طلال عامر عمار),1176103,558680068,,,male,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,whatsapp,medium,open,,,,2026-12-09T06:22:55.000Z,2026-12-09T06:22:55.149Z,nouran mahmoud mohamed,2026-12-10T12:42:48.199Z,,,,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+250989,omar raed,,565691290,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T06:38:55.000Z,2026-12-09T06:38:55.319Z,khadija ezzeldin,2026-12-09T10:40:36.365Z,,,,,request_initiated_(needs_back-office_action),,,,marketing - team,
+250991,rima mohammed obaid (ريما محمد عبيد),22728966,544861761,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T06:40:46.000Z,2026-12-09T06:40:46.528Z,habiba essam mohmed ali,2026-12-09T06:49:51.812Z,,,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251009,remal mohamed abdelhamed (رمال محمد احمد),22629334,565744437,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T06:59:34.000Z,2026-12-09T06:59:34.988Z,aya momtaz hassanein,2026-12-10T09:57:15.061Z,,,Urology,rehab mustafa attar,request_initiated_(needs_back-office_action),,,,radiology team,
+251057,ahmad youseef ahmed (احمديوسف احمدالسبع احمدالسبع),1363854,503698553,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,DSFMC-Basateen,incoming_call,medium,on-hold,,habiba waleed afandy,,2026-12-09T07:33:12.000Z,2026-12-09T07:33:12.948Z,rahma belal habib ibrahim,2026-12-09T17:26:23.756Z,,سيتم النظر فى الامر,,,request_initiated_(needs_back-office_action),,,,pre-authorization,
+251077,anas anas anas,,126135600,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T07:51:06.000Z,2026-12-09T07:51:06.039Z,mariam karam saad nakey,2026-12-09T10:47:14.351Z,,,,,request_initiated_(needs_back-office_action),,,,admission and discharge,
+251150,rami mohamad alhusami (rami mohamad alhusami),80319418,504665727,,,male,,Request,Request - Medical Records,Status,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T08:44:06.000Z,2026-12-09T08:44:06.178Z,khadija ezzeldin,2026-12-10T09:57:01.283Z,,المريض لديه موعد مخصوص مع الوزاره وابنه ذو احتياجات خاصه وبحاجه الي التقرير فا برجاء ارساله اليوم بشكل مستعجل المريض بالفعل متضرر بسبب الانتظار يجب ارساله اليوم بشكل ضروري,,,request_initiated_(needs_back-office_action),,,,patient experience,
+251157,roaa mohammedali sharaf (رؤى محمدعلي شرف),22888726,566917225,,,female,,Inquiry,Inquiry - General,Service Prices,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T08:54:12.000Z,2026-12-09T08:54:12.342Z,khadija ezzeldin,2026-12-09T11:08:18.918Z,,,,,request_initiated_(needs_back-office_action),,,,admission and discharge,
+251167,shaza ahmed,22678387,547908073,,,female,,Request,Request - General,Sick Leave- Sehaty,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T09:00:38.729Z,2026-12-09T09:00:38.744Z,mayar mahmoud abdelaziz ismail,2026-12-10T09:57:01.318Z,,"تم رفع طلب مسبقا وتم اغلاقه بدون رفعها
+اجازه مرضيه بتاريخ 2 ديسمبر
+لم ترفع عل منصه صحتي
+Miss Shaza Ahmed Elghamde
+22678387  
+547908073
+----------",,,request_initiated_(needs_back-office_action),,,,patient experience,
+251172,hanni mohammed,22938256,126135600,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T09:08:41.000Z,2026-12-09T09:08:41.273Z,nahla abdulmohsen mohamed,2026-12-09T11:11:13.680Z,,,,,request_initiated_(needs_back-office_action),,,,admission and discharge,
+251244,abdulla salim saleh (عبدالله سليم صالح),82373,503678658,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T09:56:12.000Z,2026-12-09T09:56:12.535Z,zeinab shabaan zeinab,2026-12-09T11:08:46.322Z,,,,,request_initiated_(needs_back-office_action),,,,admission and discharge,
+251249,sameh muktar,0,553035319,,,male,,Request,Request - Radiology,Report Status,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,low,open,,adel abdulaziz gashash,,2026-12-10T13:37:00.616Z,2026-12-09T10:00:57.042Z,khadija ezzeldin,2026-12-10T13:37:53.223Z,,,,,request_initiated_(needs_back-office_action),,,,medical report team,
+251251,fawzeyah salem alharbi,22565273,555030358,,,female,,Complaint,Complaint - Consult Virtual,General,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T10:03:08.000Z,2026-12-09T10:03:08.075Z,mennaallah mohamed mostafa ali,2026-12-09T11:16:35.153Z,,REMINDER,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251296,lama abu bakr abduallah (لمى ابو بكر عبدالله),22655765,557494656,,,female,,Request,Request - Radiology,Report Status,Dr. Soliman Fakeeh Hospital Jeddah,whatsapp,medium,open,,adel abdulaziz gashash,,2026-12-09T10:28:12.000Z,2026-12-09T10:28:12.058Z,nouran mahmoud mohamed,2026-12-10T13:40:29.127Z,,REMINDER,,,request_initiated_(needs_back-office_action),,,,medical report team,
+251310,eyad esmat abdullah (اياد عصمت عبدالله),22606924,555310600,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T10:35:55.000Z,2026-12-09T10:35:55.607Z,mariam ahmed galal,2026-12-09T10:39:57.405Z,,,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251322,samir el harby,,554770087,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T10:46:07.468Z,2026-12-09T10:46:07.491Z,nada essam aldeen,2026-12-09T10:46:07.491Z,,"1188869224
+Fai Samir Salman Allihaybi
+23099756
+-
+1178075766
+Ghina Samir Salman Allihaybi
+22799827 
+تعاونية 
+تحديث",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251361,salahah ahmed,23092167,557550712,,,female,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T11:13:34.000Z,2026-12-09T11:13:34.607Z,mariam karam saad nakey,2026-12-10T03:58:44.890Z,,,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251386,najwa hamie al sobhi (نجوى حميد الصبحي),40096993,501401456,,,female,,Request,Request - Billing,New Request,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T11:22:14.859Z,2026-12-09T11:22:14.889Z,dina osama abdeltawab,2026-12-09T11:22:14.889Z,,برجاء استرداد المبلغ لان الموعد تم الغاءه,Adult Endocrinology,hanan mohammed faruqui,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251394,rozah hamod mohammed (روزه حمود محمد),2213896,543468618,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T11:25:31.000Z,2026-12-09T11:25:31.466Z,sondos ayman abdalmonaam alsayed,2026-12-09T11:29:46.961Z,,,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251408,ahmed essam mohamed abdelmoniem (احمد عصام محمد عبدالمنعم),22919950,566672719,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T11:31:10.000Z,2026-12-09T11:31:10.676Z,rahma belal habib ibrahim,2026-12-09T14:03:34.969Z,,REMAINDER,,,information_provided_(resolved),,,,registration and eligbility,
+251414,mohamed ahmed al refaai (محمد احمد الرفاعي),1208169,555664003,,,male,,Inquiry,Inquiry - Insurance,Approval-Status,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,on-hold,,shada ahmed siam,,2026-12-09T11:34:44.000Z,2026-12-09T11:34:44.981Z,mennaallah mohamed mostafa ali,2026-12-09T12:04:05.294Z,,سيتم العمل على الامر,,,request_initiated_(needs_back-office_action),,,,pre-authorization,
+251419,abdulaziz fuad al gedani (عبدالعزيز فؤاد الجدعاني),40019943,562171215,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T11:39:25.000Z,2026-12-09T11:39:25.894Z,saif bayumi,2026-12-10T09:57:15.030Z,,,,,request_initiated_(needs_back-office_action),,,,radiology team,
+251441,mohamed alzahrani,0,503093890,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,high,open,,,,2026-12-09T11:49:34.283Z,2026-12-09T11:49:34.304Z,esraa mohamed farid abdelhamid,2026-12-09T11:49:34.304Z,,"Mohammed Ahmed Abdullah Alzahrani
+23096578  
+اضافة التامين للملف بشكل عاجل 
+شركة بوبا",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251471,abdulrahman mugbil mdalh (عبدالرحمن مقبل مدله),168342,555622373,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T12:04:05.719Z,2026-12-09T12:04:05.755Z,sondos ayman abdalmonaam alsayed,2026-12-09T12:04:05.755Z,,"اضافه تامين شركة بوبا 
+
+Abdulrahman Mugbil Mdalh Al Harbe
+168342   
+555622373",Physical Medicine And Rehabilitation,hannah abdullah alghamdi,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251492,moustaffffa amir,,126135600,,,male,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,adel abdulaziz gashash,,2026-12-09T12:13:36.000Z,2026-12-09T12:13:36.540Z,mariam karam saad nakey,2026-12-10T13:40:28.177Z,,المريض لم يصل له التقارير الطبية الي الان برجاء المتابعة,,,request_initiated_(needs_back-office_action),,,,medical report team,
+251505,abu baker matouk othman (ابوبكر معتوق عثمان),2453118,569178388,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T12:19:29.647Z,2026-12-09T12:19:29.673Z,mariam ahmed galal,2026-12-09T12:19:29.673Z,,"اضافة التامين علي الملف 
+
+Abu Baker Matouk Othman Hali
+2453118   M (41y
+569178388",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251509,fatmah saleh hassan (فاطمه صالح حسان),40061355,547475409,,,female,,Request,Request - Billing,Refund,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T12:22:59.764Z,2026-12-09T12:22:59.792Z,sondos ayman abdalmonaam alsayed,2026-12-09T12:22:59.792Z,,"كان لديها موعد مع الطبيبه عن بعد وتم الغائه ويريد استرداد المبلغ 
+17-Dec-2026
+ 3:15 PM
+ 15 mins
+Dr.Hanan Mohammed Faruqui
+ Adult Endocrinology
+ Adult Endocrinology
+Fatmah Saleh Hassan Albrashi
+40061355  
+547475409",Adult Endocrinology,hanan mohammed faruqui,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251515,mohamad yahfoufi,,535001288,,,,,Inquiry,Inquiry - General,Service Prices,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T12:25:46.000Z,2026-12-09T12:25:46.781Z,dina osama abdeltawab,2026-12-09T12:59:41.535Z,,,Orthopedics And Spine,mahdi bassi,request_initiated_(needs_back-office_action),,,,admission and discharge,
+251554,yasser taher mohammad (ياسر طاهر سكتاوي),30019521,590005682,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,on-hold,,shada ahmed siam,,2026-12-09T12:50:33.000Z,2026-12-09T12:50:33.202Z,adham osman hassan ali,2026-12-09T12:55:42.149Z,,"23082810 رقم الملف
+تم ارسال طلب للقسم المختص ليبلغو الطبيب لتعديل الكود",,,request_initiated_(needs_back-office_action),,,,pre-authorization,
+251567,turki eyad ghazi (تركي اياد غازي),23091963,561774914,,,male,,Request,Request - Medical Records,Status,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T12:58:32.457Z,2026-12-09T12:58:32.488Z,rahma belal habib ibrahim,2026-12-10T09:57:01.239Z,,"التقرير الذي طلبه لازال قيد الانتظار الرجاء التوضيح هل انتهى ام لا 
+Turki Eyad Ghazi Al Ghoul
+23091963   M
+0561774914",,,request_initiated_(needs_back-office_action),,,,patient experience,
+251623,hana ashraf attif (حنا اشرف عاطف),23099357,566448531,,,female,,Request,Request - Medical Records,Vaccine Registration/Certificate,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,amani saleem almuallad,,2026-12-09T13:24:05.000Z,2026-12-09T13:24:05.538Z,ahmed ashraf mohamed mohamed,2026-12-10T10:14:23.066Z,,,,,request_initiated_(needs_back-office_action),,,,ip nurse team,
+251736,amani mahmoud fekri,22940675,509493563,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,inas abdelmoutaleb ismail,2026-12-09T18:24:00.000Z,2026-12-09T14:40:11.000Z,2026-12-09T14:40:11.313Z,zeinab shabaan zeinab,2026-12-10T06:36:55.313Z,,,,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+251818,rudaynah turki mohammed (ردينه تركي بن محمد),22999924,550588977,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T15:26:05.826Z,2026-12-09T15:26:05.849Z,eslam ehab mohamed gmail,2026-12-09T15:26:05.849Z,,"اضافه التامين علي الملف 
+22999924 
+1146863574
+تعاونيه",Orthopedics And Spine,wajdi hassan mohammad ali nassiernassier,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251842,meshary elshamrany,,126135600,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T15:38:17.000Z,2026-12-09T15:38:17.367Z,adham aly,2026-12-09T16:33:24.240Z,,,,,information_provided_(resolved),,,,estimation cost,
+251843,eida mohammed ahmed (عيدة محمد احمد),2877220,531364263,,,female,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T15:38:23.000Z,2026-12-09T15:38:23.178Z,mariam ahmed galal,2026-12-10T13:17:48.433Z,,المريضة وضحت بانها توجهت من قبل للزيارة الاولي و تواجه المشكلة في الدفع ولم تستفيد بالموعد امس,,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+251846,mazen alghamdi,22719613,532589905,,,male,,Complaint,Complaint - Pharmacy,General,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,inas abdelmoutaleb ismail,,2026-12-09T15:41:20.000Z,2026-12-09T15:41:20.087Z,adham osman hassan ali,2026-12-10T06:35:21.449Z,,,,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+251856,roua abdulrahman aljohani (عبدالرحمن),30016921,569698808,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T15:50:11.000Z,2026-12-09T15:50:11.748Z,salah hashem salah,2026-12-10T06:10:03.956Z,,,"Ear, Nose, And Throat",,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251862,mahmoud hussain mahmoud (محمود حسين محمود),22810285,503350879,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-09T15:55:50.000Z,2026-12-09T15:55:50.910Z,mohammed attia abd elbaset abd elwahed,2026-12-09T16:37:24.922Z,,,,,request_initiated_(needs_back-office_action),,,,admission and discharge,
+251892,somaya ref,22807025,500469191,,,female,,Request,Request - Medical Records,New Request,DSFMC-Nuzha,incoming_call,medium,open,,,,2026-12-09T16:14:18.000Z,2026-12-09T16:14:18.666Z,fatmaelzahraa taher mohamed ali,2026-12-09T23:04:11.630Z,,لا يوجد تقرير اجازه بتاريخ 28,General Pediatrics,zaher mohammad kamel elzein,request_initiated_(needs_back-office_action),,,,patient experience,
+251895,alanoud mansour s (العنود منصور سعيد),23096650,500192733,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T16:17:02.000Z,2026-12-09T16:17:02.304Z,ismael salah fathy sayed,2026-12-10T09:57:14.998Z,,,,,request_initiated_(needs_back-office_action),,,,radiology team,
+251936,hassan mohamed hassan (حسن محمد حسن),606261,505666708,,,male,,Request,Request - Lab,Report Status,DSFMC-Basateen,incoming_call,medium,open,,lama hamoui,,2026-12-09T16:51:41.000Z,2026-12-09T16:51:41.598Z,mariam ahmed galal,2026-12-10T10:40:29.682Z,,,Pathology And Laboratory,,request_initiated_(needs_back-office_action),,,,lab team,
+251956,raghad salah abdelqader (رغد صلاح عبدالقادر),40015625,599514164,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T17:05:31.000Z,2026-12-09T17:05:31.233Z,ismael salah fathy sayed,2026-12-10T06:12:51.535Z,,,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+251957,mostafa abdelfattah,,559457746,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sami rasheed omar,,2026-12-09T17:06:12.000Z,2026-12-09T17:06:12.758Z,hossam hassan masry aly,2026-12-10T12:27:29.543Z,,remainder,,,request_initiated_(needs_back-office_action),,,,telecommunication,
+251979,huda ibrahim fayea (هدى ابراهيم فايع),2293012,554608081,,,female,,Request,Request - General,Sick Leave,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-09T17:27:05.067Z,2026-12-09T17:27:05.089Z,ahmed ashraf mohamed mohamed,2026-12-10T09:57:01.386Z,,"اجازة مرضية مع الطبيب ممدوح المصري
+الطبيب رفعها ولكنها لم ترفعها من خلال التطبيق
+Huda Ibrahim Fayea Sinni
+2293012   F (51y)",,,request_initiated_(needs_back-office_action),,,,patient experience,
+251991,yousef mohammed alslkde (يوسيف محمد السلخدي),22476563,506635430,,,male,,Inquiry,Inquiry - Lab,Availability/General,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,adel abdulaziz gashash,,2026-12-09T17:34:00.000Z,2026-12-09T17:34:00.449Z,mariam ahmed galal,2026-12-10T14:03:24.359Z,,,,,request_initiated_(needs_back-office_action),,,,medical report team,
+252018,rami abdullah m,2801693,571810081,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,ismael salah fathy sayed,2026-12-09T20:21:00.000Z,2026-12-09T17:52:56.000Z,2026-12-09T17:52:56.220Z,adham aly,2026-12-10T20:01:07.153Z,,بعد اعاده الرفع أكثر من مره .. ما زالت الموافقه جزئيه,Psychiatry,sawsan said hassan saad,information_provided_(resolved),,,,call center,
+252089,ahmad youseef ahmed (احمديوسف احمدالسبع احمدالسبع),1363854,503698553,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,DSFMC-Basateen,incoming_call,medium,on-hold,,shada ahmed siam,,2026-12-09T19:26:10.000Z,2026-12-09T19:26:10.842Z,eslam ehab mohamed gmail,2026-12-10T11:21:58.581Z,,"reminder
+المريض يريد معرفه ماذا تم في امر تعديل الكود الخطأ للموافقة على الاجراء",,,request_initiated_(needs_back-office_action),,,,pre-authorization,
+252101,osamah algamdi (اسامه),d000048722,546454888,,,male,,Request,Request - Admissions,Surgery Information,DSFMC-Basateen,incoming_call,medium,open,,ahmed othman,,2026-12-09T20:02:10.000Z,2026-12-09T20:02:10.565Z,ismael salah fathy sayed,2026-12-10T03:58:55.187Z,,,,,request_initiated_(needs_back-office_action),,,,case manager,
+252125,rana ibrahim a (رنا ابراهيم الفحل),40074590,504377647,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T04:11:46.876Z,2026-12-10T04:11:46.891Z,engy hesham mohamed mohamed,2026-12-10T04:11:46.891Z,,"تحديث التامين علي الملف 
+
+Rana Ibrahim A Alfahl
+40074590",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252214,hosni mohammed ibrahim (حسني محمد ابراهيم),40066709,504688798,,,male,,Complaint,Complaint - Consult Virtual,General,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T06:32:32.176Z,2026-12-10T06:32:32.188Z,mennaallah mohamed mostafa ali,2026-12-10T06:32:32.188Z,,"504688798 
+40066709   
+Hosni Mohammed Ibrahim Jadaa
+المريض يريد الغاء هذا الموعد 
+10-Dec-2026
+ 6:45 PM
+ 15 mins
+Dr.Mamdouh Hussain Sobahi
+ Adult Cardiology",Adult Cardiology,mamdouh hussain sobahisobahi,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252217,hetaf nasir sydiq (هتاف ناصر صديق),40009559,563440887,,,female,,Request,Request - General,Sick Leave- Sehaty,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T06:35:54.234Z,2026-12-10T06:35:54.257Z,engy hesham mohamed mohamed,2026-12-10T09:57:01.150Z,,"المريض لديها طلب بي اجازه من يوم 5/12/و لم ينزل علي منصه صحتي لحد الان 
+الطلب من طبيب الطوارئ 
+Hetaf Nasir Sydiq
+40009559 
+0563440887",,,request_initiated_(needs_back-office_action),,,,patient experience,
+252233,hala sameer hussain (حلا سمير حسين),80352055,547340168,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T06:49:07.479Z,2026-12-10T06:49:07.506Z,hadeer adel shaker,2026-12-10T06:49:07.506Z,,"Hala Sameer Hussain Sindi
+80352055                                1120985534                            547340168
+اضافة
+بوبا",Psychiatry,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252239,souaaad refused,23021367,126135600,,,female,,Inquiry,Inquiry - General,Service Prices,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T06:55:49.000Z,2026-12-10T06:55:49.876Z,rahma belal habib ibrahim,2026-12-10T08:48:44.431Z,,,,,request_initiated_(needs_back-office_action),,,,admission and discharge,
+252271,alseraa ahmed,,508060662,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,whatsapp,medium,open,,,,2026-12-10T07:21:48.000Z,2026-12-10T07:21:48.845Z,nouran mahmoud mohamed,2026-12-10T08:58:45.999Z,,كم سعر العمليه,,,request_initiated_(needs_back-office_action),,,,estimation cost,
+252284,rawan omar a,22897518,560896864,,,female,,Complaint,Complaint - Consult Virtual,General,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T07:29:59.752Z,2026-12-10T07:29:59.772Z,khadija ezzeldin,2026-12-10T07:29:59.772Z,,"برجاء الغاء هذا المعاد 
+Rawan Omar A Hamzi
+22897518 
+10-Dec-2026
+ 12:30 PM
+Dr.Hanan Ahmed Saeed Bahammam
+ Obstetric And Gynecology",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252315,nuha ali hussein (نهى علي حسين),2541441,561899580,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T08:00:18.000Z,2026-12-10T08:00:18.042Z,radwa sayed younes ahmed,2026-12-10T09:59:52.762Z,,,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252318,ammer refused,,500130554,,,male,,Inquiry,Inquiry - Lab,Availability/General,DSFMC-Awali,incoming_call,medium,open,,maryem ibrahem assiri,,2026-12-10T09:01:27.000Z,2026-12-10T08:01:27.198Z,nada essam aldeen,2026-12-10T13:21:09.060Z,,ممكن يتم على حسب نوع التحليل في بعض التحاليل يتطلب زيارة الطبيب,,,request_initiated_(needs_back-office_action),,,,call center - source,
+252321,nehad nabeel mohammed saeed,22500173,505537778,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T08:03:41.597Z,2026-12-10T08:03:41.629Z,radwa sayed younes ahmed,2026-12-10T08:03:41.629Z,,"تريد اضافه التأمين علي الملف في فرع البساتين للدفع من خلال التطبيق 
+Nehad Nabeel M Faludah
+22500173 رقم الملف 
+0505537778 رقم التواصل",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252340,mohammed abdulftah mohammed,22621349,536099944,,,male,,Request,Request - Pharmacy,Home Delivery,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,high,open,,sara almofareh,,2026-12-10T08:20:51.015Z,2026-12-10T08:20:51.044Z,esraa mohamed farid abdelhamid,2026-12-10T09:20:28.502Z,,"Mohammed Abdulftah Mohammed Abduaal
+22621349  
+توصيل الدواء للمنزل 
+العنوان / 7شارع البرقي العليا الرياض",General Internal Medicine,hanan abdelaziz ahmed mahdy,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252342,hazem fahad salem (حازم فهد سالم),2669065,567799953,,,male,,Request,Request - Pharmacy,Availability of medication,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sara almofareh,,2026-12-10T08:23:35.427Z,2026-12-10T08:23:35.449Z,fatmaelzahraa taher mohamed ali,2026-12-10T09:20:30.572Z,,"LEMBOREXANT 5 MG
+المتصل بيستفسر هل العلاج متوفر ام لا
+المتصل بيوضح ان بيتم ارسال رسائل بي ان العلاج متوفر ولاكن عند التوجه للفرع لم يكن متوفر
+
+Hazem Fahad Salem Alhazmi
+2669065
+567799953
+الطلب من الطبيبه
+Afnan Hafez Essameldin Hafez
+
+
+
+لم يتم التواصل مع المريض لمده عشر ايام وهو مستاء جدا",,afnan hafez essameldin hafez,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252346,batoul mezer azzawi,,504742911,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T08:27:38.102Z,2026-12-10T08:27:38.134Z,engy hesham mohamed mohamed,2026-12-10T08:27:38.134Z,,"اضافه التامين علي الملف 
+Batoul Mezer Azzawi
+23099903 
+0504742911",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252347,kholoud khalid jamil (خلود خالد جميل),2505883,566040465,,,female,,Request,Request - General,Sick Leave,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T08:27:47.797Z,2026-12-10T08:27:47.812Z,fatmaelzahraa taher mohamed ali,2026-12-10T09:57:01.359Z,,"لها اسبوع و الطلب تم اغلاقه و لم تظهر لهاا
+
+Kholoud Khalid Jamil Mahmoud
+2505883
+اجازه مرضيه من يوم 3-12
+الي الان لم تظهر علي المنصه",Dental And Maxillofacial,rawan othman zurayn,request_initiated_(needs_back-office_action),,,,patient experience,
+252348,rashed omarey,,126135600,,,male,,Request,Request - Pharmacy,Availability of medication,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sara almofareh,,2026-12-10T08:28:57.308Z,2026-12-10T08:28:57.346Z,rahma belal habib ibrahim,2026-12-10T09:20:29.598Z,,"المريض يستفسر عن  تواجد  مستلزمات الغسيل والتصريف والمحاليل والاكياس للتصريف البرتونى 
+نوع الجهاز باكسار  الغسيل 
+0500451053
+الاستاذ  راشد العمرى",,,information_provided_(resolved),,,,pharmacy management,
+252359,batoul mezer azzawi,,504742911,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T08:33:36.000Z,2026-12-10T08:33:36.078Z,engy hesham mohamed mohamed,2026-12-10T10:19:57.573Z,,,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252366,hala sameer hussain sindi,80352055,547340168,,,female,,Complaint,Complaint - Consult Virtual,General,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T08:44:23.598Z,2026-12-10T08:44:23.624Z,mennaallah mohamed mostafa ali,2026-12-10T08:44:23.624Z,,"547340168
+80352055   
+Hala Sameer Hussain Sindi
+المريضة لديها موعد عن بعد اليوم والطبيب لم يتواصل 
+10-Dec-2026
+ 11:05 AM
+ 25 mins
+Dr.Nehal Hassan Elkholy
+ Psychiatry",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252381,hany mehanna abdulwahhab (هاني مهنا عبدالوهاب),2843350,563010250,,,male,,Request,Request - Pharmacy,Home Delivery,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T08:59:43.148Z,2026-12-10T08:59:43.176Z,rahma belal habib ibrahim,2026-12-10T08:59:43.176Z,,"ROSUVASTATIN 10 MG
+0563010250
+يريد توصيل الدواء للمنزل 
+العنوان جده حى الفيصيلية 
+Hany Mehanna Abdulwahhab Hasoba
+2843350",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252389,fayi yousef a (في يوسف عبدالرحيم),22478927,556686774,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T09:03:58.000Z,2026-12-10T09:03:58.714Z,esraa mohamed farid abdelhamid,2026-12-10T10:43:47.766Z,,,,,request_initiated_(needs_back-office_action),,,,patient experience,
+252396,mohamedt refused,23021367,126135600,,,female,,Request,Request - Medical Records,Status,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T09:11:37.943Z,2026-12-10T09:11:37.966Z,rahma belal habib ibrahim,2026-12-10T09:57:01.104Z,,"يريد استعجال الطلب بالتقارير  0506634990
+22937698 رقم الملف تحاليل الطبيبة عائشة الغامدى  23 تحليل",,,request_initiated_(needs_back-office_action),,,,patient experience,
+252399,alaa abdullah sadaqah (الاء عبدالله ابن صدقه),22916601,539002770,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T09:12:51.297Z,2026-12-10T09:12:51.325Z,hadeer adel shaker,2026-12-10T09:12:51.325Z,,"Alaa Abdullah Sadaqah Maghrabi
+22916601                     539002770                  1083163871
+اضافة
+Bupa",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252403,nehal nabeel yousef (نهال نبيل يوسيف),2603532,591774224,,,female,,Inquiry,Inquiry - General,Other,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T09:16:16.000Z,2026-12-10T09:16:16.933Z,ayman sayed hashem,2026-12-10T12:53:17.778Z,,,Orthopedics And Spine,ibrahim hussein yousef yousef,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252414,abdullah musadaq mohammed (عبدالله مصدق محمد),2646341,582266114,,,male,,Request,Request - Pharmacy,Home Delivery,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sara almofareh,,2026-12-10T09:24:04.057Z,2026-12-10T09:24:04.084Z,mennaallah mohamed mostafa ali,2026-12-10T09:24:04.084Z,,"0582266114
+2646341
+Abdullah Musadaq M Basindwa
+المريض يريد توصيل الادواية المطلوبه له للمنزل 
+العنوان // جدة - حي الطيبة الرحيلي 
+العنوان الوطني // Jhd3588",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252431,elham sulaiman mohammed almahnibi,,559942255,,,female,,Request,Request - Radiology,New Request,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,high,open,,maha felemban,,2026-12-10T09:40:52.000Z,2026-12-10T09:40:52.543Z,esraa mohamed farid abdelhamid,2026-12-10T12:00:37.654Z,,برجاء المتابعه,,roaa attia,request_initiated_(needs_back-office_action),,,,nm - pet team,
+252433,hala sameer hussain sindi,80352055,547340168,,,female,,Complaint,Complaint - Consult Virtual,General,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T09:43:10.000Z,2026-12-10T09:43:10.434Z,radwa sayed younes ahmed,2026-12-10T11:09:24.125Z,,الغاء الطلب المريضه قدمت طلب ب الغاء الموعد,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252450,walaa ashraf azzat albeiruti,,546063500,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T10:04:37.540Z,2026-12-10T10:04:37.566Z,engy hesham mohamed mohamed,2026-12-10T10:04:37.566Z,,"اضافه التامين علي الملف 
+Walaa Ashraf Azzat Albeiruti
+23099923
+546063500",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252457,ahmed abad almamoan (احمد عبدالمئومن -),23043264,506750556,,,male,,Request,Request - Pharmacy,Availability of medication,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sara almofareh,,2026-12-10T10:10:18.181Z,2026-12-10T10:10:18.222Z,yara ibarhem mohmed,2026-12-10T10:10:18.222Z,,"المريض يوضح
+  منتظر من الصيدلية ابر من تاريخ ٩ نوفمبر الى الان ما تواصلو معه كل اسبوع يتواصل معاهم ويوضحوا انه مازال غير متوفر 
+ يريد معرفة  المشكلة لانه الطب النووي رافض يعطي له موعد للعلاج الا عندما  تصل الابر هذه  
+يحتاج معرفه اذا توفر الدواء او لا ومتي سيتوفر",Adult Endocrinology,shaza samargandysamargandy,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252471,bothaina mohammed reda (بثينه محمد رضا),2596436,569544370,,,female,,Request,Request - Pharmacy,Home Delivery,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sara almofareh,,2026-12-10T10:23:12.133Z,2026-12-10T10:23:12.156Z,zeinab saleh taha ahmed,2026-12-10T10:23:12.156Z,,"Mrs. Bothaina Mohammed Reda Diri
+2596436
+المريضة لديها طلب توصيل والبريد طلب منها تعديل العنوان من جهتكم
+العنوان المدينة المنورة ارض الدفاع 
+العنوان الوطني  dmsc7449",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252481,belal mohammed al meslmani (بلال محمد 0),22938918,546192232,,,male,,Request,Request - Billing,Refund,DSFMC-Basateen,outbound_call,medium,open,,,,2026-12-10T10:27:29.873Z,2026-12-10T10:27:29.906Z,esraa ayman sayed,2026-12-10T10:27:29.906Z,,برجاء استرداد 36.8 ريال دفعه لكشفية يوم الاحد بتاريخ 6-12-2026,Urology,fahad kamel bashraheel,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252521,malak fahad a (ملك فهد ابن عبدالعزيز),23098029,530008222,,,female,,Request,Request - Radiology,Report Status,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T10:55:41.485Z,2026-12-10T10:55:41.509Z,hadeer adel shaker,2026-12-10T10:55:41.509Z,,"Malak Fahad A Alharthi
+23098029                               530008222                            0530008222     
+التاكد من اذا كانت نتائج الرنين ظهرت ام لا",Radiology,,request_initiated_(needs_back-office_action),,,,radiology team,
+252525,ghadir aldairi,,559685011,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T11:02:37.000Z,2026-12-10T11:02:37.638Z,yara ibarhem mohmed,2026-12-10T12:50:53.222Z,,,,,request_initiated_(needs_back-office_action),,,,admission and discharge,
+252529,asmaa fawaz naser (اسماء فواز ناصر),2019531,544845493,,,female,,Request,Request - Lab,Report Status,DSFMC-Nuzha,incoming_call,medium,open,,,,2026-12-10T11:03:51.000Z,2026-12-10T11:03:51.509Z,eman saeed abdelaal ibrahim,2026-12-10T11:42:26.694Z,,fyc,,,request_initiated_(needs_back-office_action),,,,lab team,
+252534,hamad mohammed bahadi (حماد محمد باهادى),22871287,591978627,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,inas abdelmoutaleb ismail,,2026-12-10T11:06:48.000Z,2026-12-10T11:06:48.095Z,fatmaelzahraa taher mohamed ali,2026-12-10T13:10:26.745Z,,,,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252535,hala sameer hussain (حلا سمير حسين),80352055,547340168,,,female,,Complaint,Complaint - Consult Virtual,General,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T11:07:13.403Z,2026-12-10T11:07:13.449Z,aya momtaz hassanein,2026-12-10T11:07:13.449Z,,"المريضه تريد الغاء الموعد 
+ 10-Dec-2026
+ 11:05 AM
+ 25 mins
+Dr.Nehal Hassan Elkholy
+ Psychiatry
+ Psychiatry
+ PHONE CALL",Psychiatry,nehal hassan elkholy,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252536,hala sameer hussain (حلا سمير حسين),80352055,547340168,,,female,,Request,Request - Billing,Refund,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T11:08:48.948Z,2026-12-10T11:08:48.972Z,aya momtaz hassanein,2026-12-10T11:08:48.972Z,,"استرداد مبلغ 24 ريال 
+لكشفيه تم الغائها 
+10-Dec-2026
+ 11:05 AM
+ 25 mins
+Dr.Nehal Hassan Elkholy
+ Psychiatry
+ Psychiatry
+ PHONE CALL",Psychiatry,nehal hassan elkholy,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252555,mohammedfathi ahmad h (محمد فتحي أحمد احمد),632707,505663193,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,sami rasheed omar,,2026-12-10T11:24:54.000Z,2026-12-10T11:24:54.962Z,nada essam aldeen,2026-12-10T14:16:50.646Z,,,,,request_initiated_(needs_back-office_action),,,,telecommunication,
+252569,marwan sameer abbas (مروان سمير عباس),2532046,506605945,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T11:33:11.033Z,2026-12-10T11:33:11.055Z,amira khaled mekkawy abdelhaleem,2026-12-10T11:33:11.055Z,,"0506605945 رقم التواصل
+Sameer Abbas Yahya Adham
+2541242
+المريض لديه طلب جلسات  من الطبيب خالد ابو زيد  ولكن توقف لانه كان لديه عمليه ويستفسر هل يتوجه بايام سبت اتنين اربع  كما كان ام يتوجه للطبيب مرة اخري لتحديد المواعيد
+يريد الرد مستعجل لموعد الجلسة",Adult Nephrology,,request_initiated_(needs_back-office_action),,,,patient experience,
+252598,reham tarek kamal,2676258,559891169,,,female,,Request,Request - Insurance,Transfer,DSFMC-Basateen,incoming_call,medium,on-hold,,habiba waleed afandy,,2026-12-10T11:55:22.000Z,2026-12-10T11:55:22.190Z,naira bahaaeldin bahaaeldin,2026-12-10T17:16:29.418Z,,سيتم النظر فى الامر,,,request_initiated_(needs_back-office_action),,,,pre-authorization,
+252641,mostafa abdelfattah mohamed (مصطفي عبد الفتاح محمد),23001874,568840477,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,DSFMC-Nuzha,incoming_call,medium,follow-up,,ali mohamed,2026-12-10T20:28:46.000Z,2026-12-10T12:29:46.000Z,2026-12-10T12:29:47.013Z,mohammed attia abd elbaset abd elwahed,2026-12-10T20:29:02.106Z,,BUSY,,,request_initiated_(needs_back-office_action),,,,call center,
+252646,sabah mubarak zafer (صباح مبارك ظافر),2723283,595544333,,,female,,Request,Request - Medical Records,Vaccine Registration/Certificate,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T12:34:35.950Z,2026-12-10T12:34:35.978Z,saif bayumi,2026-12-10T12:34:35.978Z,,"يحتاج رفع تطعيمه حديثه الولاده للطفله علي منصه صحتي لانها لم ترفع
+1223491190 رقم هويه الطفل
+23074012 رقم الملف
+Ghaym Thamer Obed Alkhammash اسم الطفله
+Waad Omar Abdulrahman Alzahrani اسم الام
+23-2-1448
+595544333 رقم التواصل",,,request_initiated_(needs_back-office_action),,,,sahty,
+252655,noura atiat allah jweber (نوره عطية الله جويبر),2686330,500336661,,,female,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T12:41:18.223Z,2026-12-10T12:41:18.251Z,khadija ezzeldin,2026-12-10T12:41:18.251Z,,"التحاليل المطلوبه من الطبيبه سحر يوم 10 ديسمبر مش ظاهره علي التطبيق لها في تفاصيل الزياره 
+الطلب مش موجود
+Norah Atiah Allah Juwaybir Alharbi
+2686330   
+500336661",,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+252657,reema mousa ali (ريما موسى علي),22910669,561290800,,,female,,Request,Request - Pharmacy,Home Delivery,Dr. Soliman Fakeeh Hospital Jeddah,whatsapp,medium,follow-up,,sara almofareh,2026-12-10T13:09:00.000Z,2026-12-10T12:42:22.000Z,2026-12-10T12:42:22.157Z,nouran mahmoud mohamed,2026-12-10T13:10:28.877Z,,للاسف ليس هناك امكانية للدفع كاش للمندوب,,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252661,ameerah abdulsalam,23036699,508868036,,,female,,Inquiry,Inquiry - Lab,Availability/General,DSFMC-Awali,incoming_call,medium,open,,maryem ibrahem assiri,,2026-12-10T13:43:25.000Z,2026-12-10T12:43:25.163Z,habiba essam mohmed ali,2026-12-10T13:16:07.746Z,,نعم متوفر,,,request_initiated_(needs_back-office_action),,,,call center - source,
+252677,sameera twaleah saad al sulami,2556765,505351873,,,female,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T12:53:49.000Z,2026-12-10T12:53:49.025Z,engy hesham mohamed mohamed,2026-12-10T12:53:49.025Z,,"المريضه  لديها مشكله في التطبيق 
+لم يظهر المواعيد 
+Sameera Tawal Saad Alslemi
+2556765 
+505351873",,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+252693,ahmed mohammed ali (احمد محمد على),2033405,598410000,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Nuzha,incoming_call,medium,open,,ahmed alzahrani,,2026-12-10T13:15:41.717Z,2026-12-10T13:15:41.745Z,esraa mohamed farid abdelhamid,2026-12-10T13:15:41.745Z,,"Ahmed Mohammed Ali Alghamdi
+2033405   
+يريد تفعيل تامين بوبا 
+اصبح غير تابع لخطوط السعودية",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252695,sherin abdou mohamed (شرين عبده محمد),23098731,590595597,,,female,,Request,Request - Lab,Report Status,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T13:20:05.000Z,2026-12-10T13:20:05.113Z,ismael salah fathy sayed,2026-12-10T13:35:26.016Z,,"reminder
+المريض تواصل مرة اخرة ويريد النتائج في اسرع وقت ممكن",,,request_initiated_(needs_back-office_action),,,,lab team,
+252699,anas refused,,582270974,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T13:22:23.000Z,2026-12-10T13:22:23.518Z,naira bahaaeldin bahaaeldin,2026-12-10T13:45:37.299Z,,,,,request_initiated_(needs_back-office_action),,,,admission and discharge,
+252702,doa osama abdullah (دعاء اسامه عبدالله),2528571,551313737,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T13:24:00.106Z,2026-12-10T13:24:00.130Z,habiba essam mohmed ali,2026-12-10T13:24:00.130Z,,"المريضه تريد اضافه تامين بوبا علي الملف 
+لان لديها موعد عن بعد تريد الاضافه سريعا
+رقم الهوية : 1034777142
+Doa Osama Abdullah Koshak
+2528571",Psychiatry,adel seragserag,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252707,hatim mohammed alsayed,1295155,567848494,,,male,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T13:25:32.047Z,2026-12-10T13:25:32.083Z,mohammed attia abd elbaset abd elwahed,2026-12-10T13:25:32.083Z,,"567848494
+المريض لديه مشكلة في التطبيق  عند الحجز في عيادة انف واذن",,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+252729,refused refused,,555981754,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T13:42:37.000Z,2026-12-10T13:42:37.306Z,ali mohamed,2026-12-10T14:11:14.047Z,,,,,request_initiated_(needs_back-office_action),,,,estimation cost,
+252735,محمد سيد الحسين,22956662,504646814,,,,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,on-hold,,shada ahmed siam,,2026-12-10T13:49:32.000Z,2026-12-10T13:49:32.077Z,yara ibarhem mohmed,2026-12-10T13:54:57.308Z,,سيتم النظر فى الامر,Adult Cardiology,khalid aljohani,request_initiated_(needs_back-office_action),,,,pre-authorization,
+252743,suad abdullah m kurayra,2384525,546330077,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T13:56:59.239Z,2026-12-10T13:56:59.264Z,yara ibarhem mohmed,2026-12-10T13:56:59.264Z,,المريضة تريد حجز الجلسات المطلوبه لها مع الطببة نوران,,noran abdullah ahmed alawadi,request_initiated_(needs_back-office_action),,,,patient experience,
+252769,ebrahem re,,566805601,,,male,,Request,Request - Pharmacy,Availability of medication,DSFMC-Nuzha,incoming_call,medium,open,,,,2026-12-10T14:23:06.494Z,2026-12-10T14:23:06.515Z,naira bahaaeldin bahaaeldin,2026-12-10T14:23:06.515Z,,"566805601 
+Salwa Mohammed Ohammed EidAlganmi
+2389473
+المريضة لديها طلب ادوية من الطبيبة سوسن سعد ويستفسر هل متوفر بفرع النزهه ام لا وعن سعرها",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252776,fahad abdulhadi,,541611089,,,male,,Request,Request - Insurance,Transfer,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,on-hold,,habiba waleed afandy,2026-12-10T17:05:00.000Z,2026-12-10T14:32:04.000Z,2026-12-10T14:32:04.282Z,habiba essam mohmed ali,2026-12-10T18:10:18.444Z,,سيتم النظر فى الامر,General Pediatrics,fatima mohammad zou elfekar karzoun,request_initiated_(needs_back-office_action),,,,pre-authorization,
+252788,al batool mohamed ghazi (البتول محمد غازي),1252050,556234899,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,waad fahad alharbi,,2026-12-10T14:38:37.000Z,2026-12-10T14:38:37.402Z,esraa mohamed farid abdelhamid,2026-12-10T16:53:34.910Z,,لاا يوجد رد من قسم الخطيط,Orthopedics And Spine,bandar mohammed hetaimish,request_initiated_(needs_back-office_action),,,,call center - source,
+252794,abdulelah marwan abdulellah (عبدالاله مروان عبدالخالق),22657899,541791558,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,mohamed abosrea,2026-12-10T20:27:04.000Z,2026-12-10T14:41:51.000Z,2026-12-10T14:41:51.724Z,khadija ezzeldin,2026-12-10T20:27:19.014Z,,BUSY,,,request_initiated_(needs_back-office_action),,,,call center,
+252797,abdulwehab refused,,500536101,,,male,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T14:44:28.027Z,2026-12-10T14:44:28.042Z,mennaallah sayed mohamed qorani,2026-12-10T14:44:28.042Z,,"يريد يتاكد من الكميه المطلوبة من الطبيبة رحاب للادوية قد ايه 
+لانه يوضح ان اللي وصل له غير مكتمل 
+سريعا لانه مسافر غدا 
+Raghad Khalid Ali Sadiq
+640185
+0541666009",,,request_initiated_(needs_back-office_action),,,,patient experience,
+252800,rasha kamal fahme ali,2080747,564973713,,,female,,Request,Request - Pharmacy,Home Delivery,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T14:47:40.259Z,2026-12-10T14:47:40.288Z,marwan salah ahmed abdelghany,2026-12-10T14:47:40.288Z,,"العنوان
+جدة حي الروضة ابن الحاج التميمي
+توصيل الادوية المطلوبة من الطبيبة نهال الخولي 
+بتاريخ اليوم 
+#NON-FORMULARY 20 MG
+564973713
+Rasha Kamal Fahmy Aly
+2080747",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252808,kimberley  moore (كيمبرلي ٠ مور),23098041,538301579,,,female,,Request,Request - Admissions,Surgery Information,Dr. Soliman Fakeeh Hospital Jeddah,outbound_call,medium,open,,,,2026-12-10T14:55:04.529Z,2026-12-10T14:55:04.557Z,nada ali hassan,2026-12-10T14:55:04.557Z,,"لديها طلب عملية يوم 15 تريد قسم منسقين العمليات يتواصلوا معاها
+
+Abdulhamid abdullah alhamali elyousfi
+Orthopedics And Spine
+23098041
+Kimberley 
+0538301579",Orthopedics And Spine,abdulhamid abdullah alhamali elyousfi,request_initiated_(needs_back-office_action),,,,case manager,
+252809,muaytiq ateeq nayir (معيتق عتيق السلمي),22872456,556645323,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,on-hold,,habiba waleed afandy,,2026-12-10T14:56:06.000Z,2026-12-10T14:56:06.287Z,mennaallah sayed mohamed qorani,2026-12-10T18:21:09.342Z,,التعديل ايضا في العدد 66 علبة وبالنسبة للحجم (المقاس) 400,,,request_initiated_(needs_back-office_action),,,,pre-authorization,
+252828,zeina zuheir itani (zeina zuheir itani),23021346,566446267,,,female,,Inquiry,Inquiry - Billing,Issues / Queries,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T15:15:38.970Z,2026-12-10T15:15:38.995Z,yara ibarhem mohmed,2026-12-10T15:15:38.995Z,,المريضه تريد استرداد المبلغ المدفوع في استقبال البساتين للاشعه,,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252831,hanadi refused,,556366777,,,female,,Request,Request - Pharmacy,Availability of medication,DSFMC-Basateen,incoming_call,high,open,,,,2026-12-10T15:18:31.045Z,2026-12-10T15:18:31.072Z,ismael salah fathy sayed,2026-12-10T15:18:31.072Z,,"المريضة تسأل عن توفر علاج : بيني بروتين او بديله 
+
+العمر : 80
+بيانات : 556366777",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252832,alhanouf saleh ibn ghayth (الهنوف صالح ابن غيث),40101161,544858953,,,female,,Inquiry,Inquiry - Insurance,Approval-Rejection,DSFMC-Basateen,incoming_call,medium,open,,adham osman hassan ali,,2026-12-10T15:19:48.000Z,2026-12-10T15:19:48.363Z,eman saeed abdelaal ibrahim,2026-12-10T19:55:07.065Z,,"تمت الموافقه على
+VAGINAL HYAL GEL
+GYNO-MIKOZAL 400MG VAGINAL OVULE (3/BOX)
+LIOCAINE 2% GEL 30GM",Obstetric And Gynecology,eman mohammed kasimkasim,request_initiated_(needs_back-office_action),,,,call center,
+252834,rajha zuban abdullah (رجحا زيبان عبدالله),2149190,506502005,,,female,,Request,Request - Admissions,Surgery Information,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T15:20:48.703Z,2026-12-10T15:20:48.718Z,fatmaelzahraa taher mohamed ali,2026-12-10T15:20:48.718Z,,"المتصله لديها موعد عمليه يوم الاحد تريد معرفه كل التفاصيل و ما المطلوب قبل العمليه في اقرب وقت 
+Rajha Thaiban Abdullah Alghamdi
+2149190",Ophthalmology,khaled abdelgalil soliman shalaby,request_initiated_(needs_back-office_action),,,,case manager,
+252851,abdulaziz khalid m (عبدالعزيز خالد م),23050140,580088838,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,tarek abdelrahmn mohmed,,2026-12-10T15:33:32.000Z,2026-12-10T15:33:32.887Z,mennaallah sayed mohamed qorani,2026-12-10T20:00:15.560Z,,تمت الموافقه,,ashhal mohammed rashad jastaniah,request_initiated_(needs_back-office_action),,,,call center,
+252854,rakan rashed ali,30029577,580966666,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,DSFMC-Basateen,incoming_call,medium,open,,adham osman hassan ali,,2026-12-10T15:35:35.000Z,2026-12-10T15:35:35.696Z,mennaallah sayed mohamed qorani,2026-12-10T19:28:46.702Z,,"Required data has been provided تمت مشاركة المعلومات المطلوبة مع شركة التأمين
+ ولكن ما زالت الموافقه مرفوضه بعد اعاده الرفع أكثر من مره بكافه المبررات الطبيه",,,request_initiated_(needs_back-office_action),,,,call center,
+252855,mohamed saeed baglaf (محمد سعيد بغلف),22607878,575757999,,,male,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T15:35:42.335Z,2026-12-10T15:35:42.385Z,adham osman hassan ali,2026-12-10T15:35:42.385Z,,المتصل لا يتمكن من تعديل المواعيد عبر التطبيق,,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+252862,muneir abdulrahman ismaeil,2694277,555523113,,,male,,Request,Request - Admissions,General Information,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T15:40:23.000Z,2026-12-10T15:40:23.226Z,ismael salah fathy sayed,2026-12-10T18:47:26.907Z,,fyc,,,request_initiated_(needs_back-office_action),,,,admission and discharge,
+252870,afnan talal,0,545402040,,,female,,Request,Request - Medical Records,New Request,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,fouad hawari,,2026-12-10T15:45:00.806Z,2026-12-10T15:45:00.832Z,radwa sayed younes ahmed,2026-12-10T17:44:44.721Z,,"لديها طلب بتقرير شهاده ثبوتيه من الطبيبه شهد  بتاريخ 8 ديسمبر وحتي الان لم يتم ارساله 
+Jana Tarik Yusef Bokhari
+40034581   رقم الملف 
+545402040 رقم التواصل",,,request_initiated_(needs_back-office_action),,,,Medical Report Team,
+252871,muneir abdulrahman ismaeil,2694277,555523113,,,male,,Inquiry,Inquiry - Insurance,Approval-Status,DSFMC-Basateen,incoming_call,medium,open,,mohamed abosrea,,2026-12-10T15:45:33.000Z,2026-12-10T15:45:33.254Z,ismael salah fathy sayed,2026-12-10T20:27:00.630Z,,"لايوجد موافقة وتم رفض المنظار لان التأمين يحتاج
+أشعة بالصبغة على مجرى البول، ومنظار القولون السيني مع أخذ عينة)."" Please provide the following ( Retrograde urethrography Sigmoidoscopy & Biopsy )
+
+كما تم التوضيح",,,request_initiated_(needs_back-office_action),,,,call center,
+252896,sara hussain abduljabbar (ساره حسين عبدالجبار),22892428,555505560,,,female,,Inquiry,Inquiry - Lab,Availability/General,DSFMC-Awali,incoming_call,medium,open,,,,2026-12-10T17:05:23.539Z,2026-12-10T16:05:23.571Z,radwa sayed younes ahmed,2026-12-10T16:05:23.571Z,,"هل التحاليل المطلوبه من قبل الطبيبه لينا متوفر في الفرع العوالي مكه ام لا
+NON-FORMULARY 4 MG
+NUTRITIONAL SUPPLEMENTS PEDIATRIC SPECIAL FORMULA 4 SCOOP
+SIMETHICONE 40 MG
+VITAMIN D3 400 UNIT
+Maryam Abdulrahman Ishaq Turkistani
+23091355  رقم الملف 
+0555505560 رقم التواصل",,,request_initiated_(needs_back-office_action),,,,lab team,
+252900,kholoud refuswd,,537234931,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T16:08:57.000Z,2026-12-10T16:08:57.512Z,mai ragab mohamed elsayed,2026-12-10T16:32:01.445Z,,,,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+252915,mazen re,,568041620,,,male,,Request,Request - Insurance,Approval-Cancellation,DSFMC-Basateen,incoming_call,medium,open,,mohammed attia abd elbaset abd elwahed,,2026-12-10T16:24:20.000Z,2026-12-10T16:24:20.149Z,amira khaled mekkawy abdelhaleem,2026-12-10T20:58:20.578Z,,"الجلسات الحديثة مرفوضة لانها غير مستوفاة طبيا 
+وبخصوص الالغاء 
+الطلب قديم لا يمكن الغائه يرجى مراجعة المريض للمستشفى لاخذ ورقة مختومة تثبت عدم الاستفادة من الجلسات وتسليمها لمكتب الموافقات للمتابعة ع الطلب",,,request_initiated_(needs_back-office_action),,,,call center,
+252925,yosef amar yosef (يوسف عمار يوسف),22500355,565651556,,,male,,Request,Request - Insurance,Add Insurance,DSFMC-Nuzha,outbound_call,medium,open,,,,2026-12-10T16:30:24.000Z,2026-12-10T16:30:24.037Z,tarek abdelrahmn mohmed,2026-12-10T16:30:24.037Z,,"برجاء اضاف تامين شركة 
+تعاونية 
+22500355   
+1190098259",Pediatric Nephrology,hasham abdulmalik kabil essa,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+252930,sami abdulla mahmoud (سامى عبدالله محمود),98367,541888504,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,hossam hassan masry aly,2026-12-10T20:14:55.000Z,2026-12-10T16:35:19.000Z,2026-12-10T16:35:19.075Z,eman saeed abdelaal ibrahim,2026-12-10T20:15:10.265Z,,NO ANSWER,Orthopedics And Spine,hany ahmed elsayed ahmedelsayed,request_initiated_(needs_back-office_action),,,,call center,
+252942,راكان صالح باقطيان,22889052,562516883,,,male,,Request,Request - Admissions,Surgery Information,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T16:47:46.437Z,2026-12-10T16:47:46.463Z,adham osman hassan ali,2026-12-10T16:47:46.463Z,,"المتصل يريد الاستفسار عن اجرائات ما قبل العملية
+1000763571",,,request_initiated_(needs_back-office_action),,,,case manager,
+252945,abdullah mabkhoot (عبدالله مبخوت -),23099972,541240487,,,male,,Request,Request - Admissions,Surgery Information,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T16:49:09.410Z,2026-12-10T16:49:09.421Z,mariam mohamed arafa mohamed,2026-12-10T16:49:09.421Z,,"المريض لدية طلب عملية من الطبيب Moajeb Turki Ahmed Alzahrani بتاريخ اليوم و يريد ان يستفسر عن موعد الاجراء و الاجراءات كاملة
+Abdullah Mabkhoot - Bashammakh
+23099972   رقم الملف",Neurosurgery,moajeb turki ahmed alzahrani,request_initiated_(needs_back-office_action),,,,case manager,
+252956,dimah mohammed alsaqqa,22964097,532733546,,,female,,Request,Request - Insurance,Approval-Referral,DSFMC-Basateen,incoming_call,medium,open,,ali mohamed,,2026-12-10T16:59:55.000Z,2026-12-10T16:59:55.318Z,marwan salah ahmed abdelghany,2026-12-10T20:17:25.699Z,,"لو المريضة استفسارها عن نسخة تحويل الحليب تراسلنا ع الواتساب 
+الموافقات الطبية لنرسلها لها",,,request_initiated_(needs_back-office_action),,,,call center,
+252972,ahlam alghamdi,2190920,532917242,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T17:16:09.831Z,2026-12-10T17:16:09.861Z,mennaallah sayed mohamed qorani,2026-12-10T17:16:09.861Z,,"هل استشاريين العظام العام بيستقبلوا اطفال او لا  
+وتوضيح اي فيهم بيستقبل اطفال 4 سنين 
+532917242",,,request_initiated_(needs_back-office_action),,,,patient experience,
+252973,salha alsherif,,565348662,,,female,,Request,Request - Pharmacy,Availability of medication,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,inas abdelmoutaleb ismail,,2026-12-10T17:16:31.726Z,2026-12-10T17:16:31.754Z,marwan salah ahmed abdelghany,2026-12-10T17:16:31.754Z,,"هل الادوية المطلوبة من الطبيب عمر باجابر متاحة؟
+رقم التواصل 
+0599120819
+Sama Matar Ahmed Alhasani
+22730511",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252975,noura refused,,547631421,,,female,,Request,Request - Pharmacy,Availability of medication,DSFMC-Nuzha,incoming_call,medium,open,,,,2026-12-10T17:17:07.375Z,2026-12-10T17:17:07.602Z,youssef hisham mohamed,2026-12-10T17:17:07.602Z,,تريد ان تتواصل مع الصيدليه,,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+252982,weaam abdulkader mohammedali (وئام عبدالقادر محمد),201813,556519777,,,female,,Request,Request - Consult Virtual,Reminder,Dr. Soliman Fakeeh Hospital Jeddah,outbound_call,medium,open,,,,2026-12-10T17:20:46.000Z,2026-12-10T17:20:46.047Z,tarek abdelrahmn mohmed,2026-12-10T17:22:28.175Z,,,Family Medicine,wael abdulghaffar mohamed abdulghaffar,request_initiated_(needs_back-office_action),,,,elite lounge,
+252985,fatmah alaofi,,126135600,,,female,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,follow-up,,marwan salah ahmed abdelghany,2026-12-10T20:12:09.000Z,2026-12-10T17:22:37.000Z,2026-12-10T17:22:37.170Z,adham osman hassan ali,2026-12-10T20:12:24.054Z,,NO ANSWER,,,request_initiated_(needs_back-office_action),,,,call center,
+252992,muhammad hassan hafeez (محمد حسن حفيظ),750144,538792999,,,male,,Inquiry,Request - General,Mobile application support,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T17:30:21.865Z,2026-12-10T17:30:21.886Z,mariam ahmed galal,2026-12-10T17:30:21.886Z,,"المريض لدية مشكلة في استلام ال OTP
+وايضا عندة مشكلة في التطبيق لا يتسطيع الدخول علي الملف 
+
+0504315928
+MR Mohamed",,,request_initiated_(needs_back-office_action),,,,information technology / it support,
+253003,mohammed ensan mohammedrashed,,541791868,,,male,,Request,Request - Pharmacy,Home Delivery,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T17:39:30.356Z,2026-12-10T17:39:30.378Z,mai ragab mohamed elsayed,2026-12-10T17:39:30.378Z,,"جده حي الواحه 
+541791868 
+CERTOLIZUMAB 200 MG",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+253005,mohamed abdallah,,549061957,,,male,,Request,Request - Pharmacy,Availability of medication,DSFMC-Nuzha,incoming_call,medium,open,,,,2026-12-10T17:42:14.134Z,2026-12-10T17:42:14.168Z,mai ragab mohamed elsayed,2026-12-10T17:42:14.168Z,,"ريفوتريل هل متوفر ام لا 
+549061957",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+253008,ishraq ref,,566038228,,,female,,Request,Request - Insurance,Add Insurance,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T17:43:30.257Z,2026-12-10T17:43:30.281Z,mennaallah sayed mohamed qorani,2026-12-10T17:43:30.281Z,,"اضافه تامين بوبا علي الملف 
+566038228
+Eshraq Ahmed Mahmoud Gulman
+2887237",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+253010,sultan saleh owaidh,23028646,509374877,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,on-hold,,habiba waleed afandy,,2026-12-10T17:45:36.000Z,2026-12-10T17:45:36.787Z,amira khaled mekkawy abdelhaleem,2026-12-10T18:23:00.160Z,,يريد توضيح المبررات والسعر للموافقه,,,request_initiated_(needs_back-office_action),,,,pre-authorization,
+253011,elaf refused,,569140127,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Awali,incoming_call,medium,open,,,,2026-12-10T18:48:36.000Z,2026-12-10T17:48:36.101Z,mariam ahmed galal,2026-12-10T18:12:40.153Z,,هل مختصين بالحمل الخطر,Obstetric And Gynecology,,information_provided_(resolved),,,,call center - source,
+253014,rozan abdulraouf,0,500564817,,,female,,Inquiry,Inquiry - General,Service Availability,DSFMC-Obhur,incoming_call,medium,open,,,,2026-12-10T18:52:16.137Z,2026-12-10T17:52:16.164Z,marwan salah ahmed abdelghany,2026-12-10T17:52:16.164Z,,"مواعيد العمل في قسم الاسعة في فرع ابحر متي ؟
+الحالة مستعجلة
+500564817
+Rozan Abdulrauf K Baghdadi
+80370122",,,request_initiated_(needs_back-office_action),,,,call center - source,
+253017,amany amany,,544408205,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,waad fahad alharbi,,2026-12-10T17:54:50.824Z,2026-12-10T17:54:50.843Z,mariam mohamed arafa mohamed,2026-12-10T17:54:50.843Z,,المريضة تريد ان تستفسر باي تخصص تقوم بالكشفية لصعوبة البلع و ليس  اضطرابات البلع,,,request_initiated_(needs_back-office_action),,,,call center - source,
+253024,ramy alomary,,540252836,,,male,,Request,Request - Medical Records,New Request,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,raghad sameer hanbali,,2026-12-10T18:06:03.953Z,2026-12-10T18:06:03.974Z,eman saeed abdelaal ibrahim,2026-12-10T18:06:03.974Z,,"محتاج طلب تقرير طبي ضروري لحاله والده لانه منوم في مستشفي اخري في العناية المركزة 
+ والوالد عمل عملية مع الطبيب باتريك من اكثر من سنة 
+ومحتاج تقرير طبي مفصل عن الحالة في اسرع وقت لانه  لا يتسطيع الانتظار 4 ايام لان والده في العناية 
+المركزه
+الحالة حرجة ومحتاج التقرير يوصل في اقل من 24 ساعة 
+Matar Akeel Abdullah Al Amri
+2416335   M (73y)",General Surgery,patrick gergi,request_initiated_(needs_back-office_action),,,,medical report team,
+253031,girl of waad turki m (٠ تركي مقيت),23098225,548007224,,,female,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,on-hold,,habiba waleed afandy,,2026-12-10T18:14:45.000Z,2026-12-10T18:14:45.107Z,eman saeed abdelaal ibrahim,2026-12-10T18:29:22.247Z,,سيتم النظر فى الامر,General Pediatrics,noha fawzy elsayed ahmed abdelfattah,request_initiated_(needs_back-office_action),,,,pre-authorization,
+253038,saeed alzahrany,,556745338,,,male,,Inquiry,Inquiry - Insurance,Approval-Rejection,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,ali mohamed,,2026-12-10T18:24:46.000Z,2026-12-10T18:24:46.093Z,ismael salah fathy sayed,2026-12-10T20:19:53.337Z,,"يرجى مراجعة المريض لتأمينه
+حيث يظهر ان سبب الرفض معلومات مفقودة ولا يظهر لدينا ما المعللومات التي يحتاج لها التأمين",,,request_initiated_(needs_back-office_action),,,,call center,
+253041,zainab ragheb s,2616251,545056309,,,female,,Request,Request - Pharmacy,Home Delivery,DSFMC-Basateen,incoming_call,medium,open,,,,2026-12-10T18:28:00.796Z,2026-12-10T18:28:00.816Z,ismael salah fathy sayed,2026-12-10T18:28:00.816Z,,"المريضة تريد توصيل الادوية المطلوبة من الطبيب : Mamdouh Hussain Sobahi
+
+بيانات :
+Zainab Ragheb S Sowileh
+2616251   F (57y)
+عنوان: المروة 2 شارع احمد بالمسكن",,,request_initiated_(needs_back-office_action),,,,pharmacy management,
+253058,hana saleh alsuhaybi (هناء صالح الصهيبي),22596767,500366565,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,waad fahad alharbi,,2026-12-10T18:54:45.995Z,2026-12-10T18:54:46.019Z,marwan salah ahmed abdelghany,2026-12-10T18:54:46.019Z,,"Entesar ebrahim omar oqbah
+
+المتصله كان لديها جراء اجهاض و كان موعدها اليوم للتنويم و اخذ الحبوب الساعه 8 الصبح و لسه الموافقه واصله ف بتستفسر عن الموعد ارجوا التواصل معها
+Hana Saleh Ali Alsuhaybi
+22596767
+رقم الطلب القديم 
+252501
+تم رفع طلب اليوم ولكن لم يتم الرد عليه والمريضة مستعجلة .",,,request_initiated_(needs_back-office_action),,,,call center - source,
+253072,wadha aldosry,,501113651,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,waad fahad alharbi,,2026-12-10T19:20:04.943Z,2026-12-10T19:20:04.961Z,adham osman hassan ali,2026-12-10T19:20:04.961Z,,المريضه تستفسر عن المده التي تحتاجها عمليه تصحيح النظر بالليزك والاطباء الذين يقومون بها,,,request_initiated_(needs_back-office_action),,,,call center - source,
+253075,karim refused,,550305428,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,waad fahad alharbi,,2026-12-10T19:27:34.739Z,2026-12-10T19:27:34.762Z,marwan salah ahmed abdelghany,2026-12-10T19:27:34.762Z,,"المتصل يستفسر من في عيادة الجهاز الهضمي من الاطباء يستقبل عمليات 
+LINX ( ارتجاع المرئي ) ? 
+وكم تكلفتها؟
+وهل اذا هناك طبيب قام بها قام بها كم مرة ؟
+550305428",,,request_initiated_(needs_back-office_action),,,,call center - source,
+253081,sara aljabry,,555012914,,,female,,Inquiry,Inquiry - Radiology,Availability/General,DSFMC-Awali,incoming_call,medium,open,,,,2026-12-10T20:47:12.759Z,2026-12-10T19:47:12.781Z,ismael salah fathy sayed,2026-12-10T19:47:12.781Z,,"المريضة تسأل عن توفر نوع اشعة للرحم بالصبغة وتوضح ان اسمه hsg
+
+للتواصل : 0500315605",,,request_initiated_(needs_back-office_action),,,,radiology team,
+253084,dalal khalaf radhi (دلال خلف راضي),51031711,535443254,,,female,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T19:53:41.364Z,2026-12-10T19:53:41.384Z,mohammed attia abd elbaset abd elwahed,2026-12-10T19:53:41.384Z,,"المريضة لديها مشكلة في القدم علامة زرقاء وخضراء بمنطقة الساق بالتحديد وتريد معرفة اي طبيب او تخصص يستقبل الحالة  
+رقم التواصل
+0535443254",,,request_initiated_(needs_back-office_action),,,,call center - source,
+253085,ahmed badran,,581805000,,,male,,Request,Request - Insurance,Add Insurance,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T19:57:06.257Z,2026-12-10T19:57:06.279Z,hossam hassan masry aly,2026-12-10T19:57:06.279Z,,"المريض يريد الاستعجال في الرد علي طلب قام برفعه بالفعل باضافة التامين علي الملف الطبي 
+Noha Mohammed Sameer Noufal
+2782916
+الرقم اللي حابب التواصل من خلاله هو 0581805000",,,request_initiated_(needs_back-office_action),,,,registration and eligbility,
+253090,taliah fadel flemban (تاليه فاضل فلمبان),22625962,535300170,,,female,,Request,Request - Consult Virtual,No Show,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,marwan salah ahmed abdelghany,,2026-12-10T20:14:10.933Z,2026-12-10T20:14:10.961Z,ismael salah fathy sayed,2026-12-10T20:14:10.961Z,,"المريضة توضح ان كان لديها موعد عن بعد ولكن الطبيبة لم تتواصل وظاهر انه Missed
+وتوضح انه لم يتم التواصل نهائيا منا لطبيبة والموعد كان 9 صباحا يوم 10-12-2026
+
+مع الطبيبة : Lina Abdullah Bayazeed
+
+بيانات : 
+Baby Taliyah Fadel Yousef Felmban
+22625962   F (5y)",,,request_initiated_(needs_back-office_action),,,,call center,
+253093,fahad almalky,,566789374,,,male,,Inquiry,Inquiry - General,Service Availability,Dr. Soliman Fakeeh Hospital Jeddah,incoming_call,medium,open,,,,2026-12-10T20:57:47.465Z,2026-12-10T20:57:47.487Z,hossam hassan masry aly,2026-12-10T20:57:47.487Z,,"المريض يريد التواصل معه باسرع وقت بخصوص الطلب للتقرير  الذي ارسله من التطبيق واصبح مكتمل 
+Fahad Awadh Safir Almalki
+22899755
+566789374",Psychiatry,sawsan said hassan saad,request_initiated_(needs_back-office_action),,,,call center - source,
