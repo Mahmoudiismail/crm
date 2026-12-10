@@ -35,6 +35,32 @@ fn rename_header(headers: &mut StringRecord, source: &str, target: &str) {
     *headers = renamed;
 }
 
+fn normalized_headers(headers: &StringRecord, is_gui_export: bool) -> StringRecord {
+    let mut normalized = headers.clone();
+    if is_gui_export {
+        let has_explicit_team_column = headers
+            .iter()
+            .any(|header| header.trim().eq_ignore_ascii_case("Team"));
+        rename_header(&mut normalized, "id", "Ticket Id");
+        rename_header(
+            &mut normalized,
+            "assigned_user.cognito_username",
+            "Assignee",
+        );
+        rename_header(&mut normalized, "type.name", "Ticket Type");
+        rename_header(&mut normalized, "sub_type.name", "Ticket Sub-Type");
+        rename_header(&mut normalized, "category.name", "Ticket Category");
+        rename_header(&mut normalized, "branch.code", "Branch");
+        rename_header(&mut normalized, "created_at", "Created At");
+        rename_header(&mut normalized, "branch.name", "Branch Name");
+        rename_header(&mut normalized, "status.name", "Status");
+        if !has_explicit_team_column {
+            rename_header(&mut normalized, "assigned_team.name", "Team");
+        }
+    }
+    normalized
+}
+
 pub fn process_files(
     target_files: Vec<std::path::PathBuf>,
     params: &CsvAnalysisParams<'_>,
@@ -45,8 +71,53 @@ pub fn process_files(
     let mut total_filtered_rows = 0;
     let mut total_deduped_rows = 0;
     let mut seen_tickets = HashSet::new();
-    let mut out_headers = None;
-    let mut has_gui_export = false;
+    let has_gui_export = target_files.iter().any(|path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("ticket_report_gui_"))
+    });
+
+    // Build a stable union of every source schema before processing records.
+    // Files may contain different columns or column orders; every output row
+    // must use this same header order.
+    let mut source_headers = StringRecord::new();
+    for file_path in &target_files {
+        let reader = match TicketCsvReader::new(file_path)? {
+            Some(reader) => reader,
+            None => continue,
+        };
+        let is_gui_export = file_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("ticket_report_gui_"));
+        let normalized = normalized_headers(&reader.headers, is_gui_export);
+        for header in normalized.iter() {
+            if !source_headers
+                .iter()
+                .any(|existing| existing.trim().eq_ignore_ascii_case(header.trim()))
+            {
+                source_headers.push_field(header);
+            }
+        }
+    }
+
+    if has_gui_export
+        && !source_headers
+            .iter()
+            .any(|header| header.trim().eq_ignore_ascii_case("Team"))
+    {
+        source_headers.push_field("Team");
+    }
+
+    let mut output_headers = source_headers.clone();
+    output_headers.push_field("Position");
+    if !has_gui_export {
+        output_headers.push_field("team");
+    }
+    output_headers.push_field("Is Exception");
+    output_headers.push_field("Month");
+    let source_column_count = source_headers.len();
+    let out_headers = Some(output_headers);
 
     let exclude_branches: HashSet<String> = params
         .exclude_branches
@@ -74,7 +145,7 @@ pub fn process_files(
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.starts_with("ticket_report_gui_"));
 
-        has_gui_export |= is_gui_export;
+        let normalized = normalized_headers(&headers, is_gui_export);
 
         let assignee_idx = find_header_index(
             &headers,
@@ -106,40 +177,11 @@ pub fn process_files(
         let assigned_team_idx = headers
             .iter()
             .position(|header| header.trim().eq_ignore_ascii_case("assigned_team.name"));
-        let has_explicit_team_column = headers
-            .iter()
-            .any(|header| header.trim().eq_ignore_ascii_case("Team"));
-
         if ticket_id_idx.is_none() {
             anyhow::bail!(
                 "CSV file '{}' is missing required ticket identifier column ('Ticket Id' or raw API 'id')",
                 file_path.display()
             );
-        }
-
-        if out_headers.is_none() {
-            let mut h = headers.clone();
-            if is_gui_export {
-                rename_header(&mut h, "id", "Ticket Id");
-                rename_header(&mut h, "assigned_user.cognito_username", "Assignee");
-                rename_header(&mut h, "type.name", "Ticket Type");
-                rename_header(&mut h, "sub_type.name", "Ticket Sub-Type");
-                rename_header(&mut h, "category.name", "Ticket Category");
-                rename_header(&mut h, "branch.code", "Branch");
-                rename_header(&mut h, "created_at", "Created At");
-                rename_header(&mut h, "branch.name", "Branch Name");
-                rename_header(&mut h, "status.name", "Status");
-                if !has_explicit_team_column {
-                    rename_header(&mut h, "assigned_team.name", "Team");
-                }
-            }
-            h.push_field("Position");
-            if !is_gui_export || team_idx.is_none() {
-                h.push_field("team");
-            }
-            h.push_field("Is Exception");
-            h.push_field("Month");
-            out_headers = Some(h);
         }
 
         let mut new_record = StringRecord::new();
@@ -324,28 +366,29 @@ pub fn process_files(
                 continue;
             }
 
-            if is_gui_export {
-                if let Some(index) = team_idx {
-                    let mut updated_record = StringRecord::new();
-                    for (field_index, field) in record.iter().enumerate() {
-                        if field_index == index {
-                            updated_record.push_field(team.as_deref().unwrap_or(""));
-                        } else {
-                            updated_record.push_field(field);
-                        }
-                    }
-                    record = updated_record;
+            let mut aligned_record = StringRecord::new();
+            for header_index in 0..source_column_count {
+                let header = source_headers.get(header_index).unwrap_or("");
+                let source_index = normalized
+                    .iter()
+                    .position(|source| source.trim().eq_ignore_ascii_case(header.trim()));
+                let mut value = source_index
+                    .and_then(|index| record.get(index))
+                    .unwrap_or("");
+                if is_gui_export && header.trim().eq_ignore_ascii_case("Team") {
+                    value = team.as_deref().unwrap_or(value);
                 }
+                aligned_record.push_field(value);
             }
 
-            record.push_field(position.as_deref().unwrap_or(""));
-            if !is_gui_export || team_idx.is_none() {
-                record.push_field(team.as_deref().unwrap_or(""));
+            aligned_record.push_field(position.as_deref().unwrap_or(""));
+            if !has_gui_export {
+                aligned_record.push_field(team.as_deref().unwrap_or(""));
             }
-            record.push_field(is_exception_val);
-            record.push_field(&month_val);
+            aligned_record.push_field(is_exception_val);
+            aligned_record.push_field(&month_val);
 
-            all_records.push((ticket_id_val_owned, record));
+            all_records.push((ticket_id_val_owned, aligned_record));
         }
     }
 
@@ -578,5 +621,73 @@ mod gui_team_tests {
             "GUI rows with a populated Team must still honor excluded branches"
         );
         assert_eq!(result.total_filtered_rows, 4);
+    }
+    #[test]
+    fn gui_ticket_files_with_different_columns_and_orders_are_aligned() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("ticket_report_gui_first.csv");
+        let second = dir.path().join("ticket_report_gui_second.csv");
+        std::fs::write(
+            &first,
+            "Ticket Id,Ticket Type,Branch,Created At,Team,First Extra\nT1,Inquiry,Main,2026-12-01,CRM Team,first-value\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &second,
+            "Second Extra,Created At,Branch,Ticket Id,Ticket Type\nsecond-value,2026-12-02,Main,T2,Follow Up\n",
+        )
+        .unwrap();
+
+        let params = CsvAnalysisParams {
+            users_file: "",
+            assignment_settings_file: "",
+            download_path: "",
+            output_file: "",
+            minutes_ago: 0,
+            start_date: None,
+            exclude_branches: &[],
+            exclude_categories: &[],
+            category_exceptions: None,
+        };
+        let result = process_files(
+            vec![first, second],
+            &params,
+            &HashMap::new(),
+            &HashMap::new(),
+        )
+        .unwrap();
+
+        let headers = result.headers.unwrap();
+        let first_extra = headers
+            .iter()
+            .position(|header| header == "First Extra")
+            .unwrap();
+        let second_extra = headers
+            .iter()
+            .position(|header| header == "Second Extra")
+            .unwrap();
+        let team = headers.iter().position(|header| header == "Team").unwrap();
+        assert_eq!(result.records.len(), 2);
+        for (_, row) in &result.records {
+            assert_eq!(
+                row.len(),
+                headers.len(),
+                "every row must match the union header"
+            );
+        }
+
+        let rows = result
+            .records
+            .iter()
+            .map(|(_, row)| row)
+            .collect::<Vec<_>>();
+        assert_eq!(rows[0].get(0), Some("T1"));
+        assert_eq!(rows[0].get(first_extra), Some("first-value"));
+        assert_eq!(rows[0].get(second_extra), Some(""));
+        assert_eq!(rows[0].get(team), Some("CRM Team"));
+        assert_eq!(rows[1].get(0), Some("T2"));
+        assert_eq!(rows[1].get(first_extra), Some(""));
+        assert_eq!(rows[1].get(second_extra), Some("second-value"));
+        assert_eq!(rows[1].get(team), Some(""));
     }
 }

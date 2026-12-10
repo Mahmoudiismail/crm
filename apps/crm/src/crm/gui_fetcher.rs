@@ -9,7 +9,6 @@ use tracing::{debug, info};
 
 use crate::crm::config::AppConfig;
 
-const TICKET_PAGE_SIZE: usize = 1000;
 const LEAD_PAGE_SIZE: usize = 1000;
 const USER_PAGE_SIZE: usize = 500;
 const MAX_PAGES: usize = 10_000;
@@ -478,6 +477,7 @@ pub async fn fetch_reports(
         to_date,
         download_csv,
         recent_download_window_seconds,
+        ticket_page_size,
     ) = {
         let cfg = config.lock().await;
         (
@@ -489,6 +489,7 @@ pub async fn fetch_reports(
             cfg.to_date.clone(),
             cfg.download_csv,
             cfg.recent_download_window_seconds,
+            cfg.ticket_page_size,
         )
     };
     let selected = |name: &str| {
@@ -554,7 +555,7 @@ pub async fn fetch_reports(
                 &application_id,
                 &timezone,
                 "task/ticket",
-                TICKET_PAGE_SIZE,
+                ticket_page_size,
                 date_query(&from_date, &to_date),
                 &ticket_status_ids,
                 true,

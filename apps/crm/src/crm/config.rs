@@ -50,6 +50,9 @@ pub struct AppConfig {
     /// Use the CRM manager GUI JSON endpoints for Tickets, Leads, and Users.
     #[serde(default = "default_false")]
     pub gui: bool,
+    /// Number of Ticket records requested per GUI API page. Offset remains automatic.
+    #[serde(default = "default_ticket_page_size")]
+    pub ticket_page_size: usize,
     #[serde(default)]
     pub account_id: String,
     #[serde(default = "default_incomplete_reservation_limit")]
@@ -114,6 +117,10 @@ fn default_recent_download_window_seconds() -> u64 {
     30
 }
 
+fn default_ticket_page_size() -> usize {
+    1000
+}
+
 fn default_incomplete_reservation_limit() -> u32 {
     10000
 }
@@ -138,6 +145,7 @@ impl Default for AppConfig {
             to_date: String::new(),
             download_csv: true,
             gui: false,
+            ticket_page_size: 1000,
             account_id: "233b5ff5-8aff-4445-815b-39d7916a1d46".into(),
             incomplete_reservation_limit: 10000,
             report_date_range_days: 30,
@@ -212,6 +220,9 @@ impl AppConfig {
     pub fn validate(&self) -> Result<()> {
         if self.base_url.trim().is_empty() {
             anyhow::bail!("base_url cannot be empty");
+        }
+        if self.ticket_page_size == 0 {
+            anyhow::bail!("ticket_page_size must be greater than 0");
         }
         Ok(())
     }
@@ -368,6 +379,7 @@ impl std::fmt::Debug for AppConfig {
             .field("to_date", &self.to_date)
             .field("download_csv", &self.download_csv)
             .field("gui", &self.gui)
+            .field("ticket_page_size", &self.ticket_page_size)
             .field("account_id", &self.account_id)
             .field("report_date_range_days", &self.report_date_range_days)
             .field("application_id", &self.application_id)
@@ -446,10 +458,28 @@ mod tests {
         assert_eq!(config.username, "");
         assert!(!config.no_verify_ssl);
         assert_eq!(config.report_date_range_days, 30);
+        assert_eq!(config.ticket_page_size, 1000);
         assert!(
             !config.gui,
             "legacy config files must default GUI mode to false"
         );
+    }
+
+    #[test]
+    fn ticket_page_size_is_configurable_and_must_be_positive() {
+        let config: AppConfig = serde_json::from_str(r#"{"ticket_page_size": 250}"#).unwrap();
+        assert_eq!(config.ticket_page_size, 250);
+
+        let zero = AppConfig {
+            ticket_page_size: 0,
+            base_url: "https://example.com".to_string(),
+            ..AppConfig::default()
+        };
+        assert!(zero
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("ticket_page_size"));
     }
 
     #[test]
