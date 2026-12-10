@@ -1758,7 +1758,9 @@ mod tests {
         assert_eq!(headers[0], "Ticket Id");
         assert!(headers.iter().any(|header| header == "updated_at"));
         assert!(headers.iter().any(|header| header == "status.id"));
-        assert!(headers.iter().any(|header| header == "custom_field.enabled"));
+        assert!(headers
+            .iter()
+            .any(|header| header == "custom_field.enabled"));
         assert!(headers.iter().any(|header| header == "tags"));
         assert!(!headers.iter().any(|header| header == "id"));
         assert_eq!(rows[0][index("updated_at")], "2026-12-10T09:00:00Z");
