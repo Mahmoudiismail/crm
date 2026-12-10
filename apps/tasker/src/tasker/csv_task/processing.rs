@@ -103,8 +103,12 @@ pub fn process_files(
         let created_at_idx =
             find_header_index(&headers, &["Created At", "created_at", "Creation Date"]);
         let team_idx = find_header_index(&headers, &["Team", "assigned_team.name"]);
-        let assigned_team_idx = headers.iter().position(|header| header.trim().eq_ignore_ascii_case("assigned_team.name"));
-        let has_explicit_team_column = headers.iter().any(|header| header.trim().eq_ignore_ascii_case("Team"));
+        let assigned_team_idx = headers
+            .iter()
+            .position(|header| header.trim().eq_ignore_ascii_case("assigned_team.name"));
+        let has_explicit_team_column = headers
+            .iter()
+            .any(|header| header.trim().eq_ignore_ascii_case("Team"));
 
         if ticket_id_idx.is_none() {
             anyhow::bail!(
@@ -146,7 +150,12 @@ pub fn process_files(
                 .and_then(|index| record.get(index))
                 .map(str::trim)
                 .filter(|team| !team.is_empty())
-                .or_else(|| assigned_team_idx.and_then(|index| record.get(index)).map(str::trim).filter(|team| !team.is_empty()));
+                .or_else(|| {
+                    assigned_team_idx
+                        .and_then(|index| record.get(index))
+                        .map(str::trim)
+                        .filter(|team| !team.is_empty())
+                });
             let gui_team_is_set = is_gui_export && gui_team_value.is_some();
 
             let mut month_val = String::new();
@@ -430,7 +439,13 @@ mod gui_team_tests {
             minutes_ago: 0, start_date: None, exclude_branches: &[], exclude_categories: &[],
             category_exceptions: None,
         };
-        let result = process_files(vec![input], &params, &HashMap::new(), &HashMap::new()).unwrap();
+        let result = process_files(
+            vec![input],
+            &params,
+            &HashMap::new(),
+            &HashMap::new(),
+        )
+        .unwrap();
         let headers = result.headers.unwrap();
         let team_idx = headers.iter().position(|header| header == "Team").unwrap();
         let record = &result.records[0].1;
