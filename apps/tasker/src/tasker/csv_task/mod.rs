@@ -108,13 +108,13 @@ pub fn resolve_relative_to_exe_dir(path: &str) -> std::path::PathBuf {
 }
 
 pub fn generate_csv(params: &CsvAnalysisParams<'_>) -> Result<Option<std::path::PathBuf>> {
-    let (ticket_result, _) = generate_csv_with_leads(params)?;
+    let (ticket_result, _, _) = generate_csv_with_leads(params)?;
     Ok(ticket_result)
 }
 
 fn generate_csv_with_leads(
     params: &CsvAnalysisParams<'_>,
-) -> Result<(Option<std::path::PathBuf>, Option<std::path::PathBuf>)> {
+) -> Result<(Option<std::path::PathBuf>, Option<std::path::PathBuf>, bool)> {
     info!(
         "Starting CSV Generation (minutes_ago: {})",
         params.minutes_ago
@@ -298,7 +298,7 @@ fn generate_csv_with_leads(
             "No target files found modified in the last {} minutes.",
             params.minutes_ago
         );
-        return Ok((None, lead_result_path));
+        return Ok((None, lead_result_path, false));
     }
 
     // If both fetch modes have recent files, use the GUI export set only.
@@ -344,6 +344,7 @@ fn generate_csv_with_leads(
         &assignment_map,
     )?;
 
+    let is_gui_export = process_result.is_gui_export;
     let ticket_result = crate::tasker::csv_task::writer::write_processed_records(
         &output_file_path,
         process_result.headers,
@@ -351,7 +352,7 @@ fn generate_csv_with_leads(
         process_result.total_deduped_rows,
         process_result.total_filtered_rows,
     )?;
-    Ok((ticket_result, lead_result_path))
+    Ok((ticket_result, lead_result_path, is_gui_export))
 }
 
 /// Executes the primary CSV parsing, merging, and filtering task.
@@ -379,7 +380,7 @@ pub fn run(
     );
 
     let params = CsvAnalysisParams::from(config);
-    let (output_file_path_opt, lead_result_path) = generate_csv_with_leads(&params)?;
+    let (output_file_path_opt, lead_result_path, is_gui_export) = generate_csv_with_leads(&params)?;
 
     if let Some(output_file_path) = output_file_path_opt {
         if let Some(email_cfg) = &config.email_config {
@@ -402,24 +403,29 @@ pub fn run(
                 error!("Error processing emails: {}", e);
             }
         }
-        crate::tasker::csv_task::writer::remove_columns_from_csv(
-            &output_file_path,
-            &[
-                "Ticket Id",
-                "Assignee",
-                "Due Date",
-                "SLA TAT",
-                "Follow Up",
-                "id",
-                "assigned_user.cognito_username",
-                "assigned_user.email",
-                "assigned_user.ad_username",
-                "due_date",
-                "custom_sla_tat_date",
-                "follow_up_date",
-            ],
-        )
-        .context("Failed to remove internal-only columns from final ticket report")?;
+        if is_gui_export {
+            crate::tasker::csv_task::writer::project_gui_ticket_report_columns(&output_file_path)
+                .context("Failed to shape GUI ticket report to browser report columns")?;
+        } else {
+            crate::tasker::csv_task::writer::remove_columns_from_csv(
+                &output_file_path,
+                &[
+                    "Ticket Id",
+                    "Assignee",
+                    "Due Date",
+                    "SLA TAT",
+                    "Follow Up",
+                    "id",
+                    "assigned_user.cognito_username",
+                    "assigned_user.email",
+                    "assigned_user.ad_username",
+                    "due_date",
+                    "custom_sla_tat_date",
+                    "follow_up_date",
+                ],
+            )
+            .context("Failed to remove internal-only columns from final ticket report")?;
+        }
     } else {
         info!("No new data found, skipping email processing.");
     }
