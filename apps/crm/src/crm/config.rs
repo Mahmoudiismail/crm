@@ -475,7 +475,11 @@ mod tests {
             base_url: "https://example.com".to_string(),
             ..AppConfig::default()
         };
-        assert!(zero.validate().unwrap_err().to_string().contains("ticket_page_size"));
+        assert!(zero
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("ticket_page_size"));
     }
 
     #[test]
