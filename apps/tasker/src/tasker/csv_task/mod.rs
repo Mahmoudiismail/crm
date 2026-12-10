@@ -404,7 +404,7 @@ pub fn run(
         }
         crate::tasker::csv_task::writer::remove_columns_from_csv(
             &output_file_path,
-            &["Ticket Id", "Assignee", "Due Date", "SLA TAT", "Follow Up"],
+            &["Ticket Id", "Assignee", "Due Date", "SLA TAT", "Follow Up", "id", "assigned_user.cognito_username", "assigned_user.email", "due_date", "custom_sla_tat_date", "follow_up_date"],
         )
         .context("Failed to remove internal-only columns from final ticket report")?;
     } else {
