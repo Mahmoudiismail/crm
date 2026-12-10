@@ -133,6 +133,21 @@ CRM GUI exports are identified by the `ticket_report_gui_*.csv` and `lead_report
 - Mixed files are supported: populated and blank Team rows follow their respective paths independently. The source Team column is not duplicated, and its position in the original column order is preserved. If both GUI and legacy exports are recent in the same download folder, Tasker uses the GUI export set for that report to avoid mixing incompatible source layouts.
 - Non-GUI exports retain the complete existing Tasker processing behavior. Duplicate protection, required output metadata, report output shape, and downstream team-based email routing remain in place; branch/category/date exclusions apply to blank-Team fallback rows and non-GUI rows.
 
+### GUI ticket final report fields
+
+After email generation, Tasker projects GUI ticket exports into the browser-style report columns and appends the existing `Team` and derived `Month` columns (formatted as `MMM-yyyy`). The final GUI ticket report therefore contains the original 30 report fields followed by `Team` and `Month`.
+
+The GUI field mapping uses the populated CRM API fields:
+- `Branch`: `branch.name` (never the `branch_id` UUID).
+- `Gender`: `contact.gender.name`.
+- `Source`: `event.event_source.name`.
+- `Department`: `department.name`.
+- `Doctor`: `doctor_name` only; it does not populate `CF Doctor Name`.
+- `Outcome`: `event.outcome.name`.
+- `CF Reason`: `custom_fields.remark_reason_name`.
+
+When multiple aliases are present, Tasker uses the first non-empty value in the mapping order, so an empty duplicate/legacy field does not hide a populated nested API field. Missing source values remain blank; Tasker does not infer an exact Age from `contact.birth_year`. The original downloaded GUI CSV continues to retain the full API field set and is not modified by this report projection.
+
 ### `dashboard_updater` Task
 
 This task is similar to `csv_analysis`, in that it processes raw ticket CSVs to generate an `output_file` (`results.csv`), but instead of emailing multiple pivot reports, it relies on Data Model connections inside an existing Microsoft Excel dashboard file. It uses COM automation to open the Excel file, refresh all workbook connections (including Power Query/Data Model), wait for asynchronous refresh completion, refresh the target PivotTable, calculate the workbook, and save it. The dashboard update step must complete successfully before any following email or slicer extraction step is allowed to proceed. A failed asynchronous refresh or an unconfirmed workbook save fails the task rather than emailing stale dashboard data.
