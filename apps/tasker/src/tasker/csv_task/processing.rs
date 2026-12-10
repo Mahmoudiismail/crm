@@ -624,4 +624,59 @@ mod gui_team_tests {
         );
         assert_eq!(result.total_filtered_rows, 4);
     }
+    #[test]
+    fn gui_ticket_files_with_different_columns_and_orders_are_aligned() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("ticket_report_gui_first.csv");
+        let second = dir.path().join("ticket_report_gui_second.csv");
+        std::fs::write(
+            &first,
+            "Ticket Id,Ticket Type,Branch,Created At,Team,First Extra\nT1,Inquiry,Main,2026-12-01,CRM Team,first-value\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &second,
+            "Second Extra,Created At,Branch,Ticket Id,Ticket Type\nsecond-value,2026-12-02,Main,T2,Follow Up\n",
+        )
+        .unwrap();
+
+        let params = CsvAnalysisParams {
+            users_file: "",
+            assignment_settings_file: "",
+            download_path: "",
+            output_file: "",
+            minutes_ago: 0,
+            start_date: None,
+            exclude_branches: &[],
+            exclude_categories: &[],
+            category_exceptions: None,
+        };
+        let result = process_files(
+            vec![first, second],
+            &params,
+            &HashMap::new(),
+            &HashMap::new(),
+        )
+        .unwrap();
+
+        let headers = result.headers.unwrap();
+        let first_extra = headers.iter().position(|header| header == "First Extra").unwrap();
+        let second_extra = headers.iter().position(|header| header == "Second Extra").unwrap();
+        let team = headers.iter().position(|header| header == "Team").unwrap();
+        assert_eq!(result.records.len(), 2);
+        for (_, row) in &result.records {
+            assert_eq!(row.len(), headers.len(), "every row must match the union header");
+        }
+
+        let rows = result.records.iter().map(|(_, row)| row).collect::<Vec<_>>();
+        assert_eq!(rows[0].get(0), Some("T1"));
+        assert_eq!(rows[0].get(first_extra), Some("first-value"));
+        assert_eq!(rows[0].get(second_extra), Some(""));
+        assert_eq!(rows[0].get(team), Some("CRM Team"));
+        assert_eq!(rows[1].get(0), Some("T2"));
+        assert_eq!(rows[1].get(first_extra), Some(""));
+        assert_eq!(rows[1].get(second_extra), Some("second-value"));
+        assert_eq!(rows[1].get(team), Some(""));
+    }
+
 }
