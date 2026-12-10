@@ -137,14 +137,22 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                 "Month" => &["Month"],
                 _ => &[],
             };
-            aliases
-                .iter()
-                .filter_map(|alias| {
-                    source_headers
-                        .iter()
-                        .position(|source| source.trim().eq_ignore_ascii_case(alias))
-                })
-                .collect::<Vec<_>>()
+            if *header == "Month" {
+                source_headers
+                    .iter()
+                    .rposition(|source| source.trim().eq_ignore_ascii_case("Month"))
+                    .into_iter()
+                    .collect::<Vec<_>>()
+            } else {
+                aliases
+                    .iter()
+                    .filter_map(|alias| {
+                        source_headers
+                            .iter()
+                            .position(|source| source.trim().eq_ignore_ascii_case(alias))
+                    })
+                    .collect::<Vec<_>>()
+            }
         })
         .collect::<Vec<_>>();
 
@@ -333,12 +341,12 @@ mod tests {
                 "Agent,Follow Up,Due Date,Created At,Created By,Description,Remarks,Department,department.name,",
                 "updated_at,contact.gender,contact.gender.name,contact.age,contact.birth_year,doctor_name,doctor.name,",
                 "event.outcome.name,outcome.name,custom_fields.remark_reason_name,custom_fields.reason,",
-                "Team,Month,CRM Extra Field\n",
+                "month,Team,Month,CRM Extra Field\n",
                 "UUID-1,104891,Khaled Elqarny,+966 532424251,Request,Request - General,Incomplete Reservation,",
                 ",DSFMC-Nuzha,branch-uuid,, ,incoming_call,medium,closed,Neamaallah Youssaf Mohamed,,",
                 "2026-06-08T04:04:59Z,2026-06-01T04:04:59Z,Nouran Mahmoud,, ,OPD,OPD,",
                 "2026-10-16T13:26:00Z,,female,,1961,Dr Example,,resolved,,remark reason,,",
-                "Call Center,Dec-2026,remove-me\n"
+                "raw-month,Call Center,Dec-2026,remove-me\n"
             ),
         )
         .unwrap();
