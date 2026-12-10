@@ -700,11 +700,11 @@ mod gui_team_tests {
         let created_on = dir.path().join("ticket_report_gui_created_on.csv");
         std::fs::write(
             &created_at,
-            "Ticket Id,Created At,Ticket Category,Status,Team\nT-1,2026-12-03 10:00:00,General,Open,Team A\nT-2,2026-12-04 10:00:00,Incomplete Reservation,Open,Team A\n",
+            "Ticket Id,Created At,Ticket Category,Status,Team\nT-1,2026-12-03T10:00:00Z,General,Open,Team A\nT-2,2026-12-04T10:00:00Z,Incomplete Reservation,Open,Team A\n",
         ).unwrap();
         std::fs::write(
             &created_on,
-            "Team,Status,Ticket Category,Created On,Ticket Id\nTeam B,Open,General,2026-11-21 09:30:00,T-3\n",
+            "Team,Status,Ticket Category,Created On,Ticket Id\nTeam B,Open,General,2026-11-21T09:30:00Z,T-3\n",
         ).unwrap();
 
         let params = CsvAnalysisParams {
@@ -734,7 +734,7 @@ mod gui_team_tests {
         }).collect::<HashMap<_, _>>();
         assert_eq!(by_id["T-1"].get(month_idx), Some("Dec-2026"));
         assert_eq!(by_id["T-3"].get(month_idx), Some("Nov-2026"));
-        assert_eq!(by_id["T-3"].get(created_idx), Some("2026-11-21 09:30:00"));
+        assert_eq!(by_id["T-3"].get(created_idx), Some("2026-11-21T09:30:00Z"));
         assert!(!by_id.contains_key("T-2"));
     }
 
