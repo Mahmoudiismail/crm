@@ -254,14 +254,14 @@ mod tests {
         let path = dir.path().join("gui-final.csv");
         std::fs::write(
             &path,
-            "Ticket Id,Display ID,Patient,Phone,Ticket Type,Ticket Sub-Type,Ticket Category,Branch,Source,Priority,Status,Agent,Follow Up,Due Date,Created At,Created By,Description,Remarks,Department,updated_at,contact.gender,contact.age\\nUUID-1,104891,Khaled Elqarny,+966 532424251,Request,Request - General,Incomplete Reservation,DSFMC-Nuzha,incoming_call,medium,closed,Neamaallah Youssaf Mohamed,,2026-06-08T04:04:59Z,2026-06-01T04:04:59Z,Nouran Mahmoud,Booking issue,,,"2026-10-16T13:26:00Z",male,42\\n",
+            "Ticket Id,Display ID,Patient,Phone,Ticket Type,Ticket Sub-Type,Ticket Category,Branch,Source,Priority,Status,Agent,Follow Up,Due Date,Created At,Created By,Description,Remarks,Department,updated_at,contact.gender,contact.age,CRM Extra Field\\nUUID-1,104891,Khaled Elqarny,+966 532424251,Request,Request - General,Incomplete Reservation,DSFMC-Nuzha,incoming_call,medium,closed,Neamaallah Youssaf Mohamed,,2026-06-08T04:04:59Z,2026-06-01T04:04:59Z,Nouran Mahmoud,Booking issue,,,"2026-10-16T13:26:00Z",male,42,remove-me\\n",
         ).unwrap();
 
         project_gui_ticket_report_columns(&path).unwrap();
 
         let mut reader = crate::utils::build_csv_reader_from_reader(std::fs::File::open(&path).unwrap());
         let headers = reader.headers().unwrap().clone();
-        assert_eq!(headers.len(), 30);
+        assert_eq!(headers.len(), 30);\n        assert!(!headers.iter().any(|header| header == "CRM Extra Field"));
         assert_eq!(headers.get(0), Some("Ticket Id"));
         assert_eq!(headers.get(1), Some("Contact Name"));
         assert_eq!(headers.get(21), Some("Updated On"));
@@ -273,7 +273,7 @@ mod tests {
         assert_eq!(row.get(6), Some("male"));
         assert_eq!(row.get(7), Some("42"));
         assert_eq!(row.get(21), Some("2026-10-16T13:26:00Z"));
-        assert_eq!(row.get(27), Some(""));
+        assert_eq!(row.get(27), Some(""));\n        assert_eq!(row.get(4), Some(""), "missing source columns must be emitted as blank report columns");\n        assert_eq!(row.len(), 30);
     }
 
     #[test]
