@@ -28,7 +28,7 @@ Run formatting, focused CRM and Tasker tests, the relevant Runner tests, and the
 
 ## GUI Ticket CSV source-field preservation
 
-- CRM's GUI Ticket CSV keeps the existing Tasker-compatible columns and appends every additional field found in the ticket API response.
-- Nested object fields are represented by dotted paths (for example, `status.id`); arrays are preserved as compact JSON values. The union of fields across all fetched tickets is used, so fields missing from an individual row remain blank rather than disappearing from the file.
-- Tasker remains responsible for final report column visibility. CRM does not apply Tasker's output-column exclusions while creating the GUI source CSV.
-- Regression coverage verifies preservation of `updated_at`, nested fields, custom fields, arrays, and columns that are absent from some ticket rows.
+- CRM writes only fields present in the GUI ticket API response. It does not define friendly column names, add compatibility columns, or select a fixed set of ticket fields.
+- Nested objects are flattened into dotted field paths; arrays and empty objects are preserved as compact JSON values. The CSV uses the union of fields across all fetched tickets, leaving cells blank where a field is absent from an individual ticket.
+- Tasker recognizes raw API field paths for ticket ID, assignee, type, subtype, category, branch, creation date, and assigned team. It normalizes the corresponding headers only in Tasker's processed report; the CRM source CSV remains untouched.
+- Tasker continues to own report visibility and removes internal ticket identifiers, assignee, due-date, SLA, and follow-up fields from final outputs and ticket attachments.
