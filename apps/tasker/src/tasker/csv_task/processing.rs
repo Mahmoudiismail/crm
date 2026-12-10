@@ -53,6 +53,7 @@ fn normalized_headers(headers: &StringRecord, is_gui_export: bool) -> StringReco
         rename_header(&mut normalized, "branch.code", "Branch");
         rename_header(&mut normalized, "created_at", "Created At");
         rename_header(&mut normalized, "created_on", "Created At");
+        rename_header(&mut normalized, "Created On", "Created At");
         rename_header(&mut normalized, "branch.name", "Branch Name");
         rename_header(&mut normalized, "status.name", "Status");
         if !has_explicit_team_column {
