@@ -435,17 +435,17 @@ mod gui_team_tests {
         let input = dir.path().join("ticket_report_gui_team_fallback.csv");
         std::fs::write(&input, "Ticket Id,Assignee,Ticket Type,Ticket Sub-Type,Ticket Category,Branch,Created At,Team,assigned_team.name\nT1,alice,Inquiry,General,Other,Main,2026-12-01,,Actual GUI Team\n").unwrap();
         let params = CsvAnalysisParams {
-            users_file: "", assignment_settings_file: "", download_path: "", output_file: "",
-            minutes_ago: 0, start_date: None, exclude_branches: &[], exclude_categories: &[],
+            users_file: "",
+            assignment_settings_file: "",
+            download_path: "",
+            output_file: "",
+            minutes_ago: 0,
+            start_date: None,
+            exclude_branches: &[],
+            exclude_categories: &[],
             category_exceptions: None,
         };
-        let result = process_files(
-            vec![input],
-            &params,
-            &HashMap::new(),
-            &HashMap::new(),
-        )
-        .unwrap();
+        let result = process_files(vec![input], &params, &HashMap::new(), &HashMap::new()).unwrap();
         let headers = result.headers.unwrap();
         let team_idx = headers.iter().position(|header| header == "Team").unwrap();
         let record = &result.records[0].1;
