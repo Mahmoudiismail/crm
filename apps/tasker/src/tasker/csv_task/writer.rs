@@ -40,6 +40,111 @@ pub fn remove_columns_from_csv(output_file_path: &Path, excluded_headers: &[&str
     Ok(())
 }
 
+
+/// Shape GUI ticket output to the same 30-column contract as the browser ticket report.
+/// Source columns are kept untouched during processing; this projection runs only on
+/// the final Tasker report, after email attachments have been generated.
+pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> {
+    const HEADERS: &[&str] = &[
+        "Ticket Id", "Contact Name", "UHID", "Phone No", "Alternate Phone No",
+        "Email", "Gender", "Age", "Ticket Type", "Ticket Sub-Type",
+        "Ticket Category", "Branch", "Source", "Priority", "Status", "Reason",
+        "Assignee", "Follow-up Date&Time", "Due Date", "Created At",
+        "Created By", "Updated On", "Description", "Remarks", "Department",
+        "Doctor", "Outcome", "CF Doctor Name", "CF Doctor Speciality", "CF Reason",
+    ];
+
+    let file = File::open(output_file_path)?;
+    let mut reader = crate::utils::build_csv_reader_from_reader(file);
+    let source_headers = reader.headers()?.clone();
+    let indexes = HEADERS.iter().map(|header| {
+        let aliases: &[&str] = match *header {
+            "Ticket Id" => &["Display ID", "display_id", "Ticket Id"],
+            "Contact Name" => &["Patient", "contact.name", "Contact Name"],
+            "UHID" => &["UHID", "contact.uhid"],
+            "Phone No" => &["Phone", "contact.phone", "Phone No"],
+            "Alternate Phone No" => &["Alternate Phone No", "contact.alternate_phone", "contact.alternate_phone_number"],
+            "Email" => &["Email", "contact.email"],
+            "Gender" => &["Gender", "contact.gender"],
+            "Age" => &["Age", "contact.age"],
+            "Ticket Type" => &["Ticket Type", "type.name", "type_name"],
+            "Ticket Sub-Type" => &["Ticket Sub-Type", "sub_type.name", "sub_type_name"],
+            "Ticket Category" => &["Ticket Category", "category.name", "category_name"],
+            "Branch" => &["Branch", "branch.code", "branch.name", "branch_id"],
+            "Source" => &["Source", "source.name", "event.event_source.name"],
+            "Priority" => &["Priority", "priority.name"],
+            "Status" => &["Status", "status.name", "status_name"],
+            "Reason" => &["Reason", "reason.name", "reason"],
+            "Assignee" => &["Agent", "assigned_user.name", "Assignee"],
+            "Follow-up Date&Time" => &["Follow Up", "follow_up_date", "Follow-up Date&Time"],
+            "Due Date" => &["Due Date", "due_date"],
+            "Created At" => &["Created At", "created_at"],
+            "Created By" => &["Created By", "created_by.name"],
+            "Updated On" => &["Updated On", "updated_at"],
+            "Description" => &["Description", "description"],
+            "Remarks" => &["Remarks", "remarks"],
+            "Department" => &["Department", "department.name"],
+            "Doctor" => &["Doctor", "doctor.name"],
+            "Outcome" => &["Outcome", "outcome.name"],
+            "CF Doctor Name" => &["CF Doctor Name", "custom_fields.CF Doctor Name", "custom_fields.doctor_name"],
+            "CF Doctor Speciality" => &["CF Doctor Speciality", "custom_fields.CF Doctor Speciality", "custom_fields.doctor_speciality"],
+            "CF Reason" => &["CF Reason", "custom_fields.CF Reason", "custom_fields.reason"],
+            _ => &[],
+        };
+        aliases.iter().find_map(|alias| {
+            source_headers.iter().position(|source| source.trim().eq_ignore_ascii_case(alias))
+        })
+    }).collect::<Vec<_>>();
+
+    let contact_first = source_headers.iter().position(|h| h.trim().eq_ignore_ascii_case("contact.first_name"));
+    let contact_last = source_headers.iter().position(|h| h.trim().eq_ignore_ascii_case("contact.last_name"));
+    let assignee_first = source_headers.iter().position(|h| h.trim().eq_ignore_ascii_case("assigned_user.first_name"));
+    let assignee_last = source_headers.iter().position(|h| h.trim().eq_ignore_ascii_case("assigned_user.last_name"));
+    let created_by_first = source_headers.iter().position(|h| h.trim().eq_ignore_ascii_case("created_by.first_name"));
+    let created_by_last = source_headers.iter().position(|h| h.trim().eq_ignore_ascii_case("created_by.last_name"));
+
+    let mut output = Vec::new();
+    output.extend_from_slice(b"\\xEF\\xBB\\xBF");
+    {
+        let mut writer = WriterBuilder::new().from_writer(&mut output);
+        writer.write_record(HEADERS)?;
+        for result in reader.records() {
+            let row = result?;
+            let mut projected = Vec::with_capacity(HEADERS.len());
+            for (i, header) in HEADERS.iter().enumerate() {
+                let mut value = indexes[i].and_then(|index| row.get(index)).unwrap_or("").to_string();
+                if value.is_empty() {
+                    let (first, last) = match *header {
+                        "Contact Name" => (contact_first, contact_last),
+                        "Assignee" => (assignee_first, assignee_last),
+                        "Created By" => (created_by_first, created_by_last),
+                        _ => (None, None),
+                    };
+                    if first.is_some() || last.is_some() {
+                        value = format!(
+                            "{} {}",
+                            first.and_then(|index| row.get(index)).unwrap_or("").trim(),
+                            last.and_then(|index| row.get(index)).unwrap_or("").trim()
+                        ).trim().to_string();
+                    }
+                }
+                if *header == "Phone No" {
+                    value = value.trim().to_string();
+                    if let Some(local) = value.strip_prefix("+966") {
+                        value = local.trim().to_string();
+                    }
+                }
+                projected.push(value);
+            }
+            writer.write_record(&projected)?;
+        }
+        writer.flush()?;
+    }
+    drop(reader);
+    persist_csv_replacement(output_file_path, &output)?;
+    Ok(())
+}
+
 fn persist_csv_replacement(output_file_path: &Path, contents: &[u8]) -> Result<()> {
     let parent = output_file_path
         .parent()
@@ -140,7 +245,36 @@ pub fn write_processed_records(
 
 #[cfg(test)]
 mod tests {
-    use super::remove_columns_from_csv;
+    use super::{project_gui_ticket_report_columns, remove_columns_from_csv};
+
+
+    #[test]
+    fn gui_ticket_report_uses_browser_report_columns_and_display_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gui-final.csv");
+        std::fs::write(
+            &path,
+            "Ticket Id,Display ID,Patient,Phone,Ticket Type,Ticket Sub-Type,Ticket Category,Branch,Source,Priority,Status,Agent,Follow Up,Due Date,Created At,Created By,Description,Remarks,Department,updated_at,contact.gender,contact.age\\nUUID-1,104891,Khaled Elqarny,+966 532424251,Request,Request - General,Incomplete Reservation,DSFMC-Nuzha,incoming_call,medium,closed,Neamaallah Youssaf Mohamed,,2026-06-08T04:04:59Z,2026-06-01T04:04:59Z,Nouran Mahmoud,Booking issue,,,"2026-10-16T13:26:00Z",male,42\\n",
+        ).unwrap();
+
+        project_gui_ticket_report_columns(&path).unwrap();
+
+        let mut reader = crate::utils::build_csv_reader_from_reader(std::fs::File::open(&path).unwrap());
+        let headers = reader.headers().unwrap().clone();
+        assert_eq!(headers.len(), 30);
+        assert_eq!(headers.get(0), Some("Ticket Id"));
+        assert_eq!(headers.get(1), Some("Contact Name"));
+        assert_eq!(headers.get(21), Some("Updated On"));
+        assert_eq!(headers.get(27), Some("CF Doctor Name"));
+        let row = reader.records().next().unwrap().unwrap();
+        assert_eq!(row.get(0), Some("104891"));
+        assert_eq!(row.get(1), Some("Khaled Elqarny"));
+        assert_eq!(row.get(3), Some("532424251"));
+        assert_eq!(row.get(6), Some("male"));
+        assert_eq!(row.get(7), Some("42"));
+        assert_eq!(row.get(21), Some("2026-10-16T13:26:00Z"));
+        assert_eq!(row.get(27), Some(""));
+    }
 
     #[test]
     fn final_ticket_csv_hides_internal_columns_and_preserves_operational_data() {
