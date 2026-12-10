@@ -1297,50 +1297,6 @@ async fn write_csv_atomic<H: AsRef<str>>(
     Ok(())
 }
 
-const TICKET_MAPPED_SOURCE_PATHS: &[&str] = &[
-    "id",
-    "assigned_user.cognito_username",
-    "assigned_user.email",
-    "assigned_user.ad_username",
-    "type.name",
-    "type_name",
-    "sub_type.name",
-    "sub_type_name",
-    "category.name",
-    "category_name",
-    "branch.code",
-    "branch.name",
-    "branch_id",
-    "created_at",
-    "status.name",
-    "status_name",
-    "description",
-    "display_name",
-    "title",
-    "remarks",
-    "display_id",
-    "priority.name",
-    "contact.first_name",
-    "contact.last_name",
-    "contact.name",
-    "contact.uhid",
-    "contact.phone",
-    "contact.country_code",
-    "department.name",
-    "assigned_team.name",
-    "assigned_user.first_name",
-    "assigned_user.last_name",
-    "assigned_user.name",
-    "created_by.first_name",
-    "created_by.last_name",
-    "created_by.name",
-    "source.name",
-    "event.event_source.name",
-    "due_date",
-    "custom_sla_tat_date",
-    "follow_up_date",
-];
-
 fn flatten_ticket_fields(value: &Value, prefix: &str, fields: &mut BTreeMap<String, String>) {
     match value {
         Value::Object(object) if !object.is_empty() => {
@@ -1424,7 +1380,6 @@ fn ticket_csv_headers_and_rows(tickets: &[Value]) -> (Vec<String>, Vec<Vec<Strin
     let extra_headers: BTreeSet<String> = flattened
         .iter()
         .flat_map(|fields| fields.keys())
-        .filter(|path| !TICKET_MAPPED_SOURCE_PATHS.contains(&path.as_str()))
         .cloned()
         .collect();
 
@@ -1730,7 +1685,7 @@ mod tests {
     }
 
     #[test]
-    fn ticket_csv_preserves_all_unmapped_api_fields_across_records() {
+    fn ticket_csv_preserves_all_api_fields_across_records_without_field_allowlists() {
         let tickets = vec![
             serde_json::json!({
                 "id": "ticket-1",
@@ -1762,7 +1717,9 @@ mod tests {
             .iter()
             .any(|header| header == "custom_field.enabled"));
         assert!(headers.iter().any(|header| header == "tags"));
-        assert!(!headers.iter().any(|header| header == "id"));
+        assert!(headers.iter().any(|header| header == "id"));
+        assert!(headers.iter().any(|header| header == "status.name"));
+        assert!(headers.iter().any(|header| header == "assigned_user.email"));
         assert_eq!(rows[0][index("updated_at")], "2026-12-10T09:00:00Z");
         assert_eq!(rows[1][index("updated_at")], "2026-12-10T10:00:00Z");
         assert_eq!(rows[0][index("status.id")], "status-1");
