@@ -103,6 +103,8 @@ pub fn process_files(
         let created_at_idx =
             find_header_index(&headers, &["Created At", "created_at", "Creation Date"]);
         let team_idx = find_header_index(&headers, &["Team", "assigned_team.name"]);
+        let assigned_team_idx = headers.iter().position(|header| header.trim().eq_ignore_ascii_case("assigned_team.name"));
+        let has_explicit_team_column = headers.iter().any(|header| header.trim().eq_ignore_ascii_case("Team"));
 
         if ticket_id_idx.is_none() {
             anyhow::bail!(
@@ -123,7 +125,9 @@ pub fn process_files(
                 rename_header(&mut h, "created_at", "Created At");
                 rename_header(&mut h, "branch.name", "Branch Name");
                 rename_header(&mut h, "status.name", "Status");
-                rename_header(&mut h, "assigned_team.name", "Team");
+                if !has_explicit_team_column {
+                    rename_header(&mut h, "assigned_team.name", "Team");
+                }
             }
             h.push_field("Position");
             if !is_gui_export || team_idx.is_none() {
@@ -138,10 +142,12 @@ pub fn process_files(
         for result in ticket_reader.records() {
             let mut record: csv::StringRecord = result?;
             let mut is_exception_val = "No";
-            let gui_team_is_set = is_gui_export
-                && team_idx
-                    .and_then(|index| record.get(index))
-                    .is_some_and(|team| !team.trim().is_empty());
+            let gui_team_value = team_idx
+                .and_then(|index| record.get(index))
+                .map(str::trim)
+                .filter(|team| !team.is_empty())
+                .or_else(|| assigned_team_idx.and_then(|index| record.get(index)).map(str::trim).filter(|team| !team.is_empty()));
+            let gui_team_is_set = is_gui_export && gui_team_value.is_some();
 
             let mut month_val = String::new();
             if let Some(created_idx) = created_at_idx {
@@ -167,7 +173,9 @@ pub fn process_files(
 
             new_record.clear();
             for (i, field) in record.iter().enumerate() {
-                if gui_team_is_set {
+                if gui_team_is_set && Some(i) == team_idx {
+                    new_record.push_field(gui_team_value.unwrap_or(field));
+                } else if gui_team_is_set {
                     new_record.push_field(field);
                 } else if Some(i) == assignee_idx {
                     new_record.push_field(field.trim());
