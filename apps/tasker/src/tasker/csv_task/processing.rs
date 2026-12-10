@@ -332,6 +332,8 @@ pub fn process_files(
 
 #[cfg(test)]
 mod gui_team_tests {
+    use super::{find_header_index, rename_header};
+    use csv::StringRecord;
     #[test]
     fn raw_gui_api_headers_are_resolved_and_renamed_only_in_tasker_output() {
         let headers = StringRecord::from(vec![
