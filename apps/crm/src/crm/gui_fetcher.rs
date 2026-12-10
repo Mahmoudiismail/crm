@@ -1224,7 +1224,7 @@ fn phone(value: &Value, prefix: &str) -> String {
 
 fn csv_data<H: AsRef<str>>(headers: &[H], rows: Vec<Vec<String>>) -> Result<Vec<u8>> {
     let mut writer = csv::WriterBuilder::new().from_writer(Vec::new());
-    writer.write_record(headers.iter().map(AsRef::as_ref))?;
+    writer.write_record(headers.iter().map(|header| header.as_ref()))?;
     for row in rows {
         writer.write_record(row)?;
     }
@@ -1428,7 +1428,10 @@ fn ticket_csv_headers_and_rows(tickets: &[Value]) -> (Vec<String>, Vec<Vec<Strin
         .cloned()
         .collect();
 
-    let mut headers: Vec<String> = TICKET_HEADERS.iter().map(|header| (*header).to_string()).collect();
+    let mut headers: Vec<String> = TICKET_HEADERS
+        .iter()
+        .map(|header| (*header).to_string())
+        .collect();
     headers.extend(extra_headers.iter().cloned());
 
     let rows = tickets
