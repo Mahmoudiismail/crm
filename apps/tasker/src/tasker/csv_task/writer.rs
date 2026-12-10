@@ -40,7 +40,7 @@ pub fn remove_columns_from_csv(output_file_path: &Path, excluded_headers: &[&str
     Ok(())
 }
 
-/// Shape GUI ticket output to the same 30-column contract as the browser ticket report.
+/// Shape GUI ticket output to the browser report fields plus Tasker's Team and Month columns.
 /// Source columns are kept untouched during processing; this projection runs only on
 /// the final Tasker report, after email attachments have been generated.
 pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> {
@@ -75,6 +75,8 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
         "CF Doctor Name",
         "CF Doctor Speciality",
         "CF Reason",
+        "Team",
+        "Month",
     ];
 
     let file = File::open(output_file_path)?;
@@ -94,13 +96,13 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                     "contact.alternate_phone_number",
                 ],
                 "Email" => &["Email", "contact.email"],
-                "Gender" => &["Gender", "contact.gender"],
+                "Gender" => &["contact.gender.name", "Gender", "contact.gender"],
                 "Age" => &["Age", "contact.age"],
                 "Ticket Type" => &["Ticket Type", "type.name", "type_name"],
                 "Ticket Sub-Type" => &["Ticket Sub-Type", "sub_type.name", "sub_type_name"],
                 "Ticket Category" => &["Ticket Category", "category.name", "category_name"],
-                "Branch" => &["Branch", "branch.code", "branch.name", "branch_id"],
-                "Source" => &["Source", "source.name", "event.event_source.name"],
+                "Branch" => &["Branch Name", "branch.name", "Branch", "branch.code"],
+                "Source" => &["event.event_source.name", "Source", "source.name"],
                 "Priority" => &["Priority", "priority.name"],
                 "Status" => &["Status", "status.name", "status_name"],
                 "Reason" => &["Reason", "reason.name", "reason"],
@@ -113,8 +115,8 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                 "Description" => &["Description", "description"],
                 "Remarks" => &["Remarks", "remarks"],
                 "Department" => &["Department", "department.name"],
-                "Doctor" => &["Doctor", "doctor.name"],
-                "Outcome" => &["Outcome", "outcome.name"],
+                "Doctor" => &["doctor_name", "Doctor", "doctor.name"],
+                "Outcome" => &["event.outcome.name", "Outcome", "outcome.name"],
                 "CF Doctor Name" => &[
                     "CF Doctor Name",
                     "custom_fields.CF Doctor Name",
@@ -126,17 +128,35 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                     "custom_fields.doctor_speciality",
                 ],
                 "CF Reason" => &[
+                    "custom_fields.remark_reason_name",
                     "CF Reason",
                     "custom_fields.CF Reason",
                     "custom_fields.reason",
                 ],
+                "Team" => &["Team", "team", "assigned_team.name"],
+                "Month" => &["Month"],
                 _ => &[],
             };
-            aliases.iter().find_map(|alias| {
+            if *header == "Month" {
                 source_headers
                     .iter()
-                    .position(|source| source.trim().eq_ignore_ascii_case(alias))
-            })
+                    .enumerate()
+                    .filter_map(|(index, source)| {
+                        source.trim().eq_ignore_ascii_case("Month").then_some(index)
+                    })
+                    .last()
+                    .into_iter()
+                    .collect::<Vec<_>>()
+            } else {
+                aliases
+                    .iter()
+                    .filter_map(|alias| {
+                        source_headers
+                            .iter()
+                            .position(|source| source.trim().eq_ignore_ascii_case(alias))
+                    })
+                    .collect::<Vec<_>>()
+            }
         })
         .collect::<Vec<_>>();
 
@@ -169,7 +189,12 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
             let mut projected = Vec::with_capacity(HEADERS.len());
             for (i, header) in HEADERS.iter().enumerate() {
                 let mut value = indexes[i]
-                    .and_then(|index| row.get(index))
+                    .iter()
+                    .find_map(|index| {
+                        row.get(*index)
+                            .map(str::trim)
+                            .filter(|value| !value.is_empty())
+                    })
                     .unwrap_or("")
                     .to_string();
                 if value.is_empty() {
@@ -309,14 +334,24 @@ mod tests {
     use super::{project_gui_ticket_report_columns, remove_columns_from_csv};
 
     #[test]
-    fn gui_ticket_report_uses_browser_report_columns_and_display_id() {
+    fn gui_ticket_report_maps_nested_crm_fields_and_keeps_team_month() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("gui-final.csv");
         std::fs::write(
             &path,
-            r#"Ticket Id,Display ID,Patient,Phone,Ticket Type,Ticket Sub-Type,Ticket Category,Branch,Source,Priority,Status,Agent,Follow Up,Due Date,Created At,Created By,Description,Remarks,Department,updated_at,contact.gender,contact.age,CRM Extra Field
-UUID-1,104891,Khaled Elqarny,+966 532424251,Request,Request - General,Incomplete Reservation,DSFMC-Nuzha,incoming_call,medium,closed,Neamaallah Youssaf Mohamed,,2026-06-08T04:04:59Z,2026-06-01T04:04:59Z,Nouran Mahmoud,Booking issue,,,"2026-10-16T13:26:00Z",male,42,remove-me
-"#,
+            concat!(
+                "Ticket Id,Display ID,Patient,Phone,Ticket Type,Ticket Sub-Type,Ticket Category,",
+                "Branch,Branch Name,branch_id,Source,source.name,event.event_source.name,Priority,Status,",
+                "Agent,Follow Up,Due Date,Created At,Created By,Description,Remarks,Department,department.name,",
+                "updated_at,contact.gender,contact.gender.name,contact.age,contact.birth_year,doctor_name,doctor.name,",
+                "event.outcome.name,outcome.name,custom_fields.remark_reason_name,custom_fields.reason,",
+                "month,Team,Month,CRM Extra Field\n",
+                "UUID-1,104891,Khaled Elqarny,+966 532424251,Request,Request - General,Incomplete Reservation,",
+                ",DSFMC-Nuzha,branch-uuid,, ,incoming_call,medium,closed,Neamaallah Youssaf Mohamed,,",
+                "2026-06-08T04:04:59Z,2026-06-01T04:04:59Z,Nouran Mahmoud,, , ,OPD,",
+                "2026-10-16T13:26:00Z,,female,,1961,Dr Example,,resolved,,remark reason,,",
+                "raw-month,Call Center,Dec-2026,remove-me\n"
+            ),
         )
         .unwrap();
 
@@ -325,27 +360,37 @@ UUID-1,104891,Khaled Elqarny,+966 532424251,Request,Request - General,Incomplete
         let mut reader =
             crate::utils::build_csv_reader_from_reader(std::fs::File::open(&path).unwrap());
         let headers = reader.headers().unwrap().clone();
-        assert_eq!(headers.len(), 30);
+        assert_eq!(headers.len(), 32);
         assert!(!headers.iter().any(|header| header == "CRM Extra Field"));
         assert_eq!(headers.get(0), Some("Ticket Id"));
         assert_eq!(headers.get(1), Some("Contact Name"));
         assert_eq!(headers.get(21), Some("Updated On"));
         assert_eq!(headers.get(27), Some("CF Doctor Name"));
+        assert_eq!(headers.get(30), Some("Team"));
+        assert_eq!(headers.get(31), Some("Month"));
 
         let row = reader.records().next().unwrap().unwrap();
         assert_eq!(row.get(0), Some("104891"));
         assert_eq!(row.get(1), Some("Khaled Elqarny"));
         assert_eq!(row.get(3), Some("532424251"));
-        assert_eq!(row.get(6), Some("male"));
-        assert_eq!(row.get(7), Some("42"));
+        assert_eq!(row.get(6), Some("female"));
+        assert_eq!(row.get(7), Some(""));
+        assert_eq!(row.get(11), Some("DSFMC-Nuzha"));
+        assert_eq!(row.get(12), Some("incoming_call"));
         assert_eq!(row.get(21), Some("2026-10-16T13:26:00Z"));
+        assert_eq!(row.get(24), Some("OPD"));
+        assert_eq!(row.get(25), Some("Dr Example"));
+        assert_eq!(row.get(26), Some("resolved"));
         assert_eq!(row.get(27), Some(""));
+        assert_eq!(row.get(29), Some("remark reason"));
+        assert_eq!(row.get(30), Some("Call Center"));
+        assert_eq!(row.get(31), Some("Dec-2026"));
         assert_eq!(
             row.get(4),
             Some(""),
             "missing source columns must be emitted as blank report columns"
         );
-        assert_eq!(row.len(), 30);
+        assert_eq!(row.len(), 32);
     }
 
     #[test]
