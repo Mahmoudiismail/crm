@@ -142,13 +142,13 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                 _ => &[],
             };
             if *header == "Month" {
-                source_headers
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, source)| {
-                        source.trim().eq_ignore_ascii_case("Month").then_some(index)
+                (0..source_headers.len())
+                    .rev()
+                    .find(|&index| {
+                        source_headers
+                            .get(index)
+                            .is_some_and(|source| source.trim().eq_ignore_ascii_case("Month"))
                     })
-                    .next_back()
                     .into_iter()
                     .collect::<Vec<_>>()
             } else {
