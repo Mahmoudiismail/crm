@@ -23,12 +23,15 @@ fn find_header_index(headers: &StringRecord, aliases: &[&str]) -> Option<usize> 
 }
 
 fn rename_header(headers: &mut StringRecord, source: &str, target: &str) {
-    if let Some(index) = headers
-        .iter()
-        .position(|header| header.trim().eq_ignore_ascii_case(source))
-    {
-        headers[index] = target.to_string();
+    let mut renamed = StringRecord::new();
+    for header in headers.iter() {
+        renamed.push_field(if header.trim().eq_ignore_ascii_case(source) {
+            target
+        } else {
+            header
+        });
     }
+    *headers = renamed;
 }
 
 pub fn process_files(
