@@ -160,7 +160,7 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
         .position(|h| h.trim().eq_ignore_ascii_case("created_by.last_name"));
 
     let mut output = Vec::new();
-    output.extend_from_slice(b"\\xEF\\xBB\\xBF");
+    output.extend_from_slice(b"\xEF\xBB\xBF");
     {
         let mut writer = WriterBuilder::new().from_writer(&mut output);
         writer.write_record(HEADERS)?;
