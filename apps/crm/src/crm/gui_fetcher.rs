@@ -1635,7 +1635,7 @@ mod tests {
         let (headers, rows) = ticket_csv_headers_and_rows(&tickets);
         let index = |name: &str| headers.iter().position(|header| header == name).unwrap();
 
-        assert_eq!(headers[0], "Ticket Id");
+        assert!(headers.iter().all(|header| !header.starts_with("Ticket ")));
         assert!(headers.iter().any(|header| header == "updated_at"));
         assert!(headers.iter().any(|header| header == "status.id"));
         assert!(headers
@@ -1667,32 +1667,6 @@ mod tests {
         assert_eq!(merged[1]["user"]["email"], "two@example.test");
     }
 
-    #[test]
-    fn tasker_compatible_ticket_and_lead_headers_are_present() {
-        const TICKET_HEADERS: &[&str] = &[
-            "Ticket Id",
-            "Assignee",
-            "Ticket Type",
-            "Ticket Sub-Type",
-            "Ticket Category",
-            "Branch",
-            "Created At",
-        ];
-        const LEAD_HEADERS: &[&str] = &["Lead Id", "Assignee"];
-        assert_eq!(
-            &TICKET_HEADERS[..7],
-            &[
-                "Ticket Id",
-                "Assignee",
-                "Ticket Type",
-                "Ticket Sub-Type",
-                "Ticket Category",
-                "Branch",
-                "Created At",
-            ]
-        );
-        assert_eq!(&LEAD_HEADERS[..2], &["Lead Id", "Assignee"]);
-    }
 }
 
 #[cfg(test)]
