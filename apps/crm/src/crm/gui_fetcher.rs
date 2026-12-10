@@ -1666,7 +1666,6 @@ mod tests {
         assert_eq!(merged[1]["user"]["id"], "u2");
         assert_eq!(merged[1]["user"]["email"], "two@example.test");
     }
-
 }
 
 #[cfg(test)]

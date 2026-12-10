@@ -74,14 +74,29 @@ pub fn process_files(
 
         let assignee_idx = find_header_index(
             &headers,
-            &["Assignee", "assigned_user.cognito_username", "assigned_user.email", "assigned_user.ad_username"],
+            &[
+                "Assignee",
+                "assigned_user.cognito_username",
+                "assigned_user.email",
+                "assigned_user.ad_username",
+            ],
         );
         let type_idx = find_header_index(&headers, &["Ticket Type", "type.name", "type_name"]);
-        let subtype_idx = find_header_index(&headers, &["Ticket Sub-Type", "sub_type.name", "sub_type_name"]);
-        let cat_idx = find_header_index(&headers, &["Ticket Category", "category.name", "category_name"]);
+        let subtype_idx = find_header_index(
+            &headers,
+            &["Ticket Sub-Type", "sub_type.name", "sub_type_name"],
+        );
+        let cat_idx = find_header_index(
+            &headers,
+            &["Ticket Category", "category.name", "category_name"],
+        );
         let ticket_id_idx = find_header_index(&headers, &["Ticket Id", "id"]);
-        let branch_idx = find_header_index(&headers, &["Branch", "branch.code", "branch.name", "branch_id"]);
-        let created_at_idx = find_header_index(&headers, &["Created At", "created_at", "Creation Date"]);
+        let branch_idx = find_header_index(
+            &headers,
+            &["Branch", "branch.code", "branch.name", "branch_id"],
+        );
+        let created_at_idx =
+            find_header_index(&headers, &["Created At", "created_at", "Creation Date"]);
         let team_idx = find_header_index(&headers, &["Team", "assigned_team.name"]);
 
         if ticket_id_idx.is_none() {
@@ -348,21 +363,40 @@ mod gui_team_tests {
             "updated_at",
         ]);
         assert_eq!(find_header_index(&headers, &["Ticket Id", "id"]), Some(0));
-        assert_eq!(find_header_index(&headers, &["Assignee", "assigned_user.cognito_username"]), Some(1));
-        assert_eq!(find_header_index(&headers, &["Ticket Type", "type.name"]), Some(2));
-        assert_eq!(find_header_index(&headers, &["Team", "assigned_team.name"]), Some(7));
-        assert_eq!(find_header_index(&headers, &["Updated At", "updated_at"]), Some(8));
+        assert_eq!(
+            find_header_index(&headers, &["Assignee", "assigned_user.cognito_username"]),
+            Some(1)
+        );
+        assert_eq!(
+            find_header_index(&headers, &["Ticket Type", "type.name"]),
+            Some(2)
+        );
+        assert_eq!(
+            find_header_index(&headers, &["Team", "assigned_team.name"]),
+            Some(7)
+        );
+        assert_eq!(
+            find_header_index(&headers, &["Updated At", "updated_at"]),
+            Some(8)
+        );
 
         let mut output_headers = headers.clone();
         rename_header(&mut output_headers, "id", "Ticket Id");
-        rename_header(&mut output_headers, "assigned_user.cognito_username", "Assignee");
+        rename_header(
+            &mut output_headers,
+            "assigned_user.cognito_username",
+            "Assignee",
+        );
         rename_header(&mut output_headers, "type.name", "Ticket Type");
         assert_eq!(output_headers.get(0), Some("Ticket Id"));
         assert_eq!(output_headers.get(1), Some("Assignee"));
         assert_eq!(output_headers.get(2), Some("Ticket Type"));
-        assert_eq!(headers.get(0), Some("id"), "source headers must remain unchanged");
+        assert_eq!(
+            headers.get(0),
+            Some("id"),
+            "source headers must remain unchanged"
+        );
     }
-
 
     use super::process_files;
     use crate::tasker::csv_task::models::{CsvAnalysisParams, UserInfo};
