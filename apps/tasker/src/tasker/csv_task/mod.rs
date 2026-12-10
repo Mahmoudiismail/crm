@@ -56,6 +56,11 @@ pub fn parse_created_at(val: &str) -> Option<NaiveDateTime> {
     if let Ok(dt) = NaiveDateTime::parse_from_str(trimmed, "%m/%d/%Y %H:%M:%S") {
         return Some(dt);
     }
+    // CRM exports may include RFC 3339 timestamps (for example, 2026-12-03T10:00:00Z).
+    // Preserve the timestamp's represented wall-clock date for Month derivation.
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(trimmed) {
+        return Some(dt.naive_local());
+    }
     // Try YYYY-MM-DD HH:MM:SS
     if let Ok(dt) = NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S") {
         return Some(dt);
@@ -484,6 +489,15 @@ pub mod tests {
             Some(NaiveDateTime::new(
                 NaiveDate::from_ymd_opt(2026, 2, 15).unwrap(),
                 NaiveTime::from_hms_opt(14, 30, 0).unwrap()
+            ))
+        );
+
+        // CRM ISO/RFC 3339 timestamp
+        assert_eq!(
+            parse_created_at("2026-12-03T10:15:30Z"),
+            Some(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(2026, 12, 3).unwrap(),
+                NaiveTime::from_hms_opt(10, 15, 30).unwrap()
             ))
         );
 
