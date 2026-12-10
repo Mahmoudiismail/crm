@@ -108,7 +108,7 @@ pub fn generate_ticket_attachment(
         let worksheet = workbook.add_worksheet();
 
         let mut out_col_idx = 0;
-        for (i, h) in headers.iter().enumerate() {
+        for h in headers {
             if is_xlsx_internal_column(h) {
                 continue;
             }
