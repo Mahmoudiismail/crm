@@ -94,7 +94,8 @@ pub fn process_files(
             &headers,
             &["Ticket Category", "category.name", "category_name"],
         );
-        let ticket_id_idx = find_header_index(&headers, &["Display ID", "display_id", "Ticket Id", "id"]);
+        let ticket_id_idx =
+            find_header_index(&headers, &["Display ID", "display_id", "Ticket Id", "id"]);
         let branch_idx = find_header_index(
             &headers,
             &["Branch", "branch.code", "branch.name", "branch_id"],
@@ -367,7 +368,10 @@ mod gui_team_tests {
             "assigned_team.name",
             "updated_at",
         ]);
-        assert_eq!(find_header_index(&headers, &["Display ID", "display_id", "Ticket Id", "id"]), Some(0));
+        assert_eq!(
+            find_header_index(&headers, &["Display ID", "display_id", "Ticket Id", "id"]),
+            Some(0)
+        );
         assert_eq!(
             find_header_index(&headers, &["Assignee", "assigned_user.cognito_username"]),
             Some(1)
