@@ -142,10 +142,7 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                     .iter()
                     .enumerate()
                     .filter_map(|(index, source)| {
-                        source
-                            .trim()
-                            .eq_ignore_ascii_case("Month")
-                            .then_some(index)
+                        source.trim().eq_ignore_ascii_case("Month").then_some(index)
                     })
                     .last()
                     .into_iter()
