@@ -12,6 +12,27 @@ pub struct ProcessResult {
     pub headers: Option<StringRecord>,
     pub total_filtered_rows: usize,
     pub total_deduped_rows: usize,
+    pub is_gui_export: bool,
+}
+
+fn find_header_index(headers: &StringRecord, aliases: &[&str]) -> Option<usize> {
+    aliases.iter().find_map(|alias| {
+        headers
+            .iter()
+            .position(|header| header.trim().eq_ignore_ascii_case(alias))
+    })
+}
+
+fn rename_header(headers: &mut StringRecord, source: &str, target: &str) {
+    let mut renamed = StringRecord::new();
+    for header in headers.iter() {
+        renamed.push_field(if header.trim().eq_ignore_ascii_case(source) {
+            target
+        } else {
+            header
+        });
+    }
+    *headers = renamed;
 }
 
 pub fn process_files(
@@ -25,6 +46,7 @@ pub fn process_files(
     let mut total_deduped_rows = 0;
     let mut seen_tickets = HashSet::new();
     let mut out_headers = None;
+    let mut has_gui_export = false;
 
     let exclude_branches: HashSet<String> = params
         .exclude_branches
@@ -52,47 +74,57 @@ pub fn process_files(
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.starts_with("ticket_report_gui_"));
 
-        let mut assignee_idx = None;
-        let mut type_idx = None;
-        let mut subtype_idx = None;
-        let mut cat_idx = None;
-        let mut ticket_id_idx = None;
-        let mut branch_idx = None;
-        let mut created_at_idx = None;
-        let mut team_idx = None;
+        has_gui_export |= is_gui_export;
 
-        for (i, h) in headers.iter().enumerate() {
-            let h_trim = h.trim();
-            if h_trim == "Assignee" {
-                assignee_idx = Some(i);
-            } else if h_trim == "Ticket Type" {
-                type_idx = Some(i);
-            } else if h_trim == "Ticket Sub-Type" {
-                subtype_idx = Some(i);
-            } else if h_trim == "Ticket Category" {
-                cat_idx = Some(i);
-            } else if h_trim == "Ticket Id" {
-                ticket_id_idx = Some(i);
-            } else if h_trim == "Branch" {
-                branch_idx = Some(i);
-            } else if h_trim.eq_ignore_ascii_case("team") {
-                team_idx = Some(i);
-            } else if h_trim.eq_ignore_ascii_case("created at")
-                || h_trim.eq_ignore_ascii_case("creation date")
-            {
-                created_at_idx = Some(i);
-            }
-        }
+        let assignee_idx = find_header_index(
+            &headers,
+            &[
+                "Assignee",
+                "assigned_user.cognito_username",
+                "assigned_user.email",
+                "assigned_user.ad_username",
+            ],
+        );
+        let type_idx = find_header_index(&headers, &["Ticket Type", "type.name", "type_name"]);
+        let subtype_idx = find_header_index(
+            &headers,
+            &["Ticket Sub-Type", "sub_type.name", "sub_type_name"],
+        );
+        let cat_idx = find_header_index(
+            &headers,
+            &["Ticket Category", "category.name", "category_name"],
+        );
+        let ticket_id_idx =
+            find_header_index(&headers, &["Display ID", "display_id", "Ticket Id", "id"]);
+        let branch_idx = find_header_index(
+            &headers,
+            &["Branch", "branch.code", "branch.name", "branch_id"],
+        );
+        let created_at_idx =
+            find_header_index(&headers, &["Created At", "created_at", "Creation Date"]);
+        let team_idx = find_header_index(&headers, &["Team", "assigned_team.name"]);
 
         if ticket_id_idx.is_none() {
             anyhow::bail!(
-                "CSV file '{}' is missing required 'Ticket Id' column",
+                "CSV file '{}' is missing required ticket identifier column ('Ticket Id' or raw API 'id')",
                 file_path.display()
             );
         }
 
         if out_headers.is_none() {
             let mut h = headers.clone();
+            if is_gui_export {
+                rename_header(&mut h, "id", "Ticket Id");
+                rename_header(&mut h, "assigned_user.cognito_username", "Assignee");
+                rename_header(&mut h, "type.name", "Ticket Type");
+                rename_header(&mut h, "sub_type.name", "Ticket Sub-Type");
+                rename_header(&mut h, "category.name", "Ticket Category");
+                rename_header(&mut h, "branch.code", "Branch");
+                rename_header(&mut h, "created_at", "Created At");
+                rename_header(&mut h, "branch.name", "Branch Name");
+                rename_header(&mut h, "status.name", "Status");
+                rename_header(&mut h, "assigned_team.name", "Team");
+            }
             h.push_field("Position");
             if !is_gui_export || team_idx.is_none() {
                 h.push_field("team");
@@ -315,11 +347,66 @@ pub fn process_files(
         headers: out_headers,
         total_filtered_rows,
         total_deduped_rows,
+        is_gui_export: has_gui_export,
     })
 }
 
 #[cfg(test)]
 mod gui_team_tests {
+    use super::{find_header_index, rename_header};
+    use csv::StringRecord;
+    #[test]
+    fn raw_gui_api_headers_are_resolved_and_renamed_only_in_tasker_output() {
+        let headers = StringRecord::from(vec![
+            "id",
+            "assigned_user.cognito_username",
+            "type.name",
+            "sub_type.name",
+            "category.name",
+            "branch.code",
+            "created_at",
+            "assigned_team.name",
+            "updated_at",
+        ]);
+        assert_eq!(
+            find_header_index(&headers, &["Display ID", "display_id", "Ticket Id", "id"]),
+            Some(0)
+        );
+        assert_eq!(
+            find_header_index(&headers, &["Assignee", "assigned_user.cognito_username"]),
+            Some(1)
+        );
+        assert_eq!(
+            find_header_index(&headers, &["Ticket Type", "type.name"]),
+            Some(2)
+        );
+        assert_eq!(
+            find_header_index(&headers, &["Team", "assigned_team.name"]),
+            Some(7)
+        );
+        assert_eq!(
+            find_header_index(&headers, &["Updated At", "updated_at"]),
+            Some(8)
+        );
+
+        let mut output_headers = headers.clone();
+        rename_header(&mut output_headers, "id", "Ticket Id");
+        rename_header(
+            &mut output_headers,
+            "assigned_user.cognito_username",
+            "Assignee",
+        );
+        rename_header(&mut output_headers, "type.name", "Ticket Type");
+        assert_eq!(output_headers.get(0), Some("Ticket Id"));
+        assert_eq!(output_headers.get(1), Some("Assignee"));
+        assert_eq!(output_headers.get(2), Some("Ticket Type"));
+        assert_eq!(
+            headers.get(0),
+            Some("id"),
+            "source headers must remain unchanged"
+        );
+    }
+
     use super::process_files;
     use crate::tasker::csv_task::models::{CsvAnalysisParams, UserInfo};
     use std::collections::HashMap;

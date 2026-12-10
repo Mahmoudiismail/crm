@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use serde_json::{Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -29,33 +29,6 @@ const LEAD_STATUS_IDS: [&str; 2] = [
     "eabeb5a3-b853-40ae-b7b4-927964cc993a",
 ];
 
-const TICKET_HEADERS: &[&str] = &[
-    "Ticket Id",
-    "Assignee",
-    "Ticket Type",
-    "Ticket Sub-Type",
-    "Ticket Category",
-    "Branch",
-    "Created At",
-    "Branch Name",
-    "Status",
-    "Description",
-    "Display ID",
-    "Subject",
-    "Priority",
-    "Patient",
-    "UHID",
-    "Phone",
-    "Department",
-    "Team",
-    "Agent",
-    "Created By",
-    "Source",
-    "Due Date",
-    "SLA TAT",
-    "Follow Up",
-    "Remarks",
-];
 const LEAD_HEADERS: &[&str] = &[
     "Lead Id",
     "Assignee",
@@ -1222,9 +1195,9 @@ fn phone(value: &Value, prefix: &str) -> String {
     }
 }
 
-fn csv_data(headers: &[&str], rows: Vec<Vec<String>>) -> Result<Vec<u8>> {
+fn csv_data<H: AsRef<str>>(headers: &[H], rows: Vec<Vec<String>>) -> Result<Vec<u8>> {
     let mut writer = csv::WriterBuilder::new().from_writer(Vec::new());
-    writer.write_record(headers)?;
+    writer.write_record(headers.iter().map(|header| header.as_ref()))?;
     for row in rows {
         writer.write_record(row)?;
     }
@@ -1238,11 +1211,11 @@ fn csv_data(headers: &[&str], rows: Vec<Vec<String>>) -> Result<Vec<u8>> {
     Ok(with_bom)
 }
 
-async fn write_csv_atomic(
+async fn write_csv_atomic<H: AsRef<str>>(
     download_dir: &Path,
     prefix: &str,
     scope: &str,
-    headers: &[&str],
+    headers: &[H],
     rows: Vec<Vec<String>>,
 ) -> Result<()> {
     tokio::fs::create_dir_all(download_dir)
@@ -1297,59 +1270,79 @@ async fn write_csv_atomic(
     Ok(())
 }
 
+fn flatten_ticket_fields(value: &Value, prefix: &str, fields: &mut BTreeMap<String, String>) {
+    match value {
+        Value::Object(object) if !object.is_empty() => {
+            for (key, child) in object {
+                let path = if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                };
+                flatten_ticket_fields(child, &path, fields);
+            }
+        }
+        Value::Object(_) | Value::Array(_) => {
+            fields.insert(prefix.to_string(), value.to_string());
+        }
+        Value::String(text) => {
+            fields.insert(prefix.to_string(), text.clone());
+        }
+        Value::Number(number) => {
+            fields.insert(prefix.to_string(), number.to_string());
+        }
+        Value::Bool(boolean) => {
+            fields.insert(prefix.to_string(), boolean.to_string());
+        }
+        Value::Null => {
+            fields.insert(prefix.to_string(), String::new());
+        }
+    }
+}
+
+fn ticket_csv_headers_and_rows(tickets: &[Value]) -> (Vec<String>, Vec<Vec<String>>) {
+    let flattened: Vec<BTreeMap<String, String>> = tickets
+        .iter()
+        .map(|ticket| {
+            let mut fields = BTreeMap::new();
+            flatten_ticket_fields(ticket, "", &mut fields);
+            fields
+        })
+        .collect();
+
+    let extra_headers: BTreeSet<String> = flattened
+        .iter()
+        .flat_map(|fields| fields.keys())
+        .cloned()
+        .collect();
+
+    let headers: Vec<String> = extra_headers.iter().cloned().collect();
+
+    let rows = flattened
+        .iter()
+        .map(|fields| {
+            headers
+                .iter()
+                .map(|header| fields.get(header).cloned().unwrap_or_default())
+                .collect()
+        })
+        .collect();
+
+    (headers, rows)
+}
+
 async fn write_ticket_csv(
     download_dir: &Path,
     tickets: &[Value],
     from_date: &str,
     to_date: &str,
 ) -> Result<()> {
-    let rows = tickets
-        .iter()
-        .map(|ticket| {
-            let branch = string_at(ticket, &["branch.code", "branch.name", "branch_id"]);
-            let branch_name = string_at(ticket, &["branch.name", "branch_id"]);
-            let assigned = string_at(
-                ticket,
-                &[
-                    "assigned_user.cognito_username",
-                    "assigned_user.email",
-                    "assigned_user.ad_username",
-                ],
-            );
-            vec![
-                string_at(ticket, &["id"]),
-                assigned,
-                string_at(ticket, &["type.name", "type_name"]),
-                string_at(ticket, &["sub_type.name", "sub_type_name"]),
-                string_at(ticket, &["category.name", "category_name"]),
-                branch,
-                string_at(ticket, &["created_at"]),
-                branch_name,
-                string_at(ticket, &["status.name", "status_name"]),
-                string_at(ticket, &["description", "display_name", "title", "remarks"]),
-                string_at(ticket, &["display_id"]),
-                string_at(ticket, &["display_name", "title"]),
-                string_at(ticket, &["priority.name"]),
-                person_name(ticket, "contact"),
-                string_at(ticket, &["contact.uhid"]),
-                phone(ticket, "contact"),
-                string_at(ticket, &["department.name"]),
-                string_at(ticket, &["assigned_team.name"]),
-                person_name(ticket, "assigned_user"),
-                person_name(ticket, "created_by"),
-                string_at(ticket, &["source.name", "event.event_source.name"]),
-                string_at(ticket, &["due_date"]),
-                string_at(ticket, &["custom_sla_tat_date"]),
-                string_at(ticket, &["follow_up_date"]),
-                string_at(ticket, &["remarks"]),
-            ]
-        })
-        .collect();
+    let (headers, rows) = ticket_csv_headers_and_rows(tickets);
     write_csv_atomic(
         download_dir,
         "ticket_report_",
         &report_scope(from_date, to_date),
-        TICKET_HEADERS,
+        &headers,
         rows,
     )
     .await
@@ -1617,30 +1610,47 @@ mod tests {
     }
 
     #[test]
-    fn csv_headers_keep_tasker_contract_fields_and_fixed_order() {
-        assert_eq!(
-            report_scope("2026-01-01", "2026-12-31"),
-            "2026_01_01_2026_12_31"
-        );
-        let bytes = csv_data(TICKET_HEADERS, Vec::new()).unwrap();
-        let mut reader = csv::ReaderBuilder::new().from_reader(&bytes[3..]);
-        let headers = reader.headers().unwrap();
-        assert_eq!(headers.get(0), Some("Ticket Id"));
-        assert_eq!(headers.get(1), Some("Assignee"));
-        assert_eq!(headers.get(2), Some("Ticket Type"));
-        assert_eq!(headers.get(6), Some("Created At"));
+    fn ticket_csv_preserves_all_api_fields_across_records_without_field_allowlists() {
+        let tickets = vec![
+            serde_json::json!({
+                "id": "ticket-1",
+                "created_at": "2026-12-10T08:00:00Z",
+                "updated_at": "2026-12-10T09:00:00Z",
+                "status": {"name": "open", "id": "status-1"},
+                "custom_field": {"code": "A1", "enabled": true},
+                "tags": ["urgent", "vip"],
+                "assigned_user": {
+                    "cognito_username": "agent.one",
+                    "id": "user-1",
+                    "email": "agent@example.test"
+                }
+            }),
+            serde_json::json!({
+                "id": "ticket-2",
+                "updated_at": "2026-12-10T10:00:00Z",
+                "custom_field": {"code": "B2"}
+            }),
+        ];
 
-        let lead_bytes = csv_data(LEAD_HEADERS, Vec::new()).unwrap();
-        let mut lead_reader = csv::ReaderBuilder::new().from_reader(&lead_bytes[3..]);
-        let lead_headers = lead_reader.headers().unwrap();
-        assert_eq!(lead_headers.get(0), Some("Lead Id"));
-        assert_eq!(lead_headers.get(1), Some("Assignee"));
+        let (headers, rows) = ticket_csv_headers_and_rows(&tickets);
+        let index = |name: &str| headers.iter().position(|header| header == name).unwrap();
 
-        let user_bytes = csv_data(USER_HEADERS, Vec::new()).unwrap();
-        let mut user_reader = csv::ReaderBuilder::new().from_reader(&user_bytes[3..]);
-        let user_headers = user_reader.headers().unwrap();
-        assert_eq!(user_headers.get(0), Some("cognito_username"));
-        assert_eq!(user_headers.get(1), Some("UserDepartmentName / Team Name"));
+        assert!(headers.iter().all(|header| !header.starts_with("Ticket ")));
+        assert!(headers.iter().any(|header| header == "updated_at"));
+        assert!(headers.iter().any(|header| header == "status.id"));
+        assert!(headers
+            .iter()
+            .any(|header| header == "custom_field.enabled"));
+        assert!(headers.iter().any(|header| header == "tags"));
+        assert!(headers.iter().any(|header| header == "id"));
+        assert!(headers.iter().any(|header| header == "status.name"));
+        assert!(headers.iter().any(|header| header == "assigned_user.email"));
+        assert_eq!(rows[0][index("updated_at")], "2026-12-10T09:00:00Z");
+        assert_eq!(rows[1][index("updated_at")], "2026-12-10T10:00:00Z");
+        assert_eq!(rows[0][index("status.id")], "status-1");
+        assert_eq!(rows[0][index("custom_field.enabled")], "true");
+        assert_eq!(rows[0][index("tags")], r#"["urgent","vip"]"#);
+        assert_eq!(rows[1][index("custom_field.enabled")], "");
     }
 
     #[test]
@@ -1655,33 +1665,6 @@ mod tests {
         assert_eq!(merged[0]["agent_profile"]["id"], "p1");
         assert_eq!(merged[1]["user"]["id"], "u2");
         assert_eq!(merged[1]["user"]["email"], "two@example.test");
-    }
-
-    #[test]
-    fn tasker_compatible_ticket_and_lead_headers_are_present() {
-        const TICKET_HEADERS: &[&str] = &[
-            "Ticket Id",
-            "Assignee",
-            "Ticket Type",
-            "Ticket Sub-Type",
-            "Ticket Category",
-            "Branch",
-            "Created At",
-        ];
-        const LEAD_HEADERS: &[&str] = &["Lead Id", "Assignee"];
-        assert_eq!(
-            &TICKET_HEADERS[..7],
-            &[
-                "Ticket Id",
-                "Assignee",
-                "Ticket Type",
-                "Ticket Sub-Type",
-                "Ticket Category",
-                "Branch",
-                "Created At",
-            ]
-        );
-        assert_eq!(&LEAD_HEADERS[..2], &["Lead Id", "Assignee"]);
     }
 }
 

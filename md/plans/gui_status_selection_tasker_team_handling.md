@@ -24,3 +24,11 @@ Expose live CRM status choices in Runner's manifest-driven GUI for GUI-mode Lead
 
 ## Verification
 Run formatting, focused CRM and Tasker tests, the relevant Runner tests, and the applicable package builds. Review the complete PR diff against the original request and this plan. Report any verification that cannot be run; do not claim unexecuted checks passed.
+
+
+## GUI Ticket CSV source-field preservation
+
+- CRM writes only fields present in the GUI ticket API response. It does not define friendly column names, add compatibility columns, or select a fixed set of ticket fields.
+- Nested objects are flattened into dotted field paths; arrays and empty objects are preserved as compact JSON values. The CSV uses the union of fields across all fetched tickets, leaving cells blank where a field is absent from an individual ticket.
+- Tasker recognizes raw API field paths for ticket ID, assignee, type, subtype, category, branch, creation date, and assigned team. It normalizes the corresponding headers only in Tasker's processed report; the CRM source CSV remains untouched.
+- Tasker continues to own report visibility and removes internal ticket identifiers, assignee, due-date, SLA, and follow-up fields from final outputs and ticket attachments.
