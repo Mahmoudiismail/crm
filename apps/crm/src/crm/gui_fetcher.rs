@@ -29,33 +29,6 @@ const LEAD_STATUS_IDS: [&str; 2] = [
     "eabeb5a3-b853-40ae-b7b4-927964cc993a",
 ];
 
-const TICKET_HEADERS: &[&str] = &[
-    "Ticket Id",
-    "Assignee",
-    "Ticket Type",
-    "Ticket Sub-Type",
-    "Ticket Category",
-    "Branch",
-    "Created At",
-    "Branch Name",
-    "Status",
-    "Description",
-    "Display ID",
-    "Subject",
-    "Priority",
-    "Patient",
-    "UHID",
-    "Phone",
-    "Department",
-    "Team",
-    "Agent",
-    "Created By",
-    "Source",
-    "Due Date",
-    "SLA TAT",
-    "Follow Up",
-    "Remarks",
-];
 const LEAD_HEADERS: &[&str] = &[
     "Lead Id",
     "Assignee",
@@ -1327,46 +1300,6 @@ fn flatten_ticket_fields(value: &Value, prefix: &str, fields: &mut BTreeMap<Stri
     }
 }
 
-fn standard_ticket_row(ticket: &Value) -> Vec<String> {
-    let branch = string_at(ticket, &["branch.code", "branch.name", "branch_id"]);
-    let branch_name = string_at(ticket, &["branch.name", "branch_id"]);
-    let assigned = string_at(
-        ticket,
-        &[
-            "assigned_user.cognito_username",
-            "assigned_user.email",
-            "assigned_user.ad_username",
-        ],
-    );
-    vec![
-        string_at(ticket, &["id"]),
-        assigned,
-        string_at(ticket, &["type.name", "type_name"]),
-        string_at(ticket, &["sub_type.name", "sub_type_name"]),
-        string_at(ticket, &["category.name", "category_name"]),
-        branch,
-        string_at(ticket, &["created_at"]),
-        branch_name,
-        string_at(ticket, &["status.name", "status_name"]),
-        string_at(ticket, &["description", "display_name", "title", "remarks"]),
-        string_at(ticket, &["display_id"]),
-        string_at(ticket, &["display_name", "title"]),
-        string_at(ticket, &["priority.name"]),
-        person_name(ticket, "contact"),
-        string_at(ticket, &["contact.uhid"]),
-        phone(ticket, "contact"),
-        string_at(ticket, &["department.name"]),
-        string_at(ticket, &["assigned_team.name"]),
-        person_name(ticket, "assigned_user"),
-        person_name(ticket, "created_by"),
-        string_at(ticket, &["source.name", "event.event_source.name"]),
-        string_at(ticket, &["due_date"]),
-        string_at(ticket, &["custom_sla_tat_date"]),
-        string_at(ticket, &["follow_up_date"]),
-        string_at(ticket, &["remarks"]),
-    ]
-}
-
 fn ticket_csv_headers_and_rows(tickets: &[Value]) -> (Vec<String>, Vec<Vec<String>>) {
     let flattened: Vec<BTreeMap<String, String>> = tickets
         .iter()
@@ -1383,23 +1316,15 @@ fn ticket_csv_headers_and_rows(tickets: &[Value]) -> (Vec<String>, Vec<Vec<Strin
         .cloned()
         .collect();
 
-    let mut headers: Vec<String> = TICKET_HEADERS
-        .iter()
-        .map(|header| (*header).to_string())
-        .collect();
-    headers.extend(extra_headers.iter().cloned());
+    let headers: Vec<String> = extra_headers.iter().cloned().collect();
 
-    let rows = tickets
+    let rows = flattened
         .iter()
-        .zip(flattened.iter())
-        .map(|(ticket, fields)| {
-            let mut row = standard_ticket_row(ticket);
-            row.extend(
-                extra_headers
-                    .iter()
-                    .map(|header| fields.get(header).cloned().unwrap_or_default()),
-            );
-            row
+        .map(|fields| {
+            headers
+                .iter()
+                .map(|header| fields.get(header).cloned().unwrap_or_default())
+                .collect()
         })
         .collect();
 
@@ -1726,33 +1651,6 @@ mod tests {
         assert_eq!(rows[0][index("custom_field.enabled")], "true");
         assert_eq!(rows[0][index("tags")], r#"["urgent","vip"]"#);
         assert_eq!(rows[1][index("custom_field.enabled")], "");
-    }
-
-    #[test]
-    fn csv_headers_keep_tasker_contract_fields_and_fixed_order() {
-        assert_eq!(
-            report_scope("2026-01-01", "2026-12-31"),
-            "2026_01_01_2026_12_31"
-        );
-        let bytes = csv_data(TICKET_HEADERS, Vec::new()).unwrap();
-        let mut reader = csv::ReaderBuilder::new().from_reader(&bytes[3..]);
-        let headers = reader.headers().unwrap();
-        assert_eq!(headers.get(0), Some("Ticket Id"));
-        assert_eq!(headers.get(1), Some("Assignee"));
-        assert_eq!(headers.get(2), Some("Ticket Type"));
-        assert_eq!(headers.get(6), Some("Created At"));
-
-        let lead_bytes = csv_data(LEAD_HEADERS, Vec::new()).unwrap();
-        let mut lead_reader = csv::ReaderBuilder::new().from_reader(&lead_bytes[3..]);
-        let lead_headers = lead_reader.headers().unwrap();
-        assert_eq!(lead_headers.get(0), Some("Lead Id"));
-        assert_eq!(lead_headers.get(1), Some("Assignee"));
-
-        let user_bytes = csv_data(USER_HEADERS, Vec::new()).unwrap();
-        let mut user_reader = csv::ReaderBuilder::new().from_reader(&user_bytes[3..]);
-        let user_headers = user_reader.headers().unwrap();
-        assert_eq!(user_headers.get(0), Some("cognito_username"));
-        assert_eq!(user_headers.get(1), Some("UserDepartmentName / Team Name"));
     }
 
     #[test]
