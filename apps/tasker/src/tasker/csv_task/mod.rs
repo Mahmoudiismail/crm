@@ -383,30 +383,52 @@ pub fn run(
     let (output_file_path_opt, lead_result_path, is_gui_export) = generate_csv_with_leads(&params)?;
 
     if let Some(output_file_path) = output_file_path_opt {
-        if let Some(email_cfg) = &config.email_config {
-            // Start email processing
-            info!("Email config present, starting email processing...");
-            // Provide sensible defaults for missing arguments based on global context (since csv_task might not have download_dir yet)
-            // or we look into how we should pass it. Let's pass standard defaults or look into config.
-
-            if let Err(e) = crate::tasker::email::process_emails_with_lead_result(
-                &output_file_path.to_string_lossy(),
-                lead_result_path.as_deref(),
-                email_cfg,
-                only_call_center,
-                send_exceptions,
-                &config.download_path,
-                config.minutes_ago,
-                config.category_exceptions.as_deref(),
-                &config.exclude_branches,
-            ) {
-                error!("Error processing emails: {}", e);
-            }
-        }
         if is_gui_export {
+            // Email generation must consume the same projected browser fields as the final report.
+            // Position and Is Exception remain temporarily available for Tasker email grouping.
             crate::tasker::csv_task::writer::project_gui_ticket_report_columns(&output_file_path)
-                .context("Failed to shape GUI ticket report to browser report columns")?;
+                .context("Failed to shape GUI ticket report before email generation")?;
+
+            if let Some(email_cfg) = &config.email_config {
+                info!("Email config present, starting email processing...");
+                if let Err(e) = crate::tasker::email::process_emails_with_lead_result(
+                    &output_file_path.to_string_lossy(),
+                    lead_result_path.as_deref(),
+                    email_cfg,
+                    only_call_center,
+                    send_exceptions,
+                    &config.download_path,
+                    config.minutes_ago,
+                    config.category_exceptions.as_deref(),
+                    &config.exclude_branches,
+                ) {
+                    error!("Error processing emails: {}", e);
+                }
+            }
+
+            crate::tasker::csv_task::writer::remove_columns_from_csv(
+                &output_file_path,
+                &["Position", "Is Exception"],
+            )
+            .context("Failed to remove internal email metadata from final GUI ticket report")?;
         } else {
+            if let Some(email_cfg) = &config.email_config {
+                info!("Email config present, starting email processing...");
+                if let Err(e) = crate::tasker::email::process_emails_with_lead_result(
+                    &output_file_path.to_string_lossy(),
+                    lead_result_path.as_deref(),
+                    email_cfg,
+                    only_call_center,
+                    send_exceptions,
+                    &config.download_path,
+                    config.minutes_ago,
+                    config.category_exceptions.as_deref(),
+                    &config.exclude_branches,
+                ) {
+                    error!("Error processing emails: {}", e);
+                }
+            }
+
             crate::tasker::csv_task::writer::remove_columns_from_csv(
                 &output_file_path,
                 &[
@@ -429,7 +451,6 @@ pub fn run(
     } else {
         info!("No new data found, skipping email processing.");
     }
-
     if let Some(lead_result_path) = lead_result_path.as_deref() {
         crate::tasker::csv_task::writer::remove_columns_from_csv(
             lead_result_path,

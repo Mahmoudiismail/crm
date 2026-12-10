@@ -40,9 +40,9 @@ pub fn remove_columns_from_csv(output_file_path: &Path, excluded_headers: &[&str
     Ok(())
 }
 
-/// Shape GUI ticket output to the browser report fields plus Tasker's Team and Month columns.
-/// Source columns are kept untouched during processing; this projection runs only on
-/// the final Tasker report, after email attachments have been generated.
+/// Shape GUI ticket output before email generation.
+/// Tasker-only Position and Is Exception fields remain temporarily available for grouping;
+/// the caller removes them after email attachments have been generated.
 pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> {
     const HEADERS: &[&str] = &[
         "Ticket Id",
@@ -77,6 +77,8 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
         "CF Reason",
         "Team",
         "Month",
+        "Position",
+        "Is Exception",
     ];
 
     let file = File::open(output_file_path)?;
@@ -135,16 +137,18 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                 ],
                 "Team" => &["Team", "team", "assigned_team.name"],
                 "Month" => &["Month"],
+                "Position" => &["Position"],
+                "Is Exception" => &["Is Exception"],
                 _ => &[],
             };
             if *header == "Month" {
-                source_headers
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, source)| {
-                        source.trim().eq_ignore_ascii_case("Month").then_some(index)
+                (0..source_headers.len())
+                    .rev()
+                    .find(|&index| {
+                        source_headers
+                            .get(index)
+                            .is_some_and(|source| source.trim().eq_ignore_ascii_case("Month"))
                     })
-                    .last()
                     .into_iter()
                     .collect::<Vec<_>>()
             } else {
@@ -360,7 +364,7 @@ mod tests {
         let mut reader =
             crate::utils::build_csv_reader_from_reader(std::fs::File::open(&path).unwrap());
         let headers = reader.headers().unwrap().clone();
-        assert_eq!(headers.len(), 32);
+        assert_eq!(headers.len(), 34);
         assert!(!headers.iter().any(|header| header == "CRM Extra Field"));
         assert_eq!(headers.get(0), Some("Ticket Id"));
         assert_eq!(headers.get(1), Some("Contact Name"));
@@ -368,6 +372,8 @@ mod tests {
         assert_eq!(headers.get(27), Some("CF Doctor Name"));
         assert_eq!(headers.get(30), Some("Team"));
         assert_eq!(headers.get(31), Some("Month"));
+        assert_eq!(headers.get(32), Some("Position"));
+        assert_eq!(headers.get(33), Some("Is Exception"));
 
         let row = reader.records().next().unwrap().unwrap();
         assert_eq!(row.get(0), Some("104891"));
@@ -385,12 +391,14 @@ mod tests {
         assert_eq!(row.get(29), Some("remark reason"));
         assert_eq!(row.get(30), Some("Call Center"));
         assert_eq!(row.get(31), Some("Dec-2026"));
+        assert_eq!(row.get(32), Some(""));
+        assert_eq!(row.get(33), Some(""));
         assert_eq!(
             row.get(4),
             Some(""),
             "missing source columns must be emitted as blank report columns"
         );
-        assert_eq!(row.len(), 32);
+        assert_eq!(row.len(), 34);
     }
 
     #[test]
