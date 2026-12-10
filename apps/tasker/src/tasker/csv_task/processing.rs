@@ -174,7 +174,13 @@ pub fn process_files(
         );
         let created_at_idx = find_header_index(
             &headers,
-            &["Created At", "created_at", "Created On", "created_on", "Creation Date"],
+            &[
+                "Created At",
+                "created_at",
+                "Created On",
+                "created_on",
+                "Creation Date",
+            ],
         );
         let team_idx = find_header_index(&headers, &["Team", "assigned_team.name"]);
         let assigned_team_idx = headers
@@ -723,19 +729,25 @@ mod gui_team_tests {
             &params,
             &HashMap::new(),
             &HashMap::new(),
-        ).unwrap();
+        )
+        .unwrap();
         let headers = result.headers.unwrap();
         let id_idx = headers.iter().position(|h| h == "Ticket Id").unwrap();
         let month_idx = headers.iter().position(|h| h == "Month").unwrap();
         let created_idx = headers.iter().position(|h| h == "Created At").unwrap();
-        assert_eq!(result.records.len(), 2, "excluded categories must not enter results");
-        let by_id = result.records.iter().map(|(_, row)| {
-            (row.get(id_idx).unwrap().to_string(), row.clone())
-        }).collect::<HashMap<_, _>>();
+        assert_eq!(
+            result.records.len(),
+            2,
+            "excluded categories must not enter results"
+        );
+        let by_id = result
+            .records
+            .iter()
+            .map(|(_, row)| (row.get(id_idx).unwrap().to_string(), row.clone()))
+            .collect::<HashMap<_, _>>();
         assert_eq!(by_id["T-1"].get(month_idx), Some("Dec-2026"));
         assert_eq!(by_id["T-3"].get(month_idx), Some("Nov-2026"));
         assert_eq!(by_id["T-3"].get(created_idx), Some("2026-11-21T09:30:00Z"));
         assert!(!by_id.contains_key("T-2"));
     }
-
 }

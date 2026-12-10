@@ -123,10 +123,7 @@ pub fn generate_ticket_attachment(
             }
             let mut out_c_idx = 0;
             for (c_idx, field) in row.original_row.iter().enumerate() {
-                if headers
-                    .get(c_idx)
-                    .is_some_and(is_xlsx_internal_column)
-                {
+                if headers.get(c_idx).is_some_and(is_xlsx_internal_column) {
                     continue;
                 }
                 worksheet.write_string(write_r_idx as u32, out_c_idx, field)?;
