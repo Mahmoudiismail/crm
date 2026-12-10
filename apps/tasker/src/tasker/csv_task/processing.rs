@@ -42,7 +42,11 @@ fn normalized_headers(headers: &StringRecord, is_gui_export: bool) -> StringReco
             .iter()
             .any(|header| header.trim().eq_ignore_ascii_case("Team"));
         rename_header(&mut normalized, "id", "Ticket Id");
-        rename_header(&mut normalized, "assigned_user.cognito_username", "Assignee");
+        rename_header(
+            &mut normalized,
+            "assigned_user.cognito_username",
+            "Assignee",
+        );
         rename_header(&mut normalized, "type.name", "Ticket Type");
         rename_header(&mut normalized, "sub_type.name", "Ticket Sub-Type");
         rename_header(&mut normalized, "category.name", "Ticket Category");
@@ -179,8 +183,6 @@ pub fn process_files(
                 file_path.display()
             );
         }
-
-
 
         let mut new_record = StringRecord::new();
         for result in ticket_reader.records() {
@@ -656,15 +658,29 @@ mod gui_team_tests {
         .unwrap();
 
         let headers = result.headers.unwrap();
-        let first_extra = headers.iter().position(|header| header == "First Extra").unwrap();
-        let second_extra = headers.iter().position(|header| header == "Second Extra").unwrap();
+        let first_extra = headers
+            .iter()
+            .position(|header| header == "First Extra")
+            .unwrap();
+        let second_extra = headers
+            .iter()
+            .position(|header| header == "Second Extra")
+            .unwrap();
         let team = headers.iter().position(|header| header == "Team").unwrap();
         assert_eq!(result.records.len(), 2);
         for (_, row) in &result.records {
-            assert_eq!(row.len(), headers.len(), "every row must match the union header");
+            assert_eq!(
+                row.len(),
+                headers.len(),
+                "every row must match the union header"
+            );
         }
 
-        let rows = result.records.iter().map(|(_, row)| row).collect::<Vec<_>>();
+        let rows = result
+            .records
+            .iter()
+            .map(|(_, row)| row)
+            .collect::<Vec<_>>();
         assert_eq!(rows[0].get(0), Some("T1"));
         assert_eq!(rows[0].get(first_extra), Some("first-value"));
         assert_eq!(rows[0].get(second_extra), Some(""));
@@ -674,5 +690,4 @@ mod gui_team_tests {
         assert_eq!(rows[1].get(second_extra), Some("second-value"));
         assert_eq!(rows[1].get(team), Some(""));
     }
-
 }
