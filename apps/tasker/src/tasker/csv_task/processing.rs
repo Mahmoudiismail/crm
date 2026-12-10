@@ -35,6 +35,28 @@ fn rename_header(headers: &mut StringRecord, source: &str, target: &str) {
     *headers = renamed;
 }
 
+fn normalized_headers(headers: &StringRecord, is_gui_export: bool) -> StringRecord {
+    let mut normalized = headers.clone();
+    if is_gui_export {
+        let has_explicit_team_column = headers
+            .iter()
+            .any(|header| header.trim().eq_ignore_ascii_case("Team"));
+        rename_header(&mut normalized, "id", "Ticket Id");
+        rename_header(&mut normalized, "assigned_user.cognito_username", "Assignee");
+        rename_header(&mut normalized, "type.name", "Ticket Type");
+        rename_header(&mut normalized, "sub_type.name", "Ticket Sub-Type");
+        rename_header(&mut normalized, "category.name", "Ticket Category");
+        rename_header(&mut normalized, "branch.code", "Branch");
+        rename_header(&mut normalized, "created_at", "Created At");
+        rename_header(&mut normalized, "branch.name", "Branch Name");
+        rename_header(&mut normalized, "status.name", "Status");
+        if !has_explicit_team_column {
+            rename_header(&mut normalized, "assigned_team.name", "Team");
+        }
+    }
+    normalized
+}
+
 pub fn process_files(
     target_files: Vec<std::path::PathBuf>,
     params: &CsvAnalysisParams<'_>,
@@ -45,8 +67,53 @@ pub fn process_files(
     let mut total_filtered_rows = 0;
     let mut total_deduped_rows = 0;
     let mut seen_tickets = HashSet::new();
-    let mut out_headers = None;
-    let mut has_gui_export = false;
+    let has_gui_export = target_files.iter().any(|path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("ticket_report_gui_"))
+    });
+
+    // Build a stable union of every source schema before processing records.
+    // Files may contain different columns or column orders; every output row
+    // must use this same header order.
+    let mut source_headers = StringRecord::new();
+    for file_path in &target_files {
+        let reader = match TicketCsvReader::new(file_path)? {
+            Some(reader) => reader,
+            None => continue,
+        };
+        let is_gui_export = file_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("ticket_report_gui_"));
+        let normalized = normalized_headers(&reader.headers, is_gui_export);
+        for header in normalized.iter() {
+            if !source_headers
+                .iter()
+                .any(|existing| existing.trim().eq_ignore_ascii_case(header.trim()))
+            {
+                source_headers.push_field(header);
+            }
+        }
+    }
+
+    if has_gui_export
+        && !source_headers
+            .iter()
+            .any(|header| header.trim().eq_ignore_ascii_case("Team"))
+    {
+        source_headers.push_field("Team");
+    }
+
+    let mut output_headers = source_headers.clone();
+    output_headers.push_field("Position");
+    if !has_gui_export {
+        output_headers.push_field("team");
+    }
+    output_headers.push_field("Is Exception");
+    output_headers.push_field("Month");
+    let source_column_count = source_headers.len();
+    let out_headers = Some(output_headers);
 
     let exclude_branches: HashSet<String> = params
         .exclude_branches
@@ -74,7 +141,7 @@ pub fn process_files(
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.starts_with("ticket_report_gui_"));
 
-        has_gui_export |= is_gui_export;
+        let normalized = normalized_headers(&headers, is_gui_export);
 
         let assignee_idx = find_header_index(
             &headers,
@@ -117,30 +184,7 @@ pub fn process_files(
             );
         }
 
-        if out_headers.is_none() {
-            let mut h = headers.clone();
-            if is_gui_export {
-                rename_header(&mut h, "id", "Ticket Id");
-                rename_header(&mut h, "assigned_user.cognito_username", "Assignee");
-                rename_header(&mut h, "type.name", "Ticket Type");
-                rename_header(&mut h, "sub_type.name", "Ticket Sub-Type");
-                rename_header(&mut h, "category.name", "Ticket Category");
-                rename_header(&mut h, "branch.code", "Branch");
-                rename_header(&mut h, "created_at", "Created At");
-                rename_header(&mut h, "branch.name", "Branch Name");
-                rename_header(&mut h, "status.name", "Status");
-                if !has_explicit_team_column {
-                    rename_header(&mut h, "assigned_team.name", "Team");
-                }
-            }
-            h.push_field("Position");
-            if !is_gui_export || team_idx.is_none() {
-                h.push_field("team");
-            }
-            h.push_field("Is Exception");
-            h.push_field("Month");
-            out_headers = Some(h);
-        }
+
 
         let mut new_record = StringRecord::new();
         for result in ticket_reader.records() {
@@ -324,28 +368,29 @@ pub fn process_files(
                 continue;
             }
 
-            if is_gui_export {
-                if let Some(index) = team_idx {
-                    let mut updated_record = StringRecord::new();
-                    for (field_index, field) in record.iter().enumerate() {
-                        if field_index == index {
-                            updated_record.push_field(team.as_deref().unwrap_or(""));
-                        } else {
-                            updated_record.push_field(field);
-                        }
-                    }
-                    record = updated_record;
+            let mut aligned_record = StringRecord::new();
+            for header_index in 0..source_column_count {
+                let header = source_headers.get(header_index).unwrap_or("");
+                let source_index = normalized
+                    .iter()
+                    .position(|source| source.trim().eq_ignore_ascii_case(header.trim()));
+                let mut value = source_index
+                    .and_then(|index| record.get(index))
+                    .unwrap_or("");
+                if is_gui_export && header.trim().eq_ignore_ascii_case("Team") {
+                    value = team.as_deref().unwrap_or(value);
                 }
+                aligned_record.push_field(value);
             }
 
-            record.push_field(position.as_deref().unwrap_or(""));
-            if !is_gui_export || team_idx.is_none() {
-                record.push_field(team.as_deref().unwrap_or(""));
+            aligned_record.push_field(position.as_deref().unwrap_or(""));
+            if !has_gui_export {
+                aligned_record.push_field(team.as_deref().unwrap_or(""));
             }
-            record.push_field(is_exception_val);
-            record.push_field(&month_val);
+            aligned_record.push_field(is_exception_val);
+            aligned_record.push_field(&month_val);
 
-            all_records.push((ticket_id_val_owned, record));
+            all_records.push((ticket_id_val_owned, aligned_record));
         }
     }
 
