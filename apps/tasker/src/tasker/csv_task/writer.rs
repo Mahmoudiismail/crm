@@ -140,7 +140,14 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
             if *header == "Month" {
                 source_headers
                     .iter()
-                    .rposition(|source| source.trim().eq_ignore_ascii_case("Month"))
+                    .enumerate()
+                    .filter_map(|(index, source)| {
+                        source
+                            .trim()
+                            .eq_ignore_ascii_case("Month")
+                            .then_some(index)
+                    })
+                    .last()
                     .into_iter()
                     .collect::<Vec<_>>()
             } else {
