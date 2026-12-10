@@ -101,7 +101,7 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                 "Ticket Type" => &["Ticket Type", "type.name", "type_name"],
                 "Ticket Sub-Type" => &["Ticket Sub-Type", "sub_type.name", "sub_type_name"],
                 "Ticket Category" => &["Ticket Category", "category.name", "category_name"],
-                "Branch" => &["Branch Name", "Branch", "branch.name", "branch.code", "branch_id"],
+                "Branch" => &["Branch Name", "branch.name", "Branch", "branch.code"],
                 "Source" => &["event.event_source.name", "Source", "source.name"],
                 "Priority" => &["Priority", "priority.name"],
                 "Status" => &["Status", "status.name", "status_name"],
