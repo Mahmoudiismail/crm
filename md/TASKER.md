@@ -4,7 +4,7 @@
 
 ### Final report column visibility
 
-Tasker retains source Ticket and Lead fields through filtering, assignment, deduplication, and email generation. After email processing, the final ticket CSV removes `Ticket Id`, `Assignee`, `Due Date`, `SLA TAT`, and `Follow Up`; operational fields such as Ticket Type, Branch, Status, and the derived Team/Month fields remain. Ticket CSV/XLSX email attachments omit those same internal columns. The Call Center leads XLSX attachment omits `Lead Id`, `Assignee`, `Updated At`, and `Follow Up`. The downloaded source exports remain unchanged. Tasker sanitizes `output_file` and `lead_result.csv` only after filtering and email generation have finished, so identifiers and assignment fields remain available to internal processing.
+Tasker retains source Ticket and Lead fields through filtering, assignment, and deduplication. For GUI ticket exports, Tasker projects the browser-style report columns before email grouping and attachment generation, while temporarily retaining `Position` and `Is Exception` for internal routing; those two fields are removed from the final CSV after email processing. This keeps the email attachment, Call Center sheet, and final report on the same mapped CRM values instead of sending the raw GUI export. For non-GUI exports, the existing internal columns remain available through email generation and are removed from the final report afterward. Ticket CSV/XLSX email attachments omit internal identifiers and routing-only columns. The Call Center leads XLSX attachment omits `Lead Id`, `Assignee`, `Updated At`, and `Follow Up`. The downloaded source exports remain unchanged.
 
 ## Excel workbook dependency
 
@@ -129,13 +129,13 @@ This task is designed to process multiple ticket report CSV files and augment th
 CRM GUI exports are identified by the `ticket_report_gui_*.csv` and `lead_report_gui_*.csv` filename prefixes.
 
 - For GUI Leads, Tasker preserves a non-empty source `Team` value. Only rows with an empty `Team` fall back to the existing Assignee-to-primary-team lookup.
-- For GUI Tickets, a non-empty source `Team` is used as-is and Tasker bypasses legacy assignment/enrichment plus branch/category/date filtering for that row. A blank `Team` row alone uses the complete existing users/assignment-settings and legacy filtering path.
+- For GUI Tickets, the first non-empty value from `Team` and `assigned_team.name` is used as the source team. A non-empty source team is authoritative and Tasker bypasses legacy assignment/enrichment plus branch/category/date filtering for that row. Only rows with both source values blank use the complete existing users/assignment-settings and legacy filtering path.
 - Mixed files are supported: populated and blank Team rows follow their respective paths independently. The source Team column is not duplicated, and its position in the original column order is preserved. If both GUI and legacy exports are recent in the same download folder, Tasker uses the GUI export set for that report to avoid mixing incompatible source layouts.
 - Non-GUI exports retain the complete existing Tasker processing behavior. Duplicate protection, required output metadata, report output shape, and downstream team-based email routing remain in place; branch/category/date exclusions apply to blank-Team fallback rows and non-GUI rows.
 
 ### GUI ticket final report fields
 
-After email generation, Tasker projects GUI ticket exports into the browser-style report columns and appends the existing `Team` and derived `Month` columns (formatted as `MMM-yyyy`). The final GUI ticket report therefore contains the original 30 report fields followed by `Team` and `Month`.
+Before email generation, Tasker projects GUI ticket exports into the browser-style report columns and appends the existing `Team` and derived `Month` columns (formatted as `MMM-yyyy`). `Position` and `Is Exception` are retained temporarily so Tasker can still group and route tickets correctly, then removed after email generation. The final GUI ticket report therefore contains the original 30 report fields followed by `Team` and `Month`.
 
 The GUI field mapping uses the populated CRM API fields:
 - `Branch`: `branch.name` (never the `branch_id` UUID).
