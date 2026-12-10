@@ -10,7 +10,7 @@ static NEXT_ARTIFACT_ID: AtomicU64 = AtomicU64::new(0);
 fn is_hidden_ticket_output_column(header: &str) -> bool {
     matches!(
         header.trim().to_ascii_lowercase().as_str(),
-        "ticket id" | "assignee" | "due date" | "sla tat" | "follow up" | "position"
+        "ticket id" | "id" | "assignee" | "assigned_user.cognito_username" | "assigned_user.email" | "due date" | "due_date" | "sla tat" | "custom_sla_tat_date" | "follow up" | "follow_up_date" | "position"
     )
 }
 
