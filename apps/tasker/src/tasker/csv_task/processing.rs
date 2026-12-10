@@ -173,10 +173,6 @@ pub fn process_files(
         let assigned_team_idx = headers
             .iter()
             .position(|header| header.trim().eq_ignore_ascii_case("assigned_team.name"));
-        let has_explicit_team_column = headers
-            .iter()
-            .any(|header| header.trim().eq_ignore_ascii_case("Team"));
-
         if ticket_id_idx.is_none() {
             anyhow::bail!(
                 "CSV file '{}' is missing required ticket identifier column ('Ticket Id' or raw API 'id')",
