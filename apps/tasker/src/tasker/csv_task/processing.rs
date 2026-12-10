@@ -12,6 +12,7 @@ pub struct ProcessResult {
     pub headers: Option<StringRecord>,
     pub total_filtered_rows: usize,
     pub total_deduped_rows: usize,
+    pub is_gui_export: bool,
 }
 
 fn find_header_index(headers: &StringRecord, aliases: &[&str]) -> Option<usize> {
@@ -45,6 +46,7 @@ pub fn process_files(
     let mut total_deduped_rows = 0;
     let mut seen_tickets = HashSet::new();
     let mut out_headers = None;
+    let mut has_gui_export = false;
 
     let exclude_branches: HashSet<String> = params
         .exclude_branches
@@ -71,6 +73,8 @@ pub fn process_files(
             .file_name()
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.starts_with("ticket_report_gui_"));
+
+        has_gui_export |= is_gui_export;
 
         let assignee_idx = find_header_index(
             &headers,
@@ -342,6 +346,7 @@ pub fn process_files(
         headers: out_headers,
         total_filtered_rows,
         total_deduped_rows,
+        is_gui_export: has_gui_export,
     })
 }
 
