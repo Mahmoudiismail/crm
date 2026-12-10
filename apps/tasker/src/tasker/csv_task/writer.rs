@@ -344,7 +344,7 @@ mod tests {
                 "month,Team,Month,CRM Extra Field\n",
                 "UUID-1,104891,Khaled Elqarny,+966 532424251,Request,Request - General,Incomplete Reservation,",
                 ",DSFMC-Nuzha,branch-uuid,, ,incoming_call,medium,closed,Neamaallah Youssaf Mohamed,,",
-                "2026-06-08T04:04:59Z,2026-06-01T04:04:59Z,Nouran Mahmoud,, ,OPD,OPD,",
+                "2026-06-08T04:04:59Z,2026-06-01T04:04:59Z,Nouran Mahmoud,, , ,OPD,",
                 "2026-10-16T13:26:00Z,,female,,1961,Dr Example,,resolved,,remark reason,,",
                 "raw-month,Call Center,Dec-2026,remove-me\n"
             ),
