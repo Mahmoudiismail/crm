@@ -77,6 +77,8 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
         "CF Reason",
         "Team",
         "Month",
+        "Position",
+        "Is Exception",
     ];
 
     let file = File::open(output_file_path)?;
