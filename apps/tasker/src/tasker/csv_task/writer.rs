@@ -137,6 +137,8 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                 ],
                 "Team" => &["Team", "team", "assigned_team.name"],
                 "Month" => &["Month"],
+                "Position" => &["Position"],
+                "Is Exception" => &["Is Exception"],
                 _ => &[],
             };
             if *header == "Month" {
