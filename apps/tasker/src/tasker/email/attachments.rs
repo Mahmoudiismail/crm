@@ -7,6 +7,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 static NEXT_ARTIFACT_ID: AtomicU64 = AtomicU64::new(0);
+fn is_xlsx_internal_column(header: &str) -> bool {
+    matches!(
+        header.trim().to_ascii_lowercase().as_str(),
+        "position" | "is exception"
+    )
+}
+
 fn is_hidden_ticket_output_column(header: &str) -> bool {
     matches!(
         header.trim().to_ascii_lowercase().as_str(),
@@ -101,13 +108,8 @@ pub fn generate_ticket_attachment(
         let worksheet = workbook.add_worksheet();
 
         let mut out_col_idx = 0;
-        for (i, h) in headers.iter().enumerate() {
-            if is_exception_idx == Some(i)
-                || position_idx == Some(i)
-                || skip_team_idx == Some(i)
-                || month_idx == Some(i)
-                || is_hidden_ticket_output_column(h)
-            {
+        for h in headers {
+            if is_xlsx_internal_column(h) {
                 continue;
             }
             worksheet.write_string(0, out_col_idx, h)?;
@@ -121,14 +123,7 @@ pub fn generate_ticket_attachment(
             }
             let mut out_c_idx = 0;
             for (c_idx, field) in row.original_row.iter().enumerate() {
-                if is_exception_idx == Some(c_idx)
-                    || position_idx == Some(c_idx)
-                    || skip_team_idx == Some(c_idx)
-                    || month_idx == Some(c_idx)
-                    || headers
-                        .get(c_idx)
-                        .is_some_and(is_hidden_ticket_output_column)
-                {
+                if headers.get(c_idx).is_some_and(is_xlsx_internal_column) {
                     continue;
                 }
                 worksheet.write_string(write_r_idx as u32, out_c_idx, field)?;
@@ -217,9 +212,11 @@ mod tests {
         );
         std::fs::remove_file(csv_path).unwrap();
 
+        let mut closed_ticket = ticket.clone();
+        closed_ticket.status = "Closed".to_string();
         let xlsx_path = generate_ticket_attachment(
             "Test",
-            &[ticket],
+            &[ticket, closed_ticket],
             &headers,
             Some(9),
             Some(6),
@@ -237,7 +234,19 @@ mod tests {
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>();
-        assert_eq!(xlsx_headers, vec!["Ticket Type", "Team"]);
+        assert_eq!(
+            xlsx_headers,
+            vec![
+                "Ticket Id",
+                "Assignee",
+                "Ticket Type",
+                "Due Date",
+                "SLA TAT",
+                "Follow Up",
+                "Team",
+                "Month",
+            ]
+        );
         let xlsx_row = sheet
             .rows()
             .nth(1)
@@ -245,7 +254,20 @@ mod tests {
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>();
-        assert_eq!(xlsx_row, vec!["Inquiry", "Admissions"]);
+        assert_eq!(
+            xlsx_row,
+            vec![
+                "T-1",
+                "agent@example.test",
+                "Inquiry",
+                "2026-12-10",
+                "2h",
+                "Call",
+                "Admissions",
+                "Dec-2026",
+            ]
+        );
+        assert_eq!(sheet.rows().count(), 2, "Closed tickets must be excluded");
         std::fs::remove_file(xlsx_path).unwrap();
     }
 

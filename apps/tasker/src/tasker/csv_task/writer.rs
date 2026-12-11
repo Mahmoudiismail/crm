@@ -111,7 +111,7 @@ pub fn project_gui_ticket_report_columns(output_file_path: &Path) -> Result<()> 
                 "Assignee" => &["Agent", "assigned_user.name", "Assignee"],
                 "Follow-up Date&Time" => &["Follow Up", "follow_up_date", "Follow-up Date&Time"],
                 "Due Date" => &["Due Date", "due_date"],
-                "Created At" => &["Created At", "created_at"],
+                "Created At" => &["Created At", "created_at", "Created On", "created_on"],
                 "Created By" => &["Created By", "created_by.name"],
                 "Updated On" => &["Updated On", "updated_at"],
                 "Description" => &["Description", "description"],

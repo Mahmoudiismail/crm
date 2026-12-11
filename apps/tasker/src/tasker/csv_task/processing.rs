@@ -52,6 +52,8 @@ fn normalized_headers(headers: &StringRecord, is_gui_export: bool) -> StringReco
         rename_header(&mut normalized, "category.name", "Ticket Category");
         rename_header(&mut normalized, "branch.code", "Branch");
         rename_header(&mut normalized, "created_at", "Created At");
+        rename_header(&mut normalized, "created_on", "Created At");
+        rename_header(&mut normalized, "Created On", "Created At");
         rename_header(&mut normalized, "branch.name", "Branch Name");
         rename_header(&mut normalized, "status.name", "Status");
         if !has_explicit_team_column {
@@ -171,8 +173,16 @@ pub fn process_files(
             &headers,
             &["Branch", "branch.code", "branch.name", "branch_id"],
         );
-        let created_at_idx =
-            find_header_index(&headers, &["Created At", "created_at", "Creation Date"]);
+        let created_at_idx = find_header_index(
+            &headers,
+            &[
+                "Created At",
+                "created_at",
+                "Created On",
+                "created_on",
+                "Creation Date",
+            ],
+        );
         let team_idx = find_header_index(&headers, &["Team", "assigned_team.name"]);
         let assigned_team_idx = headers
             .iter()
@@ -689,5 +699,56 @@ mod gui_team_tests {
         assert_eq!(rows[1].get(first_extra), Some(""));
         assert_eq!(rows[1].get(second_extra), Some("second-value"));
         assert_eq!(rows[1].get(team), Some(""));
+    }
+    #[test]
+    fn gui_created_at_and_created_on_generate_month_and_apply_category_exclusions() {
+        let dir = tempfile::tempdir().unwrap();
+        let created_at = dir.path().join("ticket_report_gui_created_at.csv");
+        let created_on = dir.path().join("ticket_report_gui_created_on.csv");
+        std::fs::write(
+            &created_at,
+            "Ticket Id,Created At,Ticket Category,Status,Team\nT-1,2026-12-03T10:00:00Z,General,Open,Team A\nT-2,2026-12-04T10:00:00Z,Incomplete Reservation,Open,Team A\n",
+        ).unwrap();
+        std::fs::write(
+            &created_on,
+            "Team,Status,Ticket Category,Created On,Ticket Id\nTeam B,Open,General,2026-11-21T09:30:00Z,T-3\n",
+        ).unwrap();
+
+        let params = CsvAnalysisParams {
+            users_file: "",
+            assignment_settings_file: "",
+            download_path: "",
+            output_file: "",
+            minutes_ago: 0,
+            start_date: None,
+            exclude_branches: &[],
+            exclude_categories: &["Incomplete Reservation".to_string()],
+            category_exceptions: None,
+        };
+        let result = process_files(
+            vec![created_at, created_on],
+            &params,
+            &HashMap::new(),
+            &HashMap::new(),
+        )
+        .unwrap();
+        let headers = result.headers.unwrap();
+        let id_idx = headers.iter().position(|h| h == "Ticket Id").unwrap();
+        let month_idx = headers.iter().position(|h| h == "Month").unwrap();
+        let created_idx = headers.iter().position(|h| h == "Created At").unwrap();
+        assert_eq!(
+            result.records.len(),
+            2,
+            "excluded categories must not enter results"
+        );
+        let by_id = result
+            .records
+            .iter()
+            .map(|(_, row)| (row.get(id_idx).unwrap().to_string(), row.clone()))
+            .collect::<HashMap<_, _>>();
+        assert_eq!(by_id["T-1"].get(month_idx), Some("Dec-2026"));
+        assert_eq!(by_id["T-3"].get(month_idx), Some("Nov-2026"));
+        assert_eq!(by_id["T-3"].get(created_idx), Some("2026-11-21T09:30:00Z"));
+        assert!(!by_id.contains_key("T-2"));
     }
 }
