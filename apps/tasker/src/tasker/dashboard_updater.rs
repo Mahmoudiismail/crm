@@ -321,7 +321,9 @@ mod tests {
         // Clean out directory to avoid getting old files
         let _ = std::fs::remove_dir_all(&payloads_dir);
         std::fs::create_dir_all(&payloads_dir).unwrap();
-        // Close the NamedTempFile handle so the Windows atomic replacement can replace it.\n        drop(dataset.output_file);\n        let res = run(&dash_config);
+        // Close the NamedTempFile handle so the Windows atomic replacement can replace it.
+        drop(dataset.output_file);
+        let res = run(&dash_config);
 
         assert!(res.is_ok());
 
