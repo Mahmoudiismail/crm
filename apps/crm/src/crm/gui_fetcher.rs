@@ -1227,7 +1227,9 @@ async fn write_csv_atomic<H: AsRef<str>>(
                 download_dir.display()
             )
         })?;
+    let row_count = rows.len();
     let bytes = csv_data(headers, rows)?;
+    let byte_count = bytes.len();
     let filename = format!(
         "{}gui_{}_{}.csv",
         prefix,
@@ -1267,7 +1269,12 @@ async fn write_csv_atomic<H: AsRef<str>>(
         let _ = tokio::fs::remove_file(&temporary).await;
     }
     write_result?;
-    info!("Wrote GUI API report: {}", destination.display());
+    info!(
+        "Wrote GUI API report: path={}, rows={}, bytes={}",
+        destination.display(),
+        row_count,
+        byte_count
+    );
     Ok(())
 }
 
