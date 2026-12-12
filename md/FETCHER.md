@@ -72,6 +72,10 @@ Example:
   - `2026-02-01`..`2026-02-28`
   - `2026-03-01`..`2026-03-15`
 
+## Independent CRM Start Date
+
+The CRM `from_date` configuration field controls the CRM API fetch window (including GUI ticket and lead requests). It is independent of Tasker's per-task `start_date` setting: changing CRM `from_date` changes which records CRM downloads, while changing Tasker `start_date` only filters rows from the downloaded CSV during Tasker processing. CRM GUI CSV write logs include row count and serialized byte size.
+
 ## Legacy Direct Fetch logic
 When `gui=false`, `users` uses a direct `GET` request via `fetch_users_report` which does not require query parameters (such as `from_date` or `to_date`) and returns the CSV content as a Base64-encoded string instead of returning a signed URL. In `gui=true` mode, Users and Agent Profiles are fetched as paginated JSON and merged.
 
