@@ -129,9 +129,11 @@ This task is designed to process multiple ticket report CSV files and augment th
 CRM GUI exports are identified by the `ticket_report_gui_*.csv` and `lead_report_gui_*.csv` filename prefixes.
 
 - For GUI Leads, Tasker preserves a non-empty source `Team` value. Only rows with an empty `Team` fall back to the existing Assignee-to-primary-team lookup.
-- For GUI Tickets, the first non-empty value from `Team` and `assigned_team.name` is used as the source team. A non-empty source team is authoritative and Tasker bypasses legacy assignment/enrichment plus branch/category/date filtering for that row. Only rows with both source values blank use the complete existing users/assignment-settings and legacy filtering path.
+- For GUI Tickets, the first non-empty value from `Team` and `assigned_team.name` is used as the source team. A non-empty source team is authoritative and bypasses legacy assignment/enrichment only; configured `start_date`, branch exclusions, and category exclusions still apply to every row, whether Team is populated or blank. Only rows with both source values blank use the existing users/assignment-settings fallback.
 - Mixed files are supported: populated and blank Team rows follow their respective paths independently. The source Team column is not duplicated, and its position in the original column order is preserved. If both GUI and legacy exports are recent in the same download folder, Tasker uses the GUI export set for that report to avoid mixing incompatible source layouts.
 - Non-GUI exports retain the complete existing Tasker processing behavior. Duplicate protection, required output metadata, report output shape, and downstream team-based email routing remain in place; branch/category/date exclusions apply to blank-Team fallback rows and non-GUI rows.
+
+The `start_date` option belongs to Tasker and is independent of CRM's `from_date` setting. It filters ticket rows by `Created At`/`Created On` (inclusive from the configured date) for both GUI and non-GUI exports. If omitted, Tasker does not apply a start-date filter. Tasker logs input file count/bytes, input/output/filtered/deduplicated row counts, and the generated output file size.
 
 ### GUI ticket final report fields
 
