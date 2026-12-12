@@ -533,6 +533,11 @@ mod gui_team_tests {
             "6,alice,GUI_Type,GUI_Subtype,Allowed_Category,ExcludedBranch,2026-12-03,Trusted Team"
         )
         .unwrap();
+        writeln!(
+            file,
+            "7,alice,GUI_Type,GUI_Subtype,Allowed_Category,Main,2026-12-01,Trusted Team"
+        )
+        .unwrap();
 
         let users = HashMap::from([
             (
