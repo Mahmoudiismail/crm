@@ -5,6 +5,15 @@ use tracing::{error, info};
 pub fn run(config: &DashboardUpdaterConfig) -> Result<()> {
     info!("Starting DashboardUpdater task. Config: {:?}", config);
 
+    // Task 2 is self-contained: generate its own results.csv before Excel/Power Query
+    // starts refreshing. This also makes --task 2 independent of whether Task 1 ran.
+    let csv_params = crate::tasker::csv_task::CsvAnalysisParams::from(config);
+    let results_path = crate::tasker::csv_task::generate_dashboard_csv(&csv_params)?;
+    info!(
+        "DashboardUpdater verified fresh results.csv at {}",
+        results_path.display()
+    );
+
     let abs_dashboard_path =
         crate::tasker::csv_task::resolve_relative_to_exe_dir(&config.dashboard_file);
     let dashboard_path_str = abs_dashboard_path.to_string_lossy().to_string();
@@ -214,8 +223,56 @@ mod tests {
     }
 
     #[test]
+    fn dashboard_updater_stops_before_excel_when_no_ticket_input_exists() {
+        let dataset = setup_test_dataset();
+        for entry in std::fs::read_dir(dataset.download_dir.path()).unwrap() {
+            let path = entry.unwrap().path();
+            if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("ticket_report") && name.ends_with(".csv"))
+            {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        let dashboard_path = dataset.download_dir.path().join("missing-dashboard.xlsx");
+        let config = DashboardUpdaterConfig {
+            download_path: dataset.download_dir.path().to_string_lossy().into_owned(),
+            users_file: dataset.users_file.path().to_string_lossy().into_owned(),
+            assignment_settings_file: dataset
+                .assignments_file
+                .path()
+                .to_string_lossy()
+                .into_owned(),
+            minutes_ago: 10000000,
+            start_date: None,
+            exclude_branches: Vec::new(),
+            exclude_categories: Vec::new(),
+            category_exceptions: None,
+            output_file: dataset.output_file.path().to_string_lossy().into_owned(),
+            dashboard_file: dashboard_path.to_string_lossy().into_owned(),
+            email_to: None,
+            email_cc: None,
+            save_email_as_html: Some(false),
+            indentation_spaces: None,
+        };
+
+        let error = run(&config).expect_err("DashboardUpdater must reject missing ticket input");
+        assert!(
+            error.to_string().contains("no eligible ticket CSV input"),
+            "Expected missing ticket input error before Excel refresh, got: {error:#}"
+        );
+        assert!(
+            !dashboard_path.exists(),
+            "Excel/dashboard stage must not run after CSV generation fails"
+        );
+    }
+
+    #[test]
     fn test_task2_dashboard_updater() {
         let dataset = setup_test_dataset();
+        let output_path = dataset.output_file.path().to_path_buf();
         let config: crate::tasker::config::TaskerConfig =
             serde_json::from_str(&dataset.config_json).unwrap();
 
@@ -248,7 +305,7 @@ mod tests {
                                            category: "Internal".to_string(),
                                            allowed_call_type: "Patient Complain".to_string(),
                                        }]) */
-            output_file: dataset.output_file.path().to_str().unwrap().to_string(),
+            output_file: output_path.to_string_lossy().into_owned(),
             dashboard_file: dummy_dashboard.path().to_str().unwrap().to_string(),
             email_to: Some("test@example.com".to_string()),
             email_cc: Some("".to_string()),
@@ -266,9 +323,23 @@ mod tests {
         // Clean out directory to avoid getting old files
         let _ = std::fs::remove_dir_all(&payloads_dir);
         std::fs::create_dir_all(&payloads_dir).unwrap();
+        // Close the NamedTempFile handle so the Windows atomic replacement can replace it.
+        drop(dataset.output_file);
         let res = run(&dash_config);
 
         assert!(res.is_ok());
+
+        // DashboardUpdater must create the configured results CSV before reaching
+        // the dry-run email branch (which skips the Excel PowerShell refresh).
+        let generated_csv = std::fs::read_to_string(&output_path).unwrap();
+        let mut generated_reader = csv::Reader::from_reader(generated_csv.as_bytes());
+        let headers = generated_reader.headers().unwrap().clone();
+        assert!(headers.iter().any(|header| header == "Ticket Type"));
+        assert_eq!(
+            generated_reader.records().count(),
+            1,
+            "DashboardUpdater should create a fresh, deduplicated results CSV"
+        );
 
         // Verify HTML email was generated
         let mut entries: Vec<_> = std::fs::read_dir(&payloads_dir)

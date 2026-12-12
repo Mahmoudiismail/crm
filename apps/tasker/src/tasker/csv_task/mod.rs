@@ -117,6 +117,77 @@ pub fn generate_csv(params: &CsvAnalysisParams<'_>) -> Result<Option<std::path::
     Ok(ticket_result)
 }
 
+/// Generate the final ticket CSV consumed by the Excel DashboardUpdater.
+///
+/// This follows the same report projection and internal-column cleanup as CsvAnalysis,
+/// but deliberately does not run the email workflow.
+pub fn generate_dashboard_csv(params: &CsvAnalysisParams<'_>) -> Result<std::path::PathBuf> {
+    let (ticket_result, _, is_gui_export) = generate_csv_with_leads(params)?;
+    let output_path = ticket_result.context(
+        "DashboardUpdater found no eligible ticket CSV input; refusing to refresh the dashboard with stale data",
+    )?;
+
+    if is_gui_export {
+        writer::project_gui_ticket_report_columns(&output_path)
+            .context("Failed to shape GUI ticket report for DashboardUpdater")?;
+        writer::remove_columns_from_csv(&output_path, &["Position", "Is Exception"])
+            .context("Failed to remove internal GUI columns for DashboardUpdater")?;
+    } else {
+        writer::remove_columns_from_csv(
+            &output_path,
+            &[
+                "Ticket Id",
+                "Assignee",
+                "Due Date",
+                "SLA TAT",
+                "Follow Up",
+                "id",
+                "assigned_user.cognito_username",
+                "assigned_user.email",
+                "assigned_user.ad_username",
+                "due_date",
+                "custom_sla_tat_date",
+                "follow_up_date",
+            ],
+        )
+        .context("Failed to remove internal-only columns for DashboardUpdater")?;
+    }
+
+    let file = std::fs::File::open(&output_path).with_context(|| {
+        format!(
+            "Failed to open generated dashboard CSV: {}",
+            output_path.display()
+        )
+    })?;
+    let mut reader = crate::utils::build_csv_reader_from_reader(file);
+    let headers = reader.headers()?.clone();
+    let row_count = reader.records().try_fold(0usize, |count, row| {
+        row.map(|_| count + 1)
+            .context("Failed to validate generated dashboard CSV")
+    })?;
+    anyhow::ensure!(
+        row_count > 0,
+        "DashboardUpdater generated an empty ticket report at {}; refusing to refresh stale dashboard data",
+        output_path.display()
+    );
+    let bytes = std::fs::metadata(&output_path)
+        .with_context(|| {
+            format!(
+                "Failed to inspect generated dashboard CSV: {}",
+                output_path.display()
+            )
+        })?
+        .len();
+    info!(
+        "DashboardUpdater results ready: path={}, rows={}, columns={}, bytes={}",
+        output_path.display(),
+        row_count,
+        headers.len(),
+        bytes
+    );
+    Ok(output_path)
+}
+
 fn generate_csv_with_leads(
     params: &CsvAnalysisParams<'_>,
 ) -> Result<(Option<std::path::PathBuf>, Option<std::path::PathBuf>, bool)> {

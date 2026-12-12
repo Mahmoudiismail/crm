@@ -115,7 +115,7 @@ pub fn run_app(options: TaskerCliOptions) -> Result<()> {
       "minutes_ago": 15,
       "exclude_branches": [],
       "exclude_categories": [],
-      "output_file": "./dashboard_results.csv",
+      "output_file": "./results.csv",
       "dashboard_file": "./dashboard.xlsx",
       "email_to": "dash@example.com",
       "email_cc": "cc@example.com",
