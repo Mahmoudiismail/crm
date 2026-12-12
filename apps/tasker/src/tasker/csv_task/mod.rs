@@ -153,8 +153,12 @@ pub fn generate_dashboard_csv(params: &CsvAnalysisParams<'_>) -> Result<std::pat
         .context("Failed to remove internal-only columns for DashboardUpdater")?;
     }
 
-    let file = std::fs::File::open(&output_path)
-        .with_context(|| format!("Failed to open generated dashboard CSV: {}", output_path.display()))?;
+    let file = std::fs::File::open(&output_path).with_context(|| {
+        format!(
+            "Failed to open generated dashboard CSV: {}",
+            output_path.display()
+        )
+    })?;
     let mut reader = crate::utils::build_csv_reader_from_reader(file);
     let headers = reader.headers()?.clone();
     let row_count = reader.records().try_fold(0usize, |count, row| {
@@ -166,7 +170,12 @@ pub fn generate_dashboard_csv(params: &CsvAnalysisParams<'_>) -> Result<std::pat
         output_path.display()
     );
     let bytes = std::fs::metadata(&output_path)
-        .with_context(|| format!("Failed to inspect generated dashboard CSV: {}", output_path.display()))?
+        .with_context(|| {
+            format!(
+                "Failed to inspect generated dashboard CSV: {}",
+                output_path.display()
+            )
+        })?
         .len();
     info!(
         "DashboardUpdater results ready: path={}, rows={}, columns={}, bytes={}",
