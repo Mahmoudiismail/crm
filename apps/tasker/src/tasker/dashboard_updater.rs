@@ -5,6 +5,15 @@ use tracing::{error, info};
 pub fn run(config: &DashboardUpdaterConfig) -> Result<()> {
     info!("Starting DashboardUpdater task. Config: {:?}", config);
 
+    // Task 2 is self-contained: generate its own results.csv before Excel/Power Query
+    // starts refreshing. This also makes --task 2 independent of whether Task 1 ran.
+    let csv_params = crate::tasker::csv_task::CsvAnalysisParams::from(config);
+    let results_path = crate::tasker::csv_task::generate_dashboard_csv(&csv_params)?;
+    info!(
+        "DashboardUpdater verified fresh results.csv at {}",
+        results_path.display()
+    );
+
     let abs_dashboard_path =
         crate::tasker::csv_task::resolve_relative_to_exe_dir(&config.dashboard_file);
     let dashboard_path_str = abs_dashboard_path.to_string_lossy().to_string();
@@ -269,6 +278,18 @@ mod tests {
         let res = run(&dash_config);
 
         assert!(res.is_ok());
+
+        // DashboardUpdater must create the configured results CSV before reaching
+        // the dry-run email branch (which skips the Excel PowerShell refresh).
+        let generated_csv = std::fs::read_to_string(dataset.output_file.path()).unwrap();
+        let mut generated_reader = csv::Reader::from_reader(generated_csv.as_bytes());
+        let headers = generated_reader.headers().unwrap().clone();
+        assert!(headers.iter().any(|header| header == "Ticket Type"));
+        assert_eq!(
+            generated_reader.records().count(),
+            1,
+            "DashboardUpdater should create a fresh, deduplicated results CSV"
+        );
 
         // Verify HTML email was generated
         let mut entries: Vec<_> = std::fs::read_dir(&payloads_dir)
