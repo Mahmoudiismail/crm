@@ -223,6 +223,51 @@ mod tests {
     }
 
     #[test]
+    fn dashboard_updater_stops_before_excel_when_no_ticket_input_exists() {
+        let dataset = setup_test_dataset();
+        for entry in std::fs::read_dir(dataset.download_dir.path()).unwrap() {
+            let path = entry.unwrap().path();
+            if path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+                name.starts_with("ticket_report") && name.ends_with(".csv")
+            }) {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        let dashboard_path = dataset.download_dir.path().join("missing-dashboard.xlsx");
+        let config = DashboardUpdaterConfig {
+            download_path: dataset.download_dir.path().to_string_lossy().into_owned(),
+            users_file: dataset.users_file.path().to_string_lossy().into_owned(),
+            assignment_settings_file: dataset
+                .assignments_file
+                .path()
+                .to_string_lossy()
+                .into_owned(),
+            minutes_ago: 10000000,
+            start_date: None,
+            exclude_branches: Vec::new(),
+            exclude_categories: Vec::new(),
+            category_exceptions: None,
+            output_file: dataset.output_file.path().to_string_lossy().into_owned(),
+            dashboard_file: dashboard_path.to_string_lossy().into_owned(),
+            email_to: None,
+            email_cc: None,
+            save_email_as_html: Some(false),
+            indentation_spaces: None,
+        };
+
+        let error = run(&config).expect_err("DashboardUpdater must reject missing ticket input");
+        assert!(
+            error.to_string().contains("no eligible ticket CSV input"),
+            "Expected missing ticket input error before Excel refresh, got: {error:#}"
+        );
+        assert!(
+            !dashboard_path.exists(),
+            "Excel/dashboard stage must not run after CSV generation fails"
+        );
+    }
+
+    #[test]
     fn test_task2_dashboard_updater() {
         let dataset = setup_test_dataset();
         let config: crate::tasker::config::TaskerConfig =
