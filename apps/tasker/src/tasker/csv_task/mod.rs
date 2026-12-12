@@ -335,12 +335,17 @@ fn generate_csv_with_leads(
 
     info!("Found {} target ticket files.", target_files.len());
 
-    // Parse start_date if provided (logging only)
-    if let Some(sd_str) = params.start_date {
-        if let Some(sd) = crate::tasker::csv_task::parse_created_at(sd_str) {
-            info!("Filtering records with created_at >= {:?}", sd);
-        }
-    }
+    // Log source volume before parsing so CRM-to-Tasker size differences are measurable.
+    let input_file_count = target_files.len();
+    let input_bytes = target_files
+        .iter()
+        .filter_map(|path| std::fs::metadata(path).ok())
+        .map(|metadata| metadata.len())
+        .sum::<u64>();
+    info!(
+        "Tasker ticket inputs: files={}, bytes={}, start_date={:?}",
+        input_file_count, input_bytes, params.start_date
+    );
 
     let process_result = crate::tasker::csv_task::processing::process_files(
         target_files,
@@ -348,6 +353,14 @@ fn generate_csv_with_leads(
         &assignee_map,
         &assignment_map,
     )?;
+
+    info!(
+        "Tasker ticket processing: input_rows={}, output_rows={}, filtered_rows={}, deduplicated_rows={}",
+        process_result.total_input_rows,
+        process_result.records.len(),
+        process_result.total_filtered_rows,
+        process_result.total_deduped_rows
+    );
 
     let is_gui_export = process_result.is_gui_export;
     let ticket_result = crate::tasker::csv_task::writer::write_processed_records(
@@ -357,6 +370,15 @@ fn generate_csv_with_leads(
         process_result.total_deduped_rows,
         process_result.total_filtered_rows,
     )?;
+    if let Some(path) = ticket_result.as_deref() {
+        if let Ok(metadata) = std::fs::metadata(path) {
+            info!(
+                "Tasker ticket output: path={}, bytes={}",
+                path.display(),
+                metadata.len()
+            );
+        }
+    }
     Ok((ticket_result, lead_result_path, is_gui_export))
 }
 
