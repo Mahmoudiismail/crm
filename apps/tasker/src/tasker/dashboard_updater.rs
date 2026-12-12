@@ -227,9 +227,11 @@ mod tests {
         let dataset = setup_test_dataset();
         for entry in std::fs::read_dir(dataset.download_dir.path()).unwrap() {
             let path = entry.unwrap().path();
-            if path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
-                name.starts_with("ticket_report") && name.ends_with(".csv")
-            }) {
+            if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("ticket_report") && name.ends_with(".csv"))
+            {
                 std::fs::remove_file(path).unwrap();
             }
         }

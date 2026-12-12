@@ -162,7 +162,8 @@ pub fn generate_dashboard_csv(params: &CsvAnalysisParams<'_>) -> Result<std::pat
     let mut reader = crate::utils::build_csv_reader_from_reader(file);
     let headers = reader.headers()?.clone();
     let row_count = reader.records().try_fold(0usize, |count, row| {
-        row.map(|_| count + 1).context("Failed to validate generated dashboard CSV")
+        row.map(|_| count + 1)
+            .context("Failed to validate generated dashboard CSV")
     })?;
     anyhow::ensure!(
         row_count > 0,
