@@ -270,6 +270,7 @@ mod tests {
     #[test]
     fn test_task2_dashboard_updater() {
         let dataset = setup_test_dataset();
+        let output_path = dataset.output_file.path().to_path_buf();
         let config: crate::tasker::config::TaskerConfig =
             serde_json::from_str(&dataset.config_json).unwrap();
 
@@ -302,7 +303,7 @@ mod tests {
                                            category: "Internal".to_string(),
                                            allowed_call_type: "Patient Complain".to_string(),
                                        }]) */
-            output_file: dataset.output_file.path().to_str().unwrap().to_string(),
+            output_file: output_path.to_string_lossy().into_owned(),
             dashboard_file: dummy_dashboard.path().to_str().unwrap().to_string(),
             email_to: Some("test@example.com".to_string()),
             email_cc: Some("".to_string()),
@@ -320,13 +321,13 @@ mod tests {
         // Clean out directory to avoid getting old files
         let _ = std::fs::remove_dir_all(&payloads_dir);
         std::fs::create_dir_all(&payloads_dir).unwrap();
-        let res = run(&dash_config);
+        // Close the NamedTempFile handle so the Windows atomic replacement can replace it.\n        drop(dataset.output_file);\n        let res = run(&dash_config);
 
         assert!(res.is_ok());
 
         // DashboardUpdater must create the configured results CSV before reaching
         // the dry-run email branch (which skips the Excel PowerShell refresh).
-        let generated_csv = std::fs::read_to_string(dataset.output_file.path()).unwrap();
+        let generated_csv = std::fs::read_to_string(&output_path).unwrap();
         let mut generated_reader = csv::Reader::from_reader(generated_csv.as_bytes());
         let headers = generated_reader.headers().unwrap().clone();
         assert!(headers.iter().any(|header| header == "Ticket Type"));
