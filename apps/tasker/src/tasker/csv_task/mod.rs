@@ -486,6 +486,15 @@ pub fn run(
         .context("Failed to remove internal-only columns from final lead report")?;
     }
 
+    let final_ticket_path = resolve_relative_to_exe_dir(&config.output_file);
+    if let Ok(metadata) = std::fs::metadata(&final_ticket_path) {
+        info!(
+            "Tasker final ticket report: path={}, bytes={}",
+            final_ticket_path.display(),
+            metadata.len()
+        );
+    }
+
     Ok(())
 }
 
