@@ -515,7 +515,7 @@ mod gui_team_tests {
         .unwrap();
         writeln!(
             file,
-            "3,alice,GUI_Type,GUI_Subtype,Excluded_Category,ExcludedBranch,2026-11-01,Trusted Team"
+            "3,alice,GUI_Type,GUI_Subtype,Excluded_Category,ExcludedBranch,2026-12-02,Trusted Team"
         )
         .unwrap();
         writeln!(
@@ -570,6 +570,7 @@ mod gui_team_tests {
         };
 
         let result = process_files(vec![input], &params, &users, &HashMap::new()).unwrap();
+        assert_eq!(result.total_input_rows, 7);
         let headers = result.headers.unwrap();
         let team_idx = headers
             .iter()
