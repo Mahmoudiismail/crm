@@ -12,6 +12,7 @@ pub struct ProcessResult {
     pub headers: Option<StringRecord>,
     pub total_filtered_rows: usize,
     pub total_deduped_rows: usize,
+    pub total_input_rows: usize,
     pub is_gui_export: bool,
 }
 
@@ -72,6 +73,7 @@ pub fn process_files(
     let mut all_records = Vec::new();
     let mut total_filtered_rows = 0;
     let mut total_deduped_rows = 0;
+    let mut total_input_rows = 0;
     let mut seen_tickets = HashSet::new();
     let has_gui_export = target_files.iter().any(|path| {
         path.file_name()
@@ -132,7 +134,6 @@ pub fn process_files(
         .map(|s| s.trim().to_lowercase())
         .collect();
 
-    let parsed_start_date = params.start_date.and_then(parse_created_at);
     let filter_start_date_dt = params.start_date.and_then(parse_start_date);
 
     for file_path in target_files {
@@ -197,6 +198,7 @@ pub fn process_files(
         let mut new_record = StringRecord::new();
         for result in ticket_reader.records() {
             let mut record: csv::StringRecord = result?;
+            total_input_rows += 1;
             let mut is_exception_val = "No";
             let gui_team_value = team_idx
                 .and_then(|index| record.get(index))
@@ -215,20 +217,6 @@ pub fn process_files(
                 let created_val = record.get(created_idx).unwrap_or("").trim();
                 if let Some(dt) = parse_created_at(created_val) {
                     month_val = dt.format("%b-%Y").to_string();
-                }
-            }
-
-            if !gui_team_is_set {
-                if let Some(start_dt) = parsed_start_date {
-                    if let Some(created_idx) = created_at_idx {
-                        let created_val = record.get(created_idx).unwrap_or("").trim();
-                        if let Some(dt) = parse_created_at(created_val) {
-                            if dt < start_dt {
-                                total_filtered_rows += 1;
-                                continue;
-                            }
-                        }
-                    }
                 }
             }
 
@@ -353,16 +341,15 @@ pub fn process_files(
                 is_exception_val = "Yes";
             }
 
-            if !gui_team_is_set {
-                if let Some(start_dt) = filter_start_date_dt {
-                    if let Some(created_dt) = created_at_idx
-                        .and_then(|idx| record.get(idx))
-                        .and_then(parse_created_at)
-                    {
-                        if created_dt < start_dt {
-                            total_filtered_rows += 1;
-                            continue;
-                        }
+            // Start Date is a report-wide filter: source Team values must not bypass it.
+            if let Some(start_dt) = filter_start_date_dt {
+                if let Some(created_dt) = created_at_idx
+                    .and_then(|idx| record.get(idx))
+                    .and_then(parse_created_at)
+                {
+                    if created_dt < start_dt {
+                        total_filtered_rows += 1;
+                        continue;
                     }
                 }
             }
@@ -417,6 +404,7 @@ pub fn process_files(
         headers: out_headers,
         total_filtered_rows,
         total_deduped_rows,
+        total_input_rows,
         is_gui_export: has_gui_export,
     })
 }
@@ -517,7 +505,7 @@ mod gui_team_tests {
         .unwrap();
         writeln!(
             file,
-            "1,alice,GUI_Type,GUI_Subtype,GUI_Category,Main,2026-12-01,CRM Team"
+            "1,alice,GUI_Type,GUI_Subtype,GUI_Category,Main,2026-12-02,CRM Team"
         )
         .unwrap();
         writeln!(
@@ -630,7 +618,11 @@ mod gui_team_tests {
             !rows.contains_key("6"),
             "GUI rows with a populated Team must still honor excluded branches"
         );
-        assert_eq!(result.total_filtered_rows, 4);
+        assert!(
+            !rows.contains_key("7"),
+            "GUI rows with a populated Team must still honor Start Date"
+        );
+        assert_eq!(result.total_filtered_rows, 5);
     }
     #[test]
     fn gui_ticket_files_with_different_columns_and_orders_are_aligned() {
