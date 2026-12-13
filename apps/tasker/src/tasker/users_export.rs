@@ -379,12 +379,20 @@ mod tests {
     #[test]
     fn legacy_users_csv_uses_first_and_last_name_columns() {
         let headers = csv::StringRecord::from(vec![
-            "First Name", "Last Name", "Email", "Teams", "Branches",
+            "First Name",
+            "Last Name",
+            "Email",
+            "Teams",
+            "Branches",
         ]);
         let columns = find_user_name_columns(&headers).unwrap();
         assert_eq!(columns, UserNameColumns::Split { first: 0, last: 1 });
         let record = csv::StringRecord::from(vec![
-            "Mahmoud", "Ibrahim", "mahmoud@example.com", "Team A", "Cairo",
+            "Mahmoud",
+            "Ibrahim",
+            "mahmoud@example.com",
+            "Team A",
+            "Cairo",
         ]);
         assert_eq!(username_from_record(&record, columns), "Mahmoud Ibrahim");
     }
@@ -392,7 +400,13 @@ mod tests {
     #[test]
     fn gui_users_csv_uses_full_name_without_splitting_it() {
         let headers = csv::StringRecord::from(vec![
-            "Name", "Email", "Phone", "AD Username", "Agent ID", "Teams", "Branches",
+            "Name",
+            "Email",
+            "Phone",
+            "AD Username",
+            "Agent ID",
+            "Teams",
+            "Branches",
         ]);
         let columns = find_user_name_columns(&headers).unwrap();
         assert_eq!(columns, UserNameColumns::Full(0));

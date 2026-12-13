@@ -812,9 +812,18 @@ mod tests {
 
     #[test]
     fn rate_limit_retry_delay_uses_exponential_backoff_without_retry_after() {
-        assert_eq!(rate_limit_retry_delay(None, 0), std::time::Duration::from_secs(1));
-        assert_eq!(rate_limit_retry_delay(None, 1), std::time::Duration::from_secs(2));
-        assert_eq!(rate_limit_retry_delay(None, 4), std::time::Duration::from_secs(16));
+        assert_eq!(
+            rate_limit_retry_delay(None, 0),
+            std::time::Duration::from_secs(1)
+        );
+        assert_eq!(
+            rate_limit_retry_delay(None, 1),
+            std::time::Duration::from_secs(2)
+        );
+        assert_eq!(
+            rate_limit_retry_delay(None, 4),
+            std::time::Duration::from_secs(16)
+        );
     }
 
     #[test]

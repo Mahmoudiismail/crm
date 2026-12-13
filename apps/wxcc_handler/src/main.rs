@@ -85,8 +85,8 @@ fn resolve_output_path(output: Option<&Path>, exe_dir: &Path) -> PathBuf {
         return exe_dir.join("wxcc_data.csv");
     };
     let raw_path = path.as_os_str().to_string_lossy();
-    let explicitly_directory = raw_path.ends_with('/') || raw_path.ends_with('\\')
-        || path.file_name().is_none();
+    let explicitly_directory =
+        raw_path.ends_with('/') || raw_path.ends_with('\\') || path.file_name().is_none();
     let resolved = if path.is_absolute() {
         path.to_path_buf()
     } else {
