@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0.102"
-calamine = "0.39.0"
+calamine = "0.40.0"
 chrono = { version = "0.4.44", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4.6.1", features = ["derive"] }
 crm_tool = { path = "../.." }
@@ -25,7 +25,7 @@ serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.157"
 tempfile = "3.10.1"
 tracing = "0.1.44"
-walkdir = "2.4.0"
+walkdir = "3.1.0"
 
 [dev-dependencies]
 regex = "1.13.0"
