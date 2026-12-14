@@ -81,10 +81,21 @@ fn resolve_config_path(config: Option<&Path>, exe_dir: &Path) -> PathBuf {
 }
 
 fn resolve_output_path(output: Option<&Path>, exe_dir: &Path) -> PathBuf {
-    match output {
-        Some(path) if path.is_absolute() => path.to_path_buf(),
-        Some(path) => exe_dir.join(path),
-        None => exe_dir.join("wxcc_data.csv"),
+    let Some(path) = output else {
+        return exe_dir.join("wxcc_data.csv");
+    };
+    let raw_path = path.as_os_str().to_string_lossy();
+    let explicitly_directory =
+        raw_path.ends_with('/') || raw_path.ends_with('\\') || path.file_name().is_none();
+    let resolved = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        exe_dir.join(path)
+    };
+    if explicitly_directory || resolved.is_dir() {
+        resolved.join("wxcc_data.csv")
+    } else {
+        resolved
     }
 }
 
@@ -200,6 +211,7 @@ async fn main() -> Result<()> {
             command: DataCommand::Collect,
         } => {
             let output_path = resolve_output_path(cli.output.as_deref(), &exe_dir);
+            info!(output_path = %output_path.display(), "Resolved WXCC CSV output destination");
             let rows = data::collect_to_csv(&config_path, config, &output_path).await?;
             println!(
                 "Data collection completed: {rows} rows exported to {}",
@@ -320,6 +332,26 @@ mod tests {
         );
         let absolute = PathBuf::from("C:/exports/data.csv");
         assert_eq!(resolve_output_path(Some(&absolute), base), absolute);
+    }
+
+    #[test]
+    fn output_directory_arguments_append_the_default_csv_filename() {
+        let temp = tempfile::tempdir().unwrap();
+        let exe_dir = temp.path();
+        let existing_directory = exe_dir.join("WebeX_Windows");
+        std::fs::create_dir_all(&existing_directory).unwrap();
+        assert_eq!(
+            resolve_output_path(Some(&existing_directory), exe_dir),
+            existing_directory.join("wxcc_data.csv")
+        );
+        assert_eq!(
+            resolve_output_path(Some(Path::new("new_reports/")), exe_dir),
+            exe_dir.join("new_reports").join("wxcc_data.csv")
+        );
+        assert_eq!(
+            resolve_output_path(Some(Path::new("")), exe_dir),
+            exe_dir.join("wxcc_data.csv")
+        );
     }
 
     #[test]

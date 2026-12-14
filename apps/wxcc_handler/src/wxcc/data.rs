@@ -9,6 +9,24 @@ use std::{
 
 const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 10_000;
+const MAX_RATE_LIMIT_RETRIES: usize = 5;
+
+fn rate_limit_retry_delay(retry_after: Option<&str>, retry_index: usize) -> std::time::Duration {
+    if let Some(value) = retry_after {
+        if let Ok(seconds) = value.trim().parse::<u64>() {
+            return std::time::Duration::from_secs(seconds);
+        }
+        if let Ok(retry_at) = DateTime::parse_from_rfc2822(value) {
+            let seconds = retry_at
+                .with_timezone(&Utc)
+                .signed_duration_since(Utc::now())
+                .num_seconds()
+                .max(0) as u64;
+            return std::time::Duration::from_secs(seconds);
+        }
+    }
+    std::time::Duration::from_secs(1_u64 << retry_index.min(4))
+}
 
 #[derive(Clone)]
 struct ApiClient {
@@ -99,23 +117,48 @@ impl ApiClient {
         }
         let mut all = Vec::new();
         for page in 0..MAX_PAGES {
-            let response = self
-                .client
-                .get(self.endpoint(path)?)
-                .query(&[("page", page), ("pageSize", PAGE_SIZE)])
-                .bearer_auth(&self.access_token)
-                .header(reqwest::header::ACCEPT, "application/json")
-                .send()
-                .await
-                .with_context(|| format!("Request failed while listing {path}, page {page}"))?
-                .error_for_status()
-                .with_context(|| format!("Webex API rejected {path}, page {page}"))?;
-            let value: Value = response.json().await.with_context(|| {
-                format!("Webex API returned invalid JSON for {path}, page {page}")
-            })?;
-            let items = response_items(value).with_context(|| {
-                format!("Unexpected list response shape for {path}, page {page}")
-            })?;
+            let mut retries = 0usize;
+            let items = loop {
+                let response = self
+                    .client
+                    .get(self.endpoint(path)?)
+                    .query(&[("page", page), ("pageSize", PAGE_SIZE)])
+                    .bearer_auth(&self.access_token)
+                    .header(reqwest::header::ACCEPT, "application/json")
+                    .send()
+                    .await
+                    .with_context(|| format!("Request failed while listing {path}, page {page}"))?;
+
+                if response.status().as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
+                    let retry_after = response
+                        .headers()
+                        .get(reqwest::header::RETRY_AFTER)
+                        .and_then(|value| value.to_str().ok());
+                    let delay = rate_limit_retry_delay(retry_after, retries);
+                    tracing::warn!(
+                        resource = path,
+                        page,
+                        retry = retries + 1,
+                        max_retries = MAX_RATE_LIMIT_RETRIES,
+                        delay_seconds = delay.as_secs(),
+                        "Webex API rate limit reached; retrying list request"
+                    );
+                    tokio::time::sleep(delay).await;
+                    retries += 1;
+                    continue;
+                }
+
+                let response = response
+                    .error_for_status()
+                    .with_context(|| format!("Webex API rejected {path}, page {page}"))?;
+                let value: Value = response.json().await.with_context(|| {
+                    format!("Webex API returned invalid JSON for {path}, page {page}")
+                })?;
+                break response_items(value).with_context(|| {
+                    format!("Unexpected list response shape for {path}, page {page}")
+                })?;
+            };
+
             let count = items.len();
             all.extend(items);
             if count < PAGE_SIZE {
@@ -758,6 +801,30 @@ pub async fn collect_to_csv(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn rate_limit_retry_delay_prefers_retry_after_seconds() {
+        assert_eq!(
+            rate_limit_retry_delay(Some("7"), 0),
+            std::time::Duration::from_secs(7)
+        );
+    }
+
+    #[test]
+    fn rate_limit_retry_delay_uses_exponential_backoff_without_retry_after() {
+        assert_eq!(
+            rate_limit_retry_delay(None, 0),
+            std::time::Duration::from_secs(1)
+        );
+        assert_eq!(
+            rate_limit_retry_delay(None, 1),
+            std::time::Duration::from_secs(2)
+        );
+        assert_eq!(
+            rate_limit_retry_delay(None, 4),
+            std::time::Duration::from_secs(16)
+        );
+    }
 
     #[test]
     fn skill_profile_get_by_id_uses_unversioned_documented_endpoint() {

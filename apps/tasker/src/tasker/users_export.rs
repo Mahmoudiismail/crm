@@ -36,6 +36,38 @@ fn find_column(headers: &csv::StringRecord, expected: &str) -> Option<usize> {
         .position(|header| normalized_header(header) == expected)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UserNameColumns {
+    Split { first: usize, last: usize },
+    Full(usize),
+}
+
+fn find_user_name_columns(headers: &csv::StringRecord) -> Result<UserNameColumns> {
+    if let (Some(first), Some(last)) = (
+        find_column(headers, "First Name"),
+        find_column(headers, "Last Name"),
+    ) {
+        return Ok(UserNameColumns::Split { first, last });
+    }
+    if let Some(full_name) = find_column(headers, "Name") {
+        return Ok(UserNameColumns::Full(full_name));
+    }
+    anyhow::bail!(
+        "Required users CSV name columns are missing: expected either 'First Name' and 'Last Name' or 'Name'"
+    )
+}
+
+fn username_from_record(record: &csv::StringRecord, columns: UserNameColumns) -> String {
+    match columns {
+        UserNameColumns::Split { first, last } => format!(
+            "{} {}",
+            record.get(first).unwrap_or_default(),
+            record.get(last).unwrap_or_default()
+        ),
+        UserNameColumns::Full(name) => record.get(name).unwrap_or_default().trim().to_string(),
+    }
+}
+
 fn load_department_mapping(path: &Path) -> Result<HashMap<String, String>> {
     let mut workbook = calamine::open_workbook_auto(path)
         .with_context(|| format!("Failed to open users mapping workbook {:?}", path))?;
@@ -265,10 +297,7 @@ pub fn run(config: &UsersExportConfig) -> Result<()> {
     let combined_csv = decode_windows_1252(&combined_bytes);
     let mut reader = ReaderBuilder::new().from_reader(Cursor::new(combined_csv.as_bytes()));
     let headers = reader.headers()?.clone();
-    let first_name_idx = find_column(&headers, "First Name")
-        .context("Required users CSV column 'First Name' is missing")?;
-    let last_name_idx = find_column(&headers, "Last Name")
-        .context("Required users CSV column 'Last Name' is missing")?;
+    let name_columns = find_user_name_columns(&headers)?;
     let branches_idx = find_column(&headers, "Branches")
         .context("Required users CSV column 'Branches' is missing")?;
     let teams_idx =
@@ -285,11 +314,7 @@ pub fn run(config: &UsersExportConfig) -> Result<()> {
     let mut applied_overrides = 0usize;
     for record in reader.records() {
         let record = record.context("Malformed record in combined users CSV data")?;
-        let username = format!(
-            "{} {}",
-            record.get(first_name_idx).unwrap_or_default(),
-            record.get(last_name_idx).unwrap_or_default()
-        );
+        let username = username_from_record(&record, name_columns);
         let mapped_department = mapping.get(&username).cloned().unwrap_or_default();
         let teams = record.get(teams_idx).unwrap_or_default().to_string();
         let override_department = email_idx
@@ -349,6 +374,64 @@ mod tests {
             normalized_header("cognito_username\n(Filled by THB)"),
             "cognito_username (filled by thb)"
         );
+    }
+
+    #[test]
+    fn legacy_users_csv_uses_first_and_last_name_columns() {
+        let headers = csv::StringRecord::from(vec![
+            "First Name",
+            "Last Name",
+            "Email",
+            "Teams",
+            "Branches",
+        ]);
+        let columns = find_user_name_columns(&headers).unwrap();
+        assert_eq!(columns, UserNameColumns::Split { first: 0, last: 1 });
+        let record = csv::StringRecord::from(vec![
+            "Mahmoud",
+            "Ibrahim",
+            "mahmoud@example.com",
+            "Team A",
+            "Cairo",
+        ]);
+        assert_eq!(username_from_record(&record, columns), "Mahmoud Ibrahim");
+    }
+
+    #[test]
+    fn gui_users_csv_uses_full_name_without_splitting_it() {
+        let headers = csv::StringRecord::from(vec![
+            "Name",
+            "Email",
+            "Phone",
+            "AD Username",
+            "Agent ID",
+            "Teams",
+            "Branches",
+        ]);
+        let columns = find_user_name_columns(&headers).unwrap();
+        assert_eq!(columns, UserNameColumns::Full(0));
+        let record = csv::StringRecord::from(vec![
+            "Mahmoud Ibrahim El Sayed",
+            "mahmoud@example.com",
+            "+201000000000",
+            "mahmoud",
+            "12345",
+            "Team A",
+            "Cairo",
+        ]);
+        assert_eq!(
+            username_from_record(&record, columns),
+            "Mahmoud Ibrahim El Sayed"
+        );
+    }
+
+    #[test]
+    fn users_csv_without_supported_name_columns_is_rejected() {
+        let headers = csv::StringRecord::from(vec!["Email", "Teams", "Branches"]);
+        assert!(find_user_name_columns(&headers)
+            .unwrap_err()
+            .to_string()
+            .contains("'First Name' and 'Last Name' or 'Name'"));
     }
 
     #[test]
