@@ -3,7 +3,7 @@ use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::Path,
 };
 
@@ -84,25 +84,47 @@ impl ApiClient {
     }
 
     async fn get_optional(&self, path: &str) -> Result<Option<Value>> {
-        let response = self
-            .client
-            .get(self.endpoint(path)?)
-            .bearer_auth(&self.access_token)
-            .header(reqwest::header::ACCEPT, "application/json")
-            .send()
-            .await
-            .with_context(|| format!("Request failed for Webex API resource {path}"))?;
-        if response.status().as_u16() == 404 {
-            return Ok(None);
+        let mut retries = 0usize;
+        loop {
+            let response = self
+                .client
+                .get(self.endpoint(path)?)
+                .bearer_auth(&self.access_token)
+                .header(reqwest::header::ACCEPT, "application/json")
+                .send()
+                .await
+                .with_context(|| format!("Request failed for Webex API resource {path}"))?;
+
+            if response.status().as_u16() == 404 {
+                return Ok(None);
+            }
+            if response.status().as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
+                let retry_after = response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok());
+                let delay = rate_limit_retry_delay(retry_after, retries);
+                tracing::warn!(
+                    resource = path,
+                    retry = retries + 1,
+                    max_retries = MAX_RATE_LIMIT_RETRIES,
+                    delay_seconds = delay.as_secs(),
+                    "Webex API rate limit reached; retrying detail request"
+                );
+                tokio::time::sleep(delay).await;
+                retries += 1;
+                continue;
+            }
+
+            let response = response
+                .error_for_status()
+                .with_context(|| format!("Webex API rejected request for {path}"))?;
+            let value: Value = response
+                .json()
+                .await
+                .with_context(|| format!("Webex API returned invalid JSON for {path}"))?;
+            return Ok(Some(response_resource(value)));
         }
-        let response = response
-            .error_for_status()
-            .with_context(|| format!("Webex API rejected request for {path}"))?;
-        let value: Value = response
-            .json()
-            .await
-            .with_context(|| format!("Webex API returned invalid JSON for {path}"))?;
-        Ok(Some(response_resource(value)))
     }
 
     async fn get(&self, path: &str) -> Result<Value> {
@@ -440,6 +462,131 @@ fn merge_member_details(
     }
 }
 
+fn flatten_json_fields(prefix: &str, value: &Value, fields: &mut BTreeMap<String, String>) {
+    match value {
+        Value::Object(object) if !object.is_empty() => {
+            for (key, child) in object {
+                let key = if prefix.is_empty() { key.clone() } else { format!("{prefix}.{key}") };
+                flatten_json_fields(&key, child, fields);
+            }
+        }
+        Value::Object(_) | Value::Array(_) => {
+            fields.insert(prefix.to_string(), serde_json::to_string(value).unwrap_or_default());
+        }
+        Value::String(value) => { fields.insert(prefix.to_string(), value.clone()); }
+        Value::Null => { fields.insert(prefix.to_string(), String::new()); }
+        _ => { fields.insert(prefix.to_string(), value.to_string()); }
+    }
+}
+
+fn merge_json_objects(base: &Value, detail: &Value) -> Value {
+    match (base, detail) {
+        (Value::Object(base), Value::Object(detail)) => {
+            let mut merged = base.clone();
+            for (key, value) in detail {
+                let combined = merged.get(key)
+                    .map(|existing| merge_json_objects(existing, value))
+                    .unwrap_or_else(|| value.clone());
+                merged.insert(key.clone(), combined);
+            }
+            Value::Object(merged)
+        }
+        (_, detail) => detail.clone(),
+    }
+}
+
+fn build_users_csv(
+    users: &[Value],
+    user_details: &HashMap<String, Value>,
+    user_detail_errors: &HashMap<String, String>,
+    members: &HashMap<String, Member>,
+    team_members: &HashMap<String, HashSet<String>>,
+    team_names: &HashMap<String, String>,
+    queue_rows: &[Queue],
+) -> Result<(Vec<u8>, usize)> {
+    let mut rows = Vec::with_capacity(users.len());
+    let mut all_headers = BTreeSet::new();
+
+    for user in users {
+        let user_id = text_at(user, &["id", "userId", "ciUserId", "ciUserID"]);
+        let ci_id = text_at(user, &["ciUserId", "ciUserID"]);
+        let detail = user_details.get(&user_id);
+        let member = members.get(&user_id);
+        let mut fields = BTreeMap::new();
+
+        fields.insert("collection.user_id".to_string(), user_id.clone());
+        fields.insert("collection.detail_status".to_string(), if detail.is_some() {
+            "success".to_string()
+        } else if user_detail_errors.contains_key(&user_id) {
+            "failed".to_string()
+        } else { "not_requested".to_string() });
+        fields.insert("collection.detail_error".to_string(), user_detail_errors.get(&user_id).cloned().unwrap_or_default());
+        fields.insert("collection.raw_list_json".to_string(), serde_json::to_string(user).unwrap_or_default());
+        fields.insert("collection.raw_detail_json".to_string(), detail.map(serde_json::to_string).transpose()?.unwrap_or_default());
+
+        flatten_json_fields("list", user, &mut fields);
+        if let Some(detail) = detail {
+            flatten_json_fields("detail", detail, &mut fields);
+            flatten_json_fields("user", &merge_json_objects(user, detail), &mut fields);
+        } else {
+            flatten_json_fields("user", user, &mut fields);
+        }
+
+        let team_ids = team_members.iter().filter(|(_, ids)| ids.contains(&user_id))
+            .map(|(id, _)| id.clone()).collect::<BTreeSet<_>>();
+        let team_labels = team_ids.iter().map(|id| team_names.get(id)
+            .filter(|name| !name.is_empty()).map(|name| format!("{id}:{name}")).unwrap_or_else(|| id.clone()))
+            .collect::<Vec<_>>();
+        let queue_ids = queue_rows.iter().filter(|queue| queue.member_ids.contains(&user_id))
+            .map(|queue| queue.id.clone()).filter(|id| !id.is_empty()).collect::<BTreeSet<_>>();
+        let queue_labels = queue_rows.iter().filter(|queue| queue.member_ids.contains(&user_id))
+            .map(|queue| if queue.name.is_empty() { queue.id.clone() } else { format!("{}:{}", queue.id, queue.name) })
+            .collect::<BTreeSet<_>>();
+        let skill_queue_ids = member.map(|member| member.skill_queue_ids.iter().cloned().collect::<BTreeSet<_>>())
+            .unwrap_or_default();
+
+        fields.insert("collection.team_ids".to_string(), team_ids.into_iter().collect::<Vec<_>>().join(";"));
+        fields.insert("collection.team_names".to_string(), team_labels.join(";"));
+        fields.insert("collection.queue_ids".to_string(), queue_ids.into_iter().collect::<Vec<_>>().join(";"));
+        fields.insert("collection.queue_names".to_string(), queue_labels.into_iter().collect::<Vec<_>>().join(";"));
+        fields.insert("collection.skill_based_queue_ids".to_string(), skill_queue_ids.into_iter().collect::<Vec<_>>().join(";"));
+        fields.insert("collection.ci_user_id".to_string(), ci_id);
+
+        all_headers.extend(fields.keys().cloned());
+        rows.push((user_id, fields));
+    }
+
+    rows.sort_by(|left, right| left.0.cmp(&right.0));
+    let headers = all_headers.into_iter().collect::<Vec<_>>();
+    let mut writer = csv::WriterBuilder::new().has_headers(false).from_writer(Vec::new());
+    writer.write_record(&headers)?;
+    for (_, fields) in &rows {
+        writer.write_record(headers.iter().map(|header| fields.get(header).map(String::as_str).unwrap_or_default()))?;
+    }
+    Ok((writer.into_inner().context("Failed to finalize users CSV output")?, rows.len()))
+}
+
+pub fn users_output_path(output_path: &Path) -> std::path::PathBuf {
+    let parent = output_path.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let filename = if output_path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("wxcc_users.csv")) {
+        "wxcc_users_details.csv"
+    } else { "wxcc_users.csv" };
+    parent.join(filename)
+}
+
+async fn write_csv_with_bom(output_path: &Path, csv_bytes: &[u8]) -> Result<()> {
+    if let Some(parent) = output_path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        tokio::fs::create_dir_all(parent).await
+            .with_context(|| format!("Failed to create output directory {}", parent.display()))?;
+    }
+    let mut output = Vec::with_capacity(csv_bytes.len() + 3);
+    output.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    output.extend_from_slice(csv_bytes);
+    tokio::fs::write(output_path, output).await
+        .with_context(|| format!("Failed to write CSV output to {}", output_path.display()))?;
+    Ok(())
+}
+
 fn build_csv(
     queue_rows: &[Queue],
     members: &HashMap<String, Member>,
@@ -586,33 +733,31 @@ pub async fn collect_to_csv(
 
     let mut members = HashMap::new();
     let mut member_by_ci_id = HashMap::new();
+    let mut user_details = HashMap::new();
+    let mut user_detail_errors = HashMap::new();
     for user in &users {
         let ci_id = text_at(user, &["ciUserId", "ciUserID"]);
         let user_id = id_at(user);
         let detail = if user_id.is_empty() {
             None
         } else {
-            match api
-                .get(&format!("v2/user/{}", urlencoding::encode(&user_id)))
-                .await
-            {
-                Ok(detail) => Some(detail),
+            match api.get(&format!("v2/user/{}", urlencoding::encode(&user_id))).await {
+                Ok(detail) => {
+                    user_details.insert(user_id.clone(), detail.clone());
+                    Some(detail)
+                }
                 Err(error) => {
-                    tracing::warn!(
-                        "Could not retrieve full details for user {user_id}; using list data: {error:#}"
-                    );
+                    let message = format!("{error:#}");
+                    tracing::warn!(user_id, error = %message, "Could not retrieve full user details; exporting list response and recording the failure");
+                    user_detail_errors.insert(user_id.clone(), message);
                     None
                 }
             }
         };
         let member = merge_member_details(user, detail.as_ref(), &site_names, &profile_names);
         let id = member.id.clone();
-        if !id.is_empty() {
-            members.insert(id.clone(), member);
-        }
-        if !ci_id.is_empty() && !id.is_empty() {
-            member_by_ci_id.insert(ci_id, id);
-        }
+        if !id.is_empty() { members.insert(id.clone(), member); }
+        if !ci_id.is_empty() && !id.is_empty() { member_by_ci_id.insert(ci_id, id); }
     }
 
     // Fetch profile details because List APIs intentionally omit nested skill arrays.
@@ -771,28 +916,18 @@ pub async fn collect_to_csv(
     }
 
     let (csv_bytes, row_count) = build_csv(&queue_rows, &members, &site_names)?;
-    let mut output = Vec::with_capacity(csv_bytes.len() + 3);
-    output.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
-    output.extend_from_slice(&csv_bytes);
-    if let Some(parent) = output_path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        tokio::fs::create_dir_all(parent)
-            .await
-            .with_context(|| format!("Failed to create output directory {}", parent.display()))?;
-    }
-    tokio::fs::write(output_path, output)
-        .await
-        .with_context(|| format!("Failed to write CSV output to {}", output_path.display()))?;
+    write_csv_with_bom(output_path, &csv_bytes).await?;
+
+    let users_path = users_output_path(output_path);
+    let (users_csv, users_exported) = build_users_csv(
+        &users, &user_details, &user_detail_errors, &members, &team_members, &team_names, &queue_rows,
+    )?;
+    write_csv_with_bom(&users_path, &users_csv).await?;
+
     tracing::info!(
-        "Collected {} sites, {} queues, {} users; exported {} CSV rows to {} ({} teams)",
-        sites.len(),
-        queues.len(),
-        users.len(),
-        row_count,
-        output_path.display(),
-        team_names.len()
+        "Collected {} sites, {} queues, {} users; exported {} queue relationship rows to {} and {} user records to {} ({} teams; {} user detail failures)",
+        sites.len(), queues.len(), users.len(), row_count, output_path.display(),
+        users_exported, users_path.display(), team_names.len(), user_detail_errors.len()
     );
     Ok(row_count)
 }
@@ -801,6 +936,49 @@ pub async fn collect_to_csv(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn user_csv_preserves_all_dynamic_fields_and_records_detail_failures() {
+        let users = vec![
+            json!({"id":"user-1","email":"agent@example.com","customListField":{"enabled":true},"listArray":["a","b"]}),
+            json!({"id":"user-2","status":"active"})
+        ];
+        let details = HashMap::from([("user-1".to_string(), json!({"customDetailField":42,"nested":{"department":"Support"},"listArray":["detail-value"]}))]);
+        let errors = HashMap::from([("user-2".to_string(), "HTTP 503".to_string())]);
+        let (bytes, count) = build_users_csv(&users, &details, &errors, &HashMap::new(), &HashMap::new(), &HashMap::new(), &[]).unwrap();
+        let mut reader = csv::ReaderBuilder::new().from_reader(bytes.as_slice());
+        let headers = reader.headers().unwrap().clone();
+        let records = reader.records().collect::<std::result::Result<Vec<_>, _>>().unwrap();
+        assert_eq!(count, 2);
+        assert!(headers.iter().any(|h| h == "list.customListField.enabled"));
+        assert!(headers.iter().any(|h| h == "detail.customDetailField"));
+        assert!(headers.iter().any(|h| h == "user.nested.department"));
+        assert!(headers.iter().any(|h| h == "collection.raw_list_json"));
+        assert!(headers.iter().any(|h| h == "collection.raw_detail_json"));
+        let detail_col = headers.iter().position(|h| h == "detail.customDetailField").unwrap();
+        assert_eq!(records[0].get(detail_col), Some("42"));
+        let status_col = headers.iter().position(|h| h == "collection.detail_status").unwrap();
+        assert_eq!(records[1].get(status_col), Some("failed"));
+        let error_col = headers.iter().position(|h| h == "collection.detail_error").unwrap();
+        assert_eq!(records[1].get(error_col), Some("HTTP 503"));
+    }
+
+    #[test]
+    fn nested_json_merge_keeps_fields_from_both_user_responses() {
+        let merged = merge_json_objects(
+            &json!({"name":"Agent","nested":{"fromList":true}}),
+            &json!({"name":"Full Agent","nested":{"fromDetail":true}}),
+        );
+        assert_eq!(merged["name"], "Full Agent");
+        assert_eq!(merged["nested"]["fromList"], true);
+        assert_eq!(merged["nested"]["fromDetail"], true);
+    }
+
+    #[test]
+    fn users_output_path_does_not_overwrite_the_primary_export() {
+        assert_eq!(users_output_path(Path::new("exports/wxcc_data.csv")), Path::new("exports/wxcc_users.csv"));
+        assert_eq!(users_output_path(Path::new("exports/wxcc_users.csv")), Path::new("exports/wxcc_users_details.csv"));
+    }
 
     #[test]
     fn rate_limit_retry_delay_prefers_retry_after_seconds() {
