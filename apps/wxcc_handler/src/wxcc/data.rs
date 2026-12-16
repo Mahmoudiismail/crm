@@ -522,7 +522,7 @@ fn build_users_csv(
         } else { "not_requested".to_string() });
         fields.insert("collection.detail_error".to_string(), user_detail_errors.get(&user_id).cloned().unwrap_or_default());
         fields.insert("collection.raw_list_json".to_string(), serde_json::to_string(user).unwrap_or_default());
-        fields.insert("collection.raw_detail_json".to_string(), detail.map(serde_json::to_string).transpose()?.unwrap_or_default());
+        fields.insert("collection.raw_detail_json".to_string(), detail.map(|value| serde_json::to_string(value)).transpose()?.unwrap_or_default());
 
         flatten_json_fields("list", user, &mut fields);
         if let Some(detail) = detail {
@@ -551,6 +551,13 @@ fn build_users_csv(
         fields.insert("collection.queue_names".to_string(), queue_labels.into_iter().collect::<Vec<_>>().join(";"));
         fields.insert("collection.skill_based_queue_ids".to_string(), skill_queue_ids.into_iter().collect::<Vec<_>>().join(";"));
         fields.insert("collection.ci_user_id".to_string(), ci_id);
+        fields.insert("collection.site_id".to_string(), member.map(|value| value.site_id.clone()).unwrap_or_default());
+        fields.insert("collection.site_name".to_string(), member.map(|value| value.site_name.clone()).unwrap_or_default());
+        fields.insert("collection.skill_profile_id".to_string(), member.map(|value| value.skill_profile_id.clone()).unwrap_or_default());
+        fields.insert("collection.skill_profile_name".to_string(), member.map(|value| value.skill_profile_name.clone()).unwrap_or_default());
+        fields.insert("collection.skill_sets".to_string(), member.map(|value| value.skills.clone()).unwrap_or_default());
+        fields.insert("collection.last_login".to_string(), member.map(|value| value.last_login.clone()).unwrap_or_default());
+        fields.insert("collection.created_at".to_string(), member.map(|value| value.created_at.clone()).unwrap_or_default());
 
         all_headers.extend(fields.keys().cloned());
         rows.push((user_id, fields));
@@ -568,7 +575,7 @@ fn build_users_csv(
 
 pub fn users_output_path(output_path: &Path) -> std::path::PathBuf {
     let parent = output_path.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
-    let filename = if output_path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("wxcc_users.csv")) {
+    let filename = if output_path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.eq_ignore_ascii_case("wxcc_users.csv")) {
         "wxcc_users_details.csv"
     } else { "wxcc_users.csv" };
     parent.join(filename)
