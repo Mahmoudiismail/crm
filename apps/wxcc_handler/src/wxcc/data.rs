@@ -466,16 +466,29 @@ fn flatten_json_fields(prefix: &str, value: &Value, fields: &mut BTreeMap<String
     match value {
         Value::Object(object) if !object.is_empty() => {
             for (key, child) in object {
-                let key = if prefix.is_empty() { key.clone() } else { format!("{prefix}.{key}") };
+                let key = if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                };
                 flatten_json_fields(&key, child, fields);
             }
         }
         Value::Object(_) | Value::Array(_) => {
-            fields.insert(prefix.to_string(), serde_json::to_string(value).unwrap_or_default());
+            fields.insert(
+                prefix.to_string(),
+                serde_json::to_string(value).unwrap_or_default(),
+            );
         }
-        Value::String(value) => { fields.insert(prefix.to_string(), value.clone()); }
-        Value::Null => { fields.insert(prefix.to_string(), String::new()); }
-        _ => { fields.insert(prefix.to_string(), value.to_string()); }
+        Value::String(value) => {
+            fields.insert(prefix.to_string(), value.clone());
+        }
+        Value::Null => {
+            fields.insert(prefix.to_string(), String::new());
+        }
+        _ => {
+            fields.insert(prefix.to_string(), value.to_string());
+        }
     }
 }
 
@@ -484,7 +497,8 @@ fn merge_json_objects(base: &Value, detail: &Value) -> Value {
         (Value::Object(base), Value::Object(detail)) => {
             let mut merged = base.clone();
             for (key, value) in detail {
-                let combined = merged.get(key)
+                let combined = merged
+                    .get(key)
                     .map(|existing| merge_json_objects(existing, value))
                     .unwrap_or_else(|| value.clone());
                 merged.insert(key.clone(), combined);
@@ -515,14 +529,34 @@ fn build_users_csv(
         let mut fields = BTreeMap::new();
 
         fields.insert("collection.user_id".to_string(), user_id.clone());
-        fields.insert("collection.detail_status".to_string(), if detail.is_some() {
-            "success".to_string()
-        } else if user_detail_errors.contains_key(&user_id) {
-            "failed".to_string()
-        } else { "not_requested".to_string() });
-        fields.insert("collection.detail_error".to_string(), user_detail_errors.get(&user_id).cloned().unwrap_or_default());
-        fields.insert("collection.raw_list_json".to_string(), serde_json::to_string(user).unwrap_or_default());
-        fields.insert("collection.raw_detail_json".to_string(), detail.map(|value| serde_json::to_string(value)).transpose()?.unwrap_or_default());
+        fields.insert(
+            "collection.detail_status".to_string(),
+            if detail.is_some() {
+                "success".to_string()
+            } else if user_detail_errors.contains_key(&user_id) {
+                "failed".to_string()
+            } else {
+                "not_requested".to_string()
+            },
+        );
+        fields.insert(
+            "collection.detail_error".to_string(),
+            user_detail_errors
+                .get(&user_id)
+                .cloned()
+                .unwrap_or_default(),
+        );
+        fields.insert(
+            "collection.raw_list_json".to_string(),
+            serde_json::to_string(user).unwrap_or_default(),
+        );
+        fields.insert(
+            "collection.raw_detail_json".to_string(),
+            detail
+                .map(|value| serde_json::to_string(value))
+                .transpose()?
+                .unwrap_or_default(),
+        );
 
         flatten_json_fields("list", user, &mut fields);
         if let Some(detail) = detail {
@@ -532,32 +566,106 @@ fn build_users_csv(
             flatten_json_fields("user", user, &mut fields);
         }
 
-        let team_ids = team_members.iter().filter(|(_, ids)| ids.contains(&user_id))
-            .map(|(id, _)| id.clone()).collect::<BTreeSet<_>>();
-        let team_labels = team_ids.iter().map(|id| team_names.get(id)
-            .filter(|name| !name.is_empty()).map(|name| format!("{id}:{name}")).unwrap_or_else(|| id.clone()))
-            .collect::<Vec<_>>();
-        let queue_ids = queue_rows.iter().filter(|queue| queue.member_ids.contains(&user_id))
-            .map(|queue| queue.id.clone()).filter(|id| !id.is_empty()).collect::<BTreeSet<_>>();
-        let queue_labels = queue_rows.iter().filter(|queue| queue.member_ids.contains(&user_id))
-            .map(|queue| if queue.name.is_empty() { queue.id.clone() } else { format!("{}:{}", queue.id, queue.name) })
+        let team_ids = team_members
+            .iter()
+            .filter(|(_, ids)| ids.contains(&user_id))
+            .map(|(id, _)| id.clone())
             .collect::<BTreeSet<_>>();
-        let skill_queue_ids = member.map(|member| member.skill_queue_ids.iter().cloned().collect::<BTreeSet<_>>())
+        let team_labels = team_ids
+            .iter()
+            .map(|id| {
+                team_names
+                    .get(id)
+                    .filter(|name| !name.is_empty())
+                    .map(|name| format!("{id}:{name}"))
+                    .unwrap_or_else(|| id.clone())
+            })
+            .collect::<Vec<_>>();
+        let queue_ids = queue_rows
+            .iter()
+            .filter(|queue| queue.member_ids.contains(&user_id))
+            .map(|queue| queue.id.clone())
+            .filter(|id| !id.is_empty())
+            .collect::<BTreeSet<_>>();
+        let queue_labels = queue_rows
+            .iter()
+            .filter(|queue| queue.member_ids.contains(&user_id))
+            .map(|queue| {
+                if queue.name.is_empty() {
+                    queue.id.clone()
+                } else {
+                    format!("{}:{}", queue.id, queue.name)
+                }
+            })
+            .collect::<BTreeSet<_>>();
+        let skill_queue_ids = member
+            .map(|member| {
+                member
+                    .skill_queue_ids
+                    .iter()
+                    .cloned()
+                    .collect::<BTreeSet<_>>()
+            })
             .unwrap_or_default();
 
-        fields.insert("collection.team_ids".to_string(), team_ids.into_iter().collect::<Vec<_>>().join(";"));
+        fields.insert(
+            "collection.team_ids".to_string(),
+            team_ids.into_iter().collect::<Vec<_>>().join(";"),
+        );
         fields.insert("collection.team_names".to_string(), team_labels.join(";"));
-        fields.insert("collection.queue_ids".to_string(), queue_ids.into_iter().collect::<Vec<_>>().join(";"));
-        fields.insert("collection.queue_names".to_string(), queue_labels.into_iter().collect::<Vec<_>>().join(";"));
-        fields.insert("collection.skill_based_queue_ids".to_string(), skill_queue_ids.into_iter().collect::<Vec<_>>().join(";"));
+        fields.insert(
+            "collection.queue_ids".to_string(),
+            queue_ids.into_iter().collect::<Vec<_>>().join(";"),
+        );
+        fields.insert(
+            "collection.queue_names".to_string(),
+            queue_labels.into_iter().collect::<Vec<_>>().join(";"),
+        );
+        fields.insert(
+            "collection.skill_based_queue_ids".to_string(),
+            skill_queue_ids.into_iter().collect::<Vec<_>>().join(";"),
+        );
         fields.insert("collection.ci_user_id".to_string(), ci_id);
-        fields.insert("collection.site_id".to_string(), member.map(|value| value.site_id.clone()).unwrap_or_default());
-        fields.insert("collection.site_name".to_string(), member.map(|value| value.site_name.clone()).unwrap_or_default());
-        fields.insert("collection.skill_profile_id".to_string(), member.map(|value| value.skill_profile_id.clone()).unwrap_or_default());
-        fields.insert("collection.skill_profile_name".to_string(), member.map(|value| value.skill_profile_name.clone()).unwrap_or_default());
-        fields.insert("collection.skill_sets".to_string(), member.map(|value| value.skills.clone()).unwrap_or_default());
-        fields.insert("collection.last_login".to_string(), member.map(|value| value.last_login.clone()).unwrap_or_default());
-        fields.insert("collection.created_at".to_string(), member.map(|value| value.created_at.clone()).unwrap_or_default());
+        fields.insert(
+            "collection.site_id".to_string(),
+            member
+                .map(|value| value.site_id.clone())
+                .unwrap_or_default(),
+        );
+        fields.insert(
+            "collection.site_name".to_string(),
+            member
+                .map(|value| value.site_name.clone())
+                .unwrap_or_default(),
+        );
+        fields.insert(
+            "collection.skill_profile_id".to_string(),
+            member
+                .map(|value| value.skill_profile_id.clone())
+                .unwrap_or_default(),
+        );
+        fields.insert(
+            "collection.skill_profile_name".to_string(),
+            member
+                .map(|value| value.skill_profile_name.clone())
+                .unwrap_or_default(),
+        );
+        fields.insert(
+            "collection.skill_sets".to_string(),
+            member.map(|value| value.skills.clone()).unwrap_or_default(),
+        );
+        fields.insert(
+            "collection.last_login".to_string(),
+            member
+                .map(|value| value.last_login.clone())
+                .unwrap_or_default(),
+        );
+        fields.insert(
+            "collection.created_at".to_string(),
+            member
+                .map(|value| value.created_at.clone())
+                .unwrap_or_default(),
+        );
 
         all_headers.extend(fields.keys().cloned());
         rows.push((user_id, fields));
@@ -565,31 +673,56 @@ fn build_users_csv(
 
     rows.sort_by(|left, right| left.0.cmp(&right.0));
     let headers = all_headers.into_iter().collect::<Vec<_>>();
-    let mut writer = csv::WriterBuilder::new().has_headers(false).from_writer(Vec::new());
+    let mut writer = csv::WriterBuilder::new()
+        .has_headers(false)
+        .from_writer(Vec::new());
     writer.write_record(&headers)?;
     for (_, fields) in &rows {
-        writer.write_record(headers.iter().map(|header| fields.get(header).map(String::as_str).unwrap_or_default()))?;
+        writer.write_record(
+            headers
+                .iter()
+                .map(|header| fields.get(header).map(String::as_str).unwrap_or_default()),
+        )?;
     }
-    Ok((writer.into_inner().context("Failed to finalize users CSV output")?, rows.len()))
+    Ok((
+        writer
+            .into_inner()
+            .context("Failed to finalize users CSV output")?,
+        rows.len(),
+    ))
 }
 
 pub fn users_output_path(output_path: &Path) -> std::path::PathBuf {
-    let parent = output_path.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
-    let filename = if output_path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.eq_ignore_ascii_case("wxcc_users.csv")) {
+    let parent = output_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let filename = if output_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.eq_ignore_ascii_case("wxcc_users.csv"))
+    {
         "wxcc_users_details.csv"
-    } else { "wxcc_users.csv" };
+    } else {
+        "wxcc_users.csv"
+    };
     parent.join(filename)
 }
 
 async fn write_csv_with_bom(output_path: &Path, csv_bytes: &[u8]) -> Result<()> {
-    if let Some(parent) = output_path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-        tokio::fs::create_dir_all(parent).await
+    if let Some(parent) = output_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        tokio::fs::create_dir_all(parent)
+            .await
             .with_context(|| format!("Failed to create output directory {}", parent.display()))?;
     }
     let mut output = Vec::with_capacity(csv_bytes.len() + 3);
     output.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
     output.extend_from_slice(csv_bytes);
-    tokio::fs::write(output_path, output).await
+    tokio::fs::write(output_path, output)
+        .await
         .with_context(|| format!("Failed to write CSV output to {}", output_path.display()))?;
     Ok(())
 }
@@ -748,7 +881,10 @@ pub async fn collect_to_csv(
         let detail = if user_id.is_empty() {
             None
         } else {
-            match api.get(&format!("v2/user/{}", urlencoding::encode(&user_id))).await {
+            match api
+                .get(&format!("v2/user/{}", urlencoding::encode(&user_id)))
+                .await
+            {
                 Ok(detail) => {
                     user_details.insert(user_id.clone(), detail.clone());
                     Some(detail)
@@ -763,8 +899,12 @@ pub async fn collect_to_csv(
         };
         let member = merge_member_details(user, detail.as_ref(), &site_names, &profile_names);
         let id = member.id.clone();
-        if !id.is_empty() { members.insert(id.clone(), member); }
-        if !ci_id.is_empty() && !id.is_empty() { member_by_ci_id.insert(ci_id, id); }
+        if !id.is_empty() {
+            members.insert(id.clone(), member);
+        }
+        if !ci_id.is_empty() && !id.is_empty() {
+            member_by_ci_id.insert(ci_id, id);
+        }
     }
 
     // Fetch profile details because List APIs intentionally omit nested skill arrays.
@@ -927,7 +1067,13 @@ pub async fn collect_to_csv(
 
     let users_path = users_output_path(output_path);
     let (users_csv, users_exported) = build_users_csv(
-        &users, &user_details, &user_detail_errors, &members, &team_members, &team_names, &queue_rows,
+        &users,
+        &user_details,
+        &user_detail_errors,
+        &members,
+        &team_members,
+        &team_names,
+        &queue_rows,
     )?;
     write_csv_with_bom(&users_path, &users_csv).await?;
 
@@ -948,25 +1094,49 @@ mod tests {
     fn user_csv_preserves_all_dynamic_fields_and_records_detail_failures() {
         let users = vec![
             json!({"id":"user-1","email":"agent@example.com","customListField":{"enabled":true},"listArray":["a","b"]}),
-            json!({"id":"user-2","status":"active"})
+            json!({"id":"user-2","status":"active"}),
         ];
-        let details = HashMap::from([("user-1".to_string(), json!({"customDetailField":42,"nested":{"department":"Support"},"listArray":["detail-value"]}))]);
+        let details = HashMap::from([(
+            "user-1".to_string(),
+            json!({"customDetailField":42,"nested":{"department":"Support"},"listArray":["detail-value"]}),
+        )]);
         let errors = HashMap::from([("user-2".to_string(), "HTTP 503".to_string())]);
-        let (bytes, count) = build_users_csv(&users, &details, &errors, &HashMap::new(), &HashMap::new(), &HashMap::new(), &[]).unwrap();
+        let (bytes, count) = build_users_csv(
+            &users,
+            &details,
+            &errors,
+            &HashMap::new(),
+            &HashMap::new(),
+            &HashMap::new(),
+            &[],
+        )
+        .unwrap();
         let mut reader = csv::ReaderBuilder::new().from_reader(bytes.as_slice());
         let headers = reader.headers().unwrap().clone();
-        let records = reader.records().collect::<std::result::Result<Vec<_>, _>>().unwrap();
+        let records = reader
+            .records()
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .unwrap();
         assert_eq!(count, 2);
         assert!(headers.iter().any(|h| h == "list.customListField.enabled"));
         assert!(headers.iter().any(|h| h == "detail.customDetailField"));
         assert!(headers.iter().any(|h| h == "user.nested.department"));
         assert!(headers.iter().any(|h| h == "collection.raw_list_json"));
         assert!(headers.iter().any(|h| h == "collection.raw_detail_json"));
-        let detail_col = headers.iter().position(|h| h == "detail.customDetailField").unwrap();
+        let detail_col = headers
+            .iter()
+            .position(|h| h == "detail.customDetailField")
+            .unwrap();
         assert_eq!(records[0].get(detail_col), Some("42"));
-        let status_col = headers.iter().position(|h| h == "collection.detail_status").unwrap();
+        let status_col = headers
+            .iter()
+            .position(|h| h == "collection.detail_status")
+            .unwrap();
         assert_eq!(records[1].get(status_col), Some("failed"));
-        let error_col = headers.iter().position(|h| h == "collection.detail_error").unwrap();
+        let error_col = headers
+            .iter()
+            .position(|h| h == "collection.detail_error")
+            .unwrap();
         assert_eq!(records[1].get(error_col), Some("HTTP 503"));
     }
 
@@ -983,8 +1153,14 @@ mod tests {
 
     #[test]
     fn users_output_path_does_not_overwrite_the_primary_export() {
-        assert_eq!(users_output_path(Path::new("exports/wxcc_data.csv")), Path::new("exports/wxcc_users.csv"));
-        assert_eq!(users_output_path(Path::new("exports/wxcc_users.csv")), Path::new("exports/wxcc_users_details.csv"));
+        assert_eq!(
+            users_output_path(Path::new("exports/wxcc_data.csv")),
+            Path::new("exports/wxcc_users.csv")
+        );
+        assert_eq!(
+            users_output_path(Path::new("exports/wxcc_users.csv")),
+            Path::new("exports/wxcc_users_details.csv")
+        );
     }
 
     #[test]
