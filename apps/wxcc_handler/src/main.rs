@@ -31,7 +31,7 @@ struct Cli {
     /// Select an operation when launched by Runner.
     #[arg(long, value_enum)]
     action: Option<RunnerAction>,
-    /// CSV destination (Runner action: data-collect).
+    /// Queue relationship CSV destination (user details are exported beside it).
     #[arg(long, global = true)]
     output: Option<PathBuf>,
     #[command(subcommand)]
@@ -213,9 +213,11 @@ async fn main() -> Result<()> {
             let output_path = resolve_output_path(cli.output.as_deref(), &exe_dir);
             info!(output_path = %output_path.display(), "Resolved WXCC CSV output destination");
             let rows = data::collect_to_csv(&config_path, config, &output_path).await?;
+            let users_path = data::users_output_path(&output_path);
             println!(
-                "Data collection completed: {rows} rows exported to {}",
-                output_path.display()
+                "Data collection completed: {rows} queue relationship rows exported to {} and all user records exported to {}",
+                output_path.display(),
+                users_path.display()
             );
             Ok(())
         }
