@@ -86,9 +86,13 @@ The default output is `wxcc_data.csv` beside the executable. Relative output pat
 
 Collection uses the current v2 list resources for Sites, Teams, Skill Profiles, Users, and Contact Service Queues. It retrieves full Queue and Team resources because the June 1, 2026 API change removed relationship arrays from list responses. User and skill-profile details are retrieved where an ID is available. Skill-based queue membership is taken from Cisco's per-user skill-queue mapping endpoint rather than reimplementing skill eligibility.
 
-The CSV is flat, UTF-8 with BOM, and contains one row per member-per-queue relationship. Source IDs are retained. Skill sets are serialized into one semicolon-delimited column. Last-login and creation timestamps are included when the API returns them; otherwise the corresponding field is blank. A queue with no members is still exported as one row, with all member columns blank.
+The primary CSV is flat, UTF-8 with BOM, and contains one row per member-per-queue relationship. Source IDs are retained. Skill sets are serialized into one semicolon-delimited column. Last-login and creation timestamps are included when the API returns them; otherwise the corresponding field is blank. A queue with no members is still exported as one row, with all member columns blank.
 
-CSV columns: `site_id`, `site_name`, `queue_id`, `queue_name`, `queue_type`, `member_id`, `member_email`, `member_name`, `member_skill_profile_id`, `member_skill_profile_name`, `member_skill_sets`, `member_last_login`, `member_created_at`.
+A second file, `wxcc_users.csv`, is written beside the primary output. It contains one row for every user returned by List Users, including users with no queue or team membership. Its columns are discovered dynamically from the union of all user List and Get-by-ID response fields, so additional API fields are retained without code changes. Nested objects are flattened into dotted column names; arrays are preserved as JSON values. The file also retains the complete raw List and Detail JSON in dedicated columns, a recursively merged user view, and collection metadata for detail-fetch status/errors, CI user ID, site/profile values, team IDs/names, queue IDs/names, and skill-based queue IDs. If an individual user detail request fails, collection continues and the List response is still exported with the failure recorded. User-detail requests honor HTTP 429 Retry-After with bounded exponential backoff.
+
+When `--output` is a CSV file path, `wxcc_users.csv` is written in the same directory. If the primary output itself is named `wxcc_users.csv`, the additional file is named `wxcc_users_details.csv` to avoid overwriting it.
+
+Primary CSV columns: `site_id`, `site_name`, `queue_id`, `queue_name`, `queue_type`, `member_id`, `member_email`, `member_name`, `member_skill_profile_id`, `member_skill_profile_name`, `member_skill_sets`, `member_last_login`, `member_created_at`.
 
 ### Analyzer
 

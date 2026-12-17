@@ -1,4 +1,3 @@
-
 param(
     [string]$DashboardPath,
     [string]$OutputDir,
@@ -13,14 +12,146 @@ function ConvertTo-ExcelCompatiblePath {
     if ($Path.StartsWith('\\?\', [System.StringComparison]::OrdinalIgnoreCase)) { return $Path.Substring(4) }
     return $Path
 }
+
 $dashboardPath = ConvertTo-ExcelCompatiblePath $DashboardPath
 $outDir = ConvertTo-ExcelCompatiblePath $OutputDir
 $mappingFile = ConvertTo-ExcelCompatiblePath $MappingFile
+
+if (-not (Test-Path -LiteralPath $outDir)) {
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+}
 
 function Write-Log {
     param([string]$message)
     $timestamp = (Get-Date).ToString("HH:mm:ss.fff")
     Write-Output "TRACE: [$timestamp] $message"
+}
+
+if (-not ("OpdMatrixSlicer" -as [type])) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+
+public static class OpdMatrixSlicer
+{
+    public static Array Slice(object sourceObj, IList<int> rowIndexes, int colCount)
+    {
+        int outRows = rowIndexes.Count;
+        Array dest = Array.CreateInstance(
+            typeof(object),
+            new int[] { outRows, colCount },
+            new int[] { 1, 1 }
+        );
+
+        Array src = sourceObj as Array;
+        if (src != null && src.Rank == 2)
+        {
+            for (int i = 0; i < outRows; i++)
+            {
+                int srcRow = rowIndexes[i];
+                int dstRow = i + 1;
+                for (int c = 1; c <= colCount; c++)
+                {
+                    dest.SetValue(src.GetValue(srcRow, c), dstRow, c);
+                }
+            }
+        }
+        else
+        {
+            for (int i = 0; i < outRows; i++)
+            {
+                int dstRow = i + 1;
+                for (int c = 1; c <= colCount; c++)
+                {
+                    dest.SetValue(sourceObj, dstRow, c);
+                }
+            }
+        }
+        return dest;
+    }
+}
+"@
+}
+
+function Reset-OpdReportOnce {
+    param(
+        $Worksheet,
+        [int]$HeaderRow,
+        [int]$StartRow,
+        [int]$LastRow,
+        [int]$KeepLastCol
+    )
+    if ($Worksheet.AutoFilterMode) {
+        try { $Worksheet.AutoFilterMode = $false } catch {}
+    }
+
+    # Resize any ListObject down to header + 1 empty row so its name and structure stay intact
+    foreach ($lo in $Worksheet.ListObjects) {
+        try {
+            if ($lo.Range.Row -le $StartRow) {
+                $loStartCol = $lo.Range.Column
+                $loEndCol = [Math]::Max($KeepLastCol, ($lo.Range.Column + $lo.Range.Columns.Count - 1))
+                $minRange = $Worksheet.Range(
+                    $Worksheet.Cells.Item($HeaderRow, $loStartCol),
+                    $Worksheet.Cells.Item($StartRow, $loEndCol)
+                )
+                $lo.Resize($minRange)
+                [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($minRange)
+            }
+        } catch {
+            Write-Log "  -> ListObject '$($lo.Name)' initial resize note: $_"
+        }
+    }
+
+    $usedRange = $Worksheet.UsedRange
+    $usedLastRow = $usedRange.Row + $usedRange.Rows.Count - 1
+    $usedLastCol = $usedRange.Column + $usedRange.Columns.Count - 1
+
+    $lastCellRow = 0
+    $lastCellCol = 0
+    try {
+        $lastCell = $Worksheet.Cells.SpecialCells(11) # xlCellTypeLastCell
+        if ($null -ne $lastCell) {
+            $lastCellRow = $lastCell.Row
+            $lastCellCol = $lastCell.Column
+            [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($lastCell)
+        }
+    } catch {}
+
+    # Clear the single remaining data row (keeps table alive) and delete everything below it
+    $firstDataRow = $Worksheet.Range(
+        $Worksheet.Cells.Item($StartRow, 1),
+        $Worksheet.Cells.Item($StartRow, $KeepLastCol)
+    )
+    $firstDataRow.ClearContents()
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($firstDataRow)
+
+    $deleteRowStart = $StartRow + 1
+    $deleteRowEnd = [Math]::Max($LastRow, [Math]::Max($usedLastRow, $lastCellRow))
+    if ($deleteRowEnd -ge $deleteRowStart) {
+        $extraRows = $Worksheet.Range(
+            $Worksheet.Cells.Item($deleteRowStart, 1),
+            $Worksheet.Cells.Item($deleteRowEnd, 1)
+        ).EntireRow
+        $extraRows.Clear()
+        $extraRows.Delete()
+        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($extraRows)
+    }
+
+    $deleteColStart = $KeepLastCol + 1
+    $deleteColEnd = [Math]::Max($usedLastCol, $lastCellCol)
+    if ($deleteColEnd -ge $deleteColStart) {
+        $extraCols = $Worksheet.Range(
+            $Worksheet.Cells.Item(1, $deleteColStart),
+            $Worksheet.Cells.Item(1, $deleteColEnd)
+        ).EntireColumn
+        $extraCols.Clear()
+        $extraCols.Delete()
+        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($extraCols)
+    }
+
+    $null = $Worksheet.UsedRange
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($usedRange)
 }
 
 $scriptTimer = [System.Diagnostics.Stopwatch]::StartNew()
@@ -32,42 +163,49 @@ $Excel.Visible = $false
 $Excel.DisplayAlerts = $false
 $Excel.ScreenUpdating = $false
 $Excel.EnableEvents = $false
-$originalCalculation = $Excel.Calculation
-try { $Excel.Calculation = -4135 } catch {}
+$Excel.AskToUpdateLinks = $false
 $comTimer.Stop()
 Write-Log "Excel COM Object launched in $($comTimer.ElapsedMilliseconds) ms"
 
+$originalCalculation = $null
 $processId = $null
 $Workbook = $null
-$TargetWB = $null
-$TargetSheet = $null
 $Sheet = $null
-$templatePath = $null
+$sourceRange = $null
+$destinationRange = $null
+$CoverSheet = $null
+$opdTables = @()
 $target = $null
 
 try {
     try {
         [int]$handle = $Excel.Hwnd
-        $processId = (Get-Process | Where-Object { $_.MainWindowHandle -eq $handle }).Id
-    } catch {
-        $processId = (Get-Process -Name EXCEL | Sort-Object StartTime -Descending | Select-Object -First 1).Id
+        $processId = (Get-Process -Name "EXCEL" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -eq $handle } | Select-Object -First 1).Id
+    } catch {}
+    if (-not $processId) {
+        $processId = (Get-Process -Name "EXCEL" -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1).Id
     }
 
     Write-Log "Loading chair mapping from $mappingFile..."
-    $mappingJson = Get-Content $mappingFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $mappingJson = Get-Content -LiteralPath $mappingFile -Raw -Encoding UTF8 | ConvertFrom-Json
     $mappingHash = @{}
     foreach ($property in $mappingJson.PSObject.Properties) {
         $mappingHash[$property.Name.Trim().ToUpper()] = $property.Value.ToString().Trim()
     }
     Write-Log "Loaded $($mappingHash.Count) chair mapping rules"
 
-    Write-Log "Opening master workbook at: $dashboardPath"
+    Write-Log "Opening master workbook (Read-Only) at: $dashboardPath"
     $openTimer = [System.Diagnostics.Stopwatch]::StartNew()
-    $Workbook = $Excel.Workbooks.Open($dashboardPath, $null, $true) # Read-Only
+    $Workbook = $Excel.Workbooks.Open($dashboardPath, 0, $true) # UpdateLinks=0, ReadOnly=$true
     $openTimer.Stop()
     Write-Log "Master workbook opened in $($openTimer.ElapsedMilliseconds) ms"
 
-    $Sheet = $null
+    try {
+        $originalCalculation = $Excel.Calculation
+        $Excel.Calculation = -4135 # xlCalculationManual
+        $Excel.CalculateBeforeSave = $false
+    } catch {}
+
     foreach ($ws in $Workbook.Worksheets) {
         if ($ws.Name -eq "OPD Report") {
             $Sheet = $ws
@@ -75,13 +213,11 @@ try {
         }
     }
     if (-not $Sheet) {
-        Write-Error "Worksheet 'OPD Report' not found in $dashboardPath"
-        throw "Worksheet 'OPD Report' not found"
+        throw "Worksheet 'OPD Report' not found in $dashboardPath"
     }
 
     $headerRow = -1
     $deptCol = -1
-
     $headerValues = $Sheet.Range($Sheet.Cells.Item(1, 1), $Sheet.Cells.Item(20, 50)).Value2
     for ($r = 1; $r -le 20 -and $deptCol -eq -1; $r++) {
         for ($c = 1; $c -le 50; $c++) {
@@ -93,204 +229,195 @@ try {
             }
         }
     }
-
     if ($deptCol -eq -1) {
-        Write-Error "Could not find 'DEPT' column in 'OPD Report' sheet."
-        throw "DEPT column not found"
+        throw "Could not find 'DEPT' column in 'OPD Report' sheet."
     }
-
     Write-Log "DEPT column found at index: $deptCol (Header Row: $headerRow)"
 
-    $foundCell = $Sheet.Cells.Find("*", $Sheet.Cells.Item(1, 1), -4163, 2, 1, 2) # xlValues, xlByRows, xlPrevious
-    if ($foundCell -ne $null) {
+    $foundCell = $Sheet.Cells.Find("*", $Sheet.Cells.Item(1, 1), -4163, 2, 1, 2)
+    if ($null -ne $foundCell) {
         $lastRow = $foundCell.Row
+        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($foundCell)
     } else {
         $lastRow = $Sheet.Cells.SpecialCells(11).Row
     }
-    Write-Log "Total data rows in OPD Report: $lastRow"
+
+    $foundColCell = $Sheet.Cells.Find("*", $Sheet.Cells.Item(1, 1), -4163, 2, 2, 2)
+    if ($null -ne $foundColCell) {
+        $actualLastCol = [Math]::Max($deptCol, $foundColCell.Column)
+        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($foundColCell)
+    } else {
+        $actualLastCol = $Sheet.UsedRange.Columns.Count
+    }
+
+    Write-Log "Total data rows in OPD Report: $lastRow (Actual last col: $actualLastCol)"
 
     $startRow = $headerRow + 1
-    $usedColumnCount = $Sheet.UsedRange.Columns.Count
+    $usedColumnCount = $actualLastCol
 
-    Write-Log "Reading OPD Report data once for all output groups..."
+    Write-Log "Reading OPD Report data once..."
     $readTimer = [System.Diagnostics.Stopwatch]::StartNew()
     $sourceRange = $Sheet.Range(
         $Sheet.Cells.Item($startRow, 1),
         $Sheet.Cells.Item($lastRow, $usedColumnCount)
     )
     $sourceValues = $sourceRange.Value2
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($sourceRange)
+    $sourceRange = $null
     $readTimer.Stop()
     Write-Log "  -> Read source data in $($readTimer.ElapsedMilliseconds) ms"
 
-    # Store source row indexes per output group. This preserves source order and
-    # avoids repeating AutoFilter/SpecialCells COM calls for every department.
     $targetRowsMap = @{}
-    $rowCount = $lastRow - $startRow + 1
+    $rowCount = [Math]::Max(0, ($lastRow - $startRow + 1))
+    $is2DArray = ($sourceValues -is [System.Array]) -and ($sourceValues.Rank -eq 2)
+
     for ($r = 1; $r -le $rowCount; $r++) {
-        if ($sourceValues -is [System.Array]) {
-            $val = [string]$sourceValues.GetValue($r, $deptCol)
-        } else {
-            $val = [string]$sourceValues
-        }
+        $val = if ($is2DArray) { [string]$sourceValues[$r, $deptCol] } else { [string]$sourceValues }
         if ([string]::IsNullOrWhiteSpace($val)) { continue }
+        if ($val -ne $val.Trim()) { continue }
 
         $deptVal = $val.Trim().ToUpper()
-        # Match the previous AutoFilter behavior: do not include source cells
-        # whose surrounding whitespace would prevent an exact filter match.
-        if ($val -ne $val.Trim()) { continue }
-        $targetChair = "OTHERS"
-        if ($mappingHash.ContainsKey($deptVal)) { $targetChair = $mappingHash[$deptVal] }
+        $targetChair = if ($mappingHash.ContainsKey($deptVal)) { $mappingHash[$deptVal] } else { "OTHERS" }
 
         if (-not $targetRowsMap.ContainsKey($targetChair)) {
             $targetRowsMap[$targetChair] = [System.Collections.Generic.List[int]]::new()
         }
         $targetRowsMap[$targetChair].Add($r)
     }
+
     if ($targetRowsMap.Count -eq 0) { throw "No department values found; no output files generated" }
     Write-Log "Grouped $rowCount source rows into $($targetRowsMap.Count) output groups"
 
-    $templateTimer = [System.Diagnostics.Stopwatch]::StartNew()
-    $templatePath = Join-Path $env:TEMP "OPD_Template_$([Guid]::NewGuid().ToString('N')).xlsm"
-    $Workbook.SaveCopyAs($templatePath)
+    # Clean OPD Report once in memory (no temp file needed)
+    $cleanTimer = [System.Diagnostics.Stopwatch]::StartNew()
+    Reset-OpdReportOnce -Worksheet $Sheet -HeaderRow $headerRow -StartRow $startRow -LastRow $lastRow -KeepLastCol $usedColumnCount
+    $cleanTimer.Stop()
+    Write-Log "In-memory worksheet cleaned in $($cleanTimer.ElapsedMilliseconds) ms"
 
-    Write-Log "Preparing clean template file..."
-    $TemplateWB = $Excel.Workbooks.Open($templatePath)
-    $TemplateSheet = $TemplateWB.Worksheets.Item("OPD Report")
-    if ($lastRow -ge $startRow) {
-        $null = $TemplateSheet.Rows("${startRow}:${lastRow}").Delete()
+    # Cache table metadata on OPD Report once (preserving original table names)
+    foreach ($lo in $Sheet.ListObjects) {
+        if ($lo.Range.Row -le $startRow) {
+            $opdTables += [PSCustomObject]@{
+                Table    = $lo
+                StartCol = $lo.Range.Column
+                EndCol   = [Math]::Max($usedColumnCount, ($lo.Range.Column + $lo.Range.Columns.Count - 1))
+            }
+        }
     }
-    $TemplateWB.Save()
-    $TemplateWB.Close($true)
-    $templateTimer.Stop()
-    Write-Log "Clean template file created in $($templateTimer.ElapsedMilliseconds) ms at $templatePath"
 
-    foreach ($target in $targetDeptsMap.Keys) {
+    # Ensure PivotCaches drop items from previous groups on refresh
+    foreach ($pc in $Workbook.PivotCaches()) {
+        try { $pc.MissingItemsLimit = 0 } catch {}
+        try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($pc) } catch {}
+    }
+
+    # Activate Cover and hide tabs once; stays active for all SaveCopyAs calls
+    foreach ($ws in $Workbook.Worksheets) {
+        if ($ws.Name -eq "Cover") {
+            $CoverSheet = $ws
+            $Workbook.Activate()
+            $CoverSheet.Activate()
+            try {
+                $Workbook.Windows.Item(1).DisplayWorkbookTabs = $false
+            } catch {
+                try { $Excel.ActiveWindow.DisplayWorkbookTabs = $false } catch {}
+            }
+            Write-Log "Activated Cover and hid worksheet tabs once for all outputs"
+            break
+        }
+    }
+
+    # Sort smallest -> largest so each write overwrites 100% of prior rows with zero row deletion
+    $sortedTargets = $targetRowsMap.Keys | Sort-Object { $targetRowsMap[$_].Count }
+    $currentTableLastRow = $startRow
+
+    foreach ($target in $sortedTargets) {
         $deptTimer = [System.Diagnostics.Stopwatch]::StartNew()
-        Write-Log "=================================================="
-        Write-Log "Processing target department group: ${target}"
-
-        $targetPath = Join-Path $outDir "${target}.xlsm"
-        Copy-Item $templatePath $targetPath -Force
-
-        $TargetWB = $Excel.Workbooks.Open($targetPath)
-        $TargetSheet = $TargetWB.Worksheets.Item("OPD Report")
-
         $sourceRowIndexes = $targetRowsMap[$target]
         $copiedRows = $sourceRowIndexes.Count
-        if ($copiedRows -le 0) { throw "No source rows found for department group '${target}'" }
+        if ($copiedRows -le 0) { continue }
 
-        Write-Log "  -> Building one $copiedRows x $usedColumnCount output matrix..."
+        $finalLastRow = $startRow + $copiedRows - 1
+
         $transferTimer = [System.Diagnostics.Stopwatch]::StartNew()
-        $outputValues = [System.Array]::CreateInstance([object], @($copiedRows, $usedColumnCount), @(1, 1))
-        for ($destinationIndex = 0; $destinationIndex -lt $copiedRows; $destinationIndex++) {
-            $sourceIndex = $sourceRowIndexes[$destinationIndex]
-            for ($column = 1; $column -le $usedColumnCount; $column++) {
-                if ($sourceValues -is [System.Array]) {
-                    $outputValues.SetValue($sourceValues.GetValue($sourceIndex, $column), ($destinationIndex + 1), $column)
-                } else {
-                    $outputValues.SetValue($sourceValues, ($destinationIndex + 1), $column)
-                }
-            }
-        }
+        $outputValues = [OpdMatrixSlicer]::Slice($sourceValues, $sourceRowIndexes, $usedColumnCount)
 
-        # One COM write per output workbook instead of one write per visible area.
-        $destinationRange = $TargetSheet.Range(
-            $TargetSheet.Cells.Item($startRow, 1),
-            $TargetSheet.Cells.Item(($startRow + $copiedRows - 1), $usedColumnCount)
+        $destinationRange = $Sheet.Range(
+            $Sheet.Cells.Item($startRow, 1),
+            $Sheet.Cells.Item($finalLastRow, $usedColumnCount)
         )
         $destinationRange.Value2 = $outputValues
-        $transferTimer.Stop()
-        Write-Log "  -> Bulk data transfer completed in $($transferTimer.ElapsedMilliseconds) ms"
+        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($destinationRange)
+        $destinationRange = $null
 
-        $destinationDeptValues = $TargetSheet.Range(
-            $TargetSheet.Cells.Item($startRow, $deptCol),
-            $TargetSheet.Cells.Item(($startRow + $copiedRows - 1), $deptCol)
-        ).Value2
-        $verifiedRows = 0
-        if ($destinationDeptValues -is [System.Array]) {
-            for ($i = 1; $i -le $destinationDeptValues.GetLength(0); $i++) {
-                if (-not [string]::IsNullOrWhiteSpace([string]$destinationDeptValues.GetValue($i, 1))) { $verifiedRows++ }
+        if ($finalLastRow -ne $currentTableLastRow) {
+            foreach ($tblInfo in $opdTables) {
+                try {
+                    $newTableRange = $Sheet.Range(
+                        $Sheet.Cells.Item($headerRow, $tblInfo.StartCol),
+                        $Sheet.Cells.Item($finalLastRow, $tblInfo.EndCol)
+                    )
+                    $tblInfo.Table.Resize($newTableRange)
+                    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($newTableRange)
+                } catch {
+                    Write-Log "  -> ListObject '$($tblInfo.Table.Name)' resize note: $_"
+                }
             }
-        } elseif (-not [string]::IsNullOrWhiteSpace([string]$destinationDeptValues)) {
-            $verifiedRows = 1
+            $currentTableLastRow = $finalLastRow
         }
-        if ($verifiedRows -ne $copiedRows) {
-            throw "Copy verification failed for '${target}': expected $copiedRows rows, found $verifiedRows non-empty DEPT values"
-        }
-        Write-Log "  -> Verified $verifiedRows copied rows for ${target}"
+        $transferTimer.Stop()
 
         $refreshTimer = [System.Diagnostics.Stopwatch]::StartNew()
-        foreach ($pc in $TargetWB.PivotCaches()) {
-            # xlMissingItemsNone = 0: do not retain deleted source items.
-            $pc.MissingItemsLimit = 0
-            Write-Log "  -> PivotCache MissingItemsLimit set to None"
-            try {
-                $null = $pc.Refresh()
-            } catch {
-                Write-Log "  -> Warning: PivotCache refresh failed: $_"
-            }
-        }
+        $Workbook.RefreshAll()
+        $Excel.CalculateUntilAsyncQueriesDone()
         $refreshTimer.Stop()
-        Write-Log "  -> PivotCaches refreshed in $($refreshTimer.ElapsedMilliseconds) ms"
-
-        $CoverSheet = $TargetWB.Worksheets.Item("Cover")
-        $CoverSheet.Activate()
-        $TargetWB.Windows.Item(1).DisplayWorkbookTabs = $false
-        Write-Log "  -> Worksheet tabs hidden for ${target}"
 
         $saveTimer = [System.Diagnostics.Stopwatch]::StartNew()
-        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($CoverSheet)
-        $CoverSheet = $null
-        $TargetWB.Save()
-        $TargetWB.Close($true)
+        $targetPath = Join-Path $outDir "${target}.xlsm"
+        if (Test-Path -LiteralPath $targetPath) {
+            Remove-Item -LiteralPath $targetPath -Force -ErrorAction SilentlyContinue
+        }
+        $Workbook.SaveCopyAs($targetPath)
         $saveTimer.Stop()
-        Write-Log "  -> Saved and closed in $($saveTimer.ElapsedMilliseconds) ms"
 
-        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($TargetSheet)
-        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($TargetWB)
-        $TargetSheet = $null
-        $TargetWB = $null
         $deptTimer.Stop()
-        Write-Log "  => Target ${target} processed and saved ($copiedRows rows) in $($deptTimer.ElapsedMilliseconds) ms"
+        Write-Log "  => ${target} ($copiedRows rows): write=$($transferTimer.ElapsedMilliseconds)ms, refresh=$($refreshTimer.ElapsedMilliseconds)ms, save=$($saveTimer.ElapsedMilliseconds)ms, total=$($deptTimer.ElapsedMilliseconds)ms"
     }
 
     $Workbook.Close($false)
     $scriptTimer.Stop()
-    Write-Log "SUCCESS: All $($targetDeptsMap.Count) departments processed in $($scriptTimer.Elapsed.TotalSeconds) seconds!"
+    Write-Log "SUCCESS: All $($targetRowsMap.Count) departments processed in $($scriptTimer.Elapsed.TotalSeconds) seconds!"
 
 } catch {
     Write-Error "Failed to process dashboard (target: ${target}): $_"
-    if ($TargetWB) { try { $TargetWB.Close($false) } catch {} }
     if ($Workbook) { try { $Workbook.Close($false) } catch {} }
     [System.Environment]::ExitCode = 1
 } finally {
-    Write-Log "Cleaning up temporary template and Excel COM object..."
-    if ($templatePath -and (Test-Path $templatePath)) {
-        try { Remove-Item $templatePath -Force -ErrorAction SilentlyContinue } catch {}
+    Write-Log "Cleaning up Excel COM objects..."
+    foreach ($tblInfo in $opdTables) {
+        if ($tblInfo.Table) {
+            try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($tblInfo.Table) } catch {}
+        }
     }
 
-    try {
-        if ($TargetSheet) { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($TargetSheet) | Out-Null }
-        if ($TargetWB) { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($TargetWB) | Out-Null }
-        if ($Sheet) { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($Sheet) | Out-Null }
-        if ($Workbook) { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($Workbook) | Out-Null }
+    foreach ($comObj in @($CoverSheet, $destinationRange, $sourceRange, $Sheet, $Workbook)) {
+        if ($comObj) {
+            try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($comObj) } catch {}
+        }
+    }
 
-        $TargetSheet = $null
-        $TargetWB = $null
-        $Sheet = $null
-        $Workbook = $null
-
-        if ($Excel) {
+    if ($Excel) {
+        try {
             $Excel.ScreenUpdating = $true
             $Excel.EnableEvents = $true
             $Excel.DisplayAlerts = $true
-            if ($originalCalculation) { try { $Excel.Calculation = $originalCalculation } catch {} }
-            try { $Excel.Quit() } catch {}
-            [System.Runtime.InteropServices.Marshal]::ReleaseComObject($Excel) | Out-Null
-            $Excel = $null
-        }
-    } catch {
-        Write-Log "Warning: Failed to cleanly quit and release Excel COM objects: $_"
+            if ($null -ne $originalCalculation) {
+                try { $Excel.Calculation = $originalCalculation } catch {}
+            }
+        } catch {}
+        try { $Excel.Quit() } catch {}
+        try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($Excel) } catch {}
+        $Excel = $null
     }
 
     [System.GC]::Collect()
@@ -299,7 +426,7 @@ try {
     if ($processId) {
         try {
             $proc = Get-Process -Id $processId -ErrorAction SilentlyContinue
-            if ($proc) {
+            if ($proc -and $proc.ProcessName -eq "EXCEL") {
                 $proc.Kill()
             }
         } catch {}

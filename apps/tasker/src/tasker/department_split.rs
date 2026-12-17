@@ -208,12 +208,21 @@ fn test_department_split_uses_single_source_read_and_bulk_transfer() {
 
     // Verify thorough COM cleanup is performed.
     assert!(
-        src.contains("[System.Runtime.InteropServices.Marshal]::ReleaseComObject($TargetWB)"),
-        "Should release TargetWB"
+        src.contains("Reset-OpdReportOnce") && src.contains("$Worksheet.UsedRange"),
+        "Should reset the OPD worksheet once before processing all output groups"
     );
     assert!(
-        src.contains("[System.Runtime.InteropServices.Marshal]::ReleaseComObject($Workbook)"),
-        "Should release Master Workbook"
+        src.contains("$targetRowsMap.Keys | Sort-Object { $targetRowsMap[$_].Count }"),
+        "Should process department groups from smallest to largest"
+    );
+    assert!(
+        !src.contains("$TargetWB") && !src.contains("TargetWB"),
+        "The single-workbook implementation should not create a target workbook per department"
+    );
+    assert!(
+        src.contains("foreach ($comObj in @($CoverSheet, $destinationRange, $sourceRange, $Sheet, $Workbook))")
+            && src.contains("[System.Runtime.InteropServices.Marshal]::ReleaseComObject($comObj)"),
+        "Should release the master workbook and related COM objects"
     );
     assert!(
         src.contains("$Excel = $null"),
