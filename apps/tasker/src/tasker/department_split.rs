@@ -220,8 +220,9 @@ fn test_department_split_uses_single_source_read_and_bulk_transfer() {
         "The single-workbook implementation should not create a target workbook per department"
     );
     assert!(
-        src.contains("[System.Runtime.InteropServices.Marshal]::ReleaseComObject($Workbook)"),
-        "Should release Master Workbook"
+        src.contains("foreach ($comObj in @($CoverSheet, $destinationRange, $sourceRange, $Sheet, $Workbook))")
+            && src.contains("[System.Runtime.InteropServices.Marshal]::ReleaseComObject($comObj)"),
+        "Should release the master workbook and related COM objects"
     );
     assert!(
         src.contains("$Excel = $null"),
