@@ -553,7 +553,7 @@ fn build_users_csv(
         fields.insert(
             "collection.raw_detail_json".to_string(),
             detail
-                .map(|value| serde_json::to_string(value))
+                .map(serde_json::to_string)
                 .transpose()?
                 .unwrap_or_default(),
         );
