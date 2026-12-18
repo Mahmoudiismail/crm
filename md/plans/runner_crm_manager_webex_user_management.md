@@ -76,3 +76,32 @@
 - Backend commands use a versioned structured process contract and never pass secrets in command-line arguments.
 - User-management capabilities are exposed only where the underlying documented APIs and tenant permissions support them.
 - One feature branch and one PR contain the plan, code, tests, and operational documentation.
+
+## Phase 1 audit findings (repository inspection)
+
+### Existing process and UI infrastructure
+
+- Runner already has a local Tokio TCP HTTP server with explicit request-size limits, route dispatch, static JavaScript asset serving, and a process execution layer.
+- Existing external-app execution in `apps/runner/src/runner/engine/process.rs` captures stdout/stderr for task logs, but it does not provide a stdin request channel or parse a structured response. It must not be reused unchanged as the CRM Manager RPC transport.
+- Runner probes application manifests with `--manifest`; this is a separate discovery protocol and must remain unchanged.
+- CRM exposes a library crate (`crm_app`) as well as the existing `crm` binary. Its current CLI supports report fetching and a hidden `--manifest` path. CRM GUI user data retrieval already exists in `crm::gui_fetcher`, so Phase 2 must inspect and reuse its API client/auth flow rather than create another login path.
+- WXCC Handler currently exposes `config`, `auth`, and `data` command groups plus Runner's `--action` manifest interface. OAuth login opens the browser and completes through its existing loopback callback; that interactive path must remain intact.
+- WXCC Handler's current data API client is scoped to configured Cisco Contact Center API base URL and organization ID. It is not evidence that Webex People/licensing APIs or every provisioning operation are already implemented.
+- Runner's GUI assets are under `apps/runner/src/runner/assets/js/` (`api.js`, `common.js`, `forms.js`, `notifications.js`, `validation.js`). The shared layout currently loads Tailwind from a browser CDN. The Alpine conversion therefore needs a local vendored/bundled asset and a full view-by-view migration; adding Alpine only to the new page would not meet scope.
+
+### Contract implementation decision
+
+Add a dedicated backend process mode to each owning executable rather than changing the existing task-runner execution protocol:
+
+- Invocation: a fixed, non-secret command-line switch identifying the process mode; the JSON request itself is written to child stdin.
+- Request: one UTF-8 JSON document, bounded to 2 MiB, with `protocol_version: 1`, `request_id`, and a typed `operation` plus operation-specific `payload`.
+- Response: exactly one UTF-8 JSON document on stdout with `protocol_version: 1`, the same `request_id`, and either `ok: true` with typed `data`, or `ok: false` with a stable `error.code` and safe `error.message`.
+- Diagnostics: tracing/log output goes to stderr and configured log files only. The process mode must not print banners, progress, tokens, authorization codes, or raw API bodies to stdout.
+- Lifecycle: Runner enforces a bounded per-operation timeout, closes stdin after writing, drains stdout/stderr concurrently with independent output caps, checks exit status, validates the response envelope and request ID, and treats timeout/invalid response as an unknown outcome for mutations.
+- Security: operation names are allowlisted; reject unsupported protocol versions, malformed JSON, trailing extra documents, missing/oversized request IDs, and oversized payloads. Never put credentials or tokens in command-line arguments or response diagnostics.
+- Compatibility: keep existing CRM report CLI, WXCC subcommands, WXCC `--action`, and both applications' `--manifest` behavior unchanged. Existing interactive OAuth login is not converted into a non-interactive JSON operation.
+
+### Audit limitations / next verification
+
+- The current source inspection confirms CRM's GUI fetcher and WXCC's existing API client, but does not yet establish authoritative endpoint/payload/scope support for CRM user mutations, Webex People/licensing, or WxCC provisioning. Those operations remain gated on inspecting the exact existing request builders and official API contracts; no unsupported endpoint will be invented.
+- The contract above is the proposed Phase 1 implementation target. It is not yet implemented, and no backend or UI behavior has been changed by this audit.
