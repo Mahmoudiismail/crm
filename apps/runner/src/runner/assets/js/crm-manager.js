@@ -27,6 +27,11 @@ window.crmManager = function () {
         createForm: { full_name: "", email: "", assign_licenses: false, license_ids: [], provision_wxcc: false, site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "" },
         operationSteps: [],
         pendingWxccProvision: null,
+        selectedUserIds: [],
+        bulkEditOpen: false,
+        bulkTargetTab: "webex",
+        bulkResults: [],
+        bulkForm: { apply_first_name: false, first_name: "", apply_last_name: false, last_name: "", apply_display_name: false, display_name: "", apply_title: false, title: "", apply_site_id: false, site_id: "", apply_team_ids: false, team_ids: [], apply_skill_profile_id: false, skill_profile_id: "", apply_agent_profile_id: false, agent_profile_id: "", apply_multimedia_profile_id: false, multimedia_profile_id: "", apply_contact_center_enabled: false, contact_center_enabled: true, apply_agent_capabilities_enabled: false, agent_capabilities_enabled: true, apply_supervisor_capabilities_enabled: false, supervisor_capabilities_enabled: false },
         editForm: { user_id: "", first_name: "", last_name: "", display_name: "", title: "" },
         filters: { crm: "", webex: "", wxcc: "" },
 
@@ -242,6 +247,105 @@ window.crmManager = function () {
                 }
             } catch (error) {
                 this.operationError = error.message || "WxCC provisioning could not be completed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+
+        toggleAllVisible(checked) {
+            const ids = this.visibleUsers.map((user) => user.id || user.userId).filter(Boolean);
+            if (checked) {
+                this.selectedUserIds = Array.from(new Set([...this.selectedUserIds, ...ids]));
+            } else {
+                this.selectedUserIds = this.selectedUserIds.filter((id) => !ids.includes(id));
+            }
+        },
+
+        openBulkEdit() {
+            this.bulkTargetTab = this.activeTab;
+            this.bulkResults = [];
+            this.operationError = "";
+            this.bulkForm = {
+                apply_first_name: false, first_name: "",
+                apply_last_name: false, last_name: "",
+                apply_display_name: false, display_name: "",
+                apply_title: false, title: "",
+                apply_site_id: false, site_id: "",
+                apply_team_ids: false, team_ids: [],
+                apply_skill_profile_id: false, skill_profile_id: "",
+                apply_agent_profile_id: false, agent_profile_id: "",
+                apply_multimedia_profile_id: false, multimedia_profile_id: "",
+                apply_contact_center_enabled: false, contact_center_enabled: true,
+                apply_agent_capabilities_enabled: false, agent_capabilities_enabled: true,
+                apply_supervisor_capabilities_enabled: false, supervisor_capabilities_enabled: false,
+            };
+            this.bulkEditOpen = true;
+        },
+
+        async runBulkUpdate() {
+            const fields = this.bulkTargetTab === "webex"
+                ? ["first_name", "last_name", "display_name", "title"].filter((key) => this.bulkForm["apply_" + key] && String(this.bulkForm[key]).trim())
+                : ["site_id", "skill_profile_id", "agent_profile_id", "multimedia_profile_id", "team_ids", "contact_center_enabled", "agent_capabilities_enabled", "supervisor_capabilities_enabled"].filter((key) => this.bulkForm["apply_" + key]);
+            if (!fields.length) {
+                this.operationError = "Select at least one field and provide a value.";
+                return;
+            }
+            this.operationBusy = true;
+            this.operationError = "";
+            this.bulkResults = [];
+            const ids = [...this.selectedUserIds];
+            try {
+                for (const user_id of ids) {
+                    const payload = { user_id };
+                    for (const key of fields) {
+                        payload[key] = Array.isArray(this.bulkForm[key])
+                            ? [...this.bulkForm[key]]
+                            : this.bulkForm[key];
+                    }
+                    try {
+                        await this.sendMutation(
+                            this.bulkTargetTab === "webex" ? "/api/webex/users/update" : "/api/wxcc/users/update",
+                            payload
+                        );
+                        this.bulkResults.push({ user_id, status: "success", message: "" });
+                    } catch (error) {
+                        const message = error.message || "Update failed";
+                        this.bulkResults.push({
+                            user_id,
+                            status: message.toLowerCase().includes("unknown") ? "unknown" : "failed",
+                            message,
+                        });
+                    }
+                }
+                await this.refresh();
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        async bulkSetWebexStatus(active) {
+            this.operationBusy = true;
+            this.error = "";
+            const ids = [...this.selectedUserIds];
+            this.bulkResults = [];
+            try {
+                for (const user_id of ids) {
+                    try {
+                        await this.sendMutation("/api/webex/users/status", { user_id, active });
+                        this.bulkResults.push({ user_id, status: "success", message: "" });
+                    } catch (error) {
+                        const message = error.message || "Status update failed";
+                        this.bulkResults.push({
+                            user_id,
+                            status: message.toLowerCase().includes("unknown") ? "unknown" : "failed",
+                            message,
+                        });
+                    }
+                }
+                await this.refresh();
+                this.bulkTargetTab = "webex";
+                this.bulkEditOpen = true;
             } finally {
                 this.operationBusy = false;
             }
