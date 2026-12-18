@@ -198,12 +198,18 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
             }.await;
             match result {
                 Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
-                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id,
-                    "operation_failed",
-                    "Webex license assignment failed; refresh the user and license state before retrying",
+                Err(error) => {
+                    let unknown = error.to_string().contains("outcome_unknown");
+                    crm_tool::process_contract::ProcessResponse::failure(
+                        request.request_id,
+                        if unknown { "outcome_unknown" } else { "operation_failed" },
+                        if unknown {
+                            "Webex license assignment may have reached the service; read the user and license state before retrying"
+                        } else {
+                            "Webex license assignment failed; refresh the user and license state before retrying"
+                        },
                     )
-                },
+                }
             }
         }
 
