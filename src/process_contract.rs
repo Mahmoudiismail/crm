@@ -236,6 +236,18 @@ mod tests {
     }
 
     #[test]
+    fn rejects_invalid_request_ids_and_non_object_payloads() {
+        let mut request: ProcessRequest = serde_json::from_slice(&request_json()).unwrap();
+        request.request_id = "bad\nrequest".into();
+        assert_eq!(request.validate().unwrap_err().code, "invalid_request_id");
+        request.request_id = "x".repeat(MAX_REQUEST_ID_BYTES + 1);
+        assert_eq!(request.validate().unwrap_err().code, "invalid_request_id");
+        request.request_id = "req-123".into();
+        request.payload = json!([1, 2, 3]);
+        assert_eq!(request.validate().unwrap_err().code, "invalid_payload");
+    }
+
+    #[test]
     fn validates_response_shape_and_request_id() {
         let response = ProcessResponse::success("req-123", json!({"users": []}));
         assert!(response.validate("req-123").is_ok());
