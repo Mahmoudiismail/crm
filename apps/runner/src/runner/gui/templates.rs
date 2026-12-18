@@ -1476,6 +1476,7 @@ pub(crate) fn render_crm_manager_page() -> String {
       <p class="mt-2 text-sm text-gray-600">User: <span class="font-medium" x-text="licenseUserEmail"></span></p>
       <p class="mt-1 text-xs text-gray-500">Select license IDs from the current organization catalog. The API may return partial success (HTTP 206); verify the user's assigned licenses after the request.</p>
       <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <pre x-show="licenseResultText" x-text="licenseResultText" class="mt-3 max-h-36 overflow-auto rounded bg-gray-50 p-2 text-xs text-gray-700"></pre>
       <div class="mt-4 max-h-72 space-y-2 overflow-y-auto rounded border border-gray-200 p-3">
         <template x-for="license in webexLicenses" :key="license.id">
           <label class="flex items-start gap-3 text-sm">
