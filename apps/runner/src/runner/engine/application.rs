@@ -404,6 +404,65 @@ pub async fn run_external_app(
     timeout_seconds: u64,
 ) -> Result<()> {
     let resolved_executable = resolve_executable(&app.executable_path);
+    logger
+        .log(&format!(
+            "TARGET EXECUTABLE: name='{}' path='{}'",
+            app.name,
+            resolved_executable.display()
+        ))
+        .await;
+    if app.plugin_api_version.is_some() {
+        match tokio::process::Command::new(&resolved_executable)
+            .arg("--build-info")
+            .output()
+            .await
+        {
+            Ok(output) if output.status.success() => {
+                match serde_json::from_slice::<serde_json::Value>(&output.stdout) {
+                    Ok(metadata) => {
+                        let target_name = metadata
+                            .get("app_name")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("unreported");
+                        let target_commit = metadata
+                            .get("build_commit")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("unreported");
+                        logger
+                            .log(&format!(
+                                "TARGET BUILD METADATA: app_name={} build_commit={}",
+                                target_name, target_commit
+                            ))
+                            .await;
+                    }
+                    Err(error) => {
+                        logger
+                            .log(&format!(
+                                "TARGET BUILD METADATA probe returned invalid JSON for '{}': {}",
+                                app.name, error
+                            ))
+                            .await;
+                    }
+                }
+            }
+            Ok(output) => {
+                logger
+                    .log(&format!(
+                        "TARGET BUILD METADATA probe unavailable for '{}' (exit status {})",
+                        app.name, output.status
+                    ))
+                    .await;
+            }
+            Err(error) => {
+                logger
+                    .log(&format!(
+                        "TARGET BUILD METADATA probe could not start for '{}': {}",
+                        app.name, error
+                    ))
+                    .await;
+            }
+        }
+    }
     validate_process_plugin_compatibility(app, &resolved_executable).await?;
     let mut command = tokio::process::Command::new(&resolved_executable);
 
