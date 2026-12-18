@@ -35,6 +35,7 @@ pub async fn route_request(
         || route_path == "/api/webex/users/create"
         || route_path == "/api/webex/users/update"
         || route_path == "/api/webex/users/status"
+        || route_path == "/api/webex/users/licenses"
         || route_path == "/apps/create"
         || route_path.starts_with("/apps/update/")
         || route_path.starts_with("/apps/delete/")
@@ -182,6 +183,9 @@ pub async fn route_request(
     }
     if request.method == "POST" && route_path == "/api/webex/users/status" {
         return handle_api_webex_user_status(handle, &request.body).await;
+    }
+    if request.method == "POST" && route_path == "/api/webex/users/licenses" {
+        return handle_api_webex_user_licenses(handle, &request.body).await;
     }
     if request.method == "GET" && route_path == "/api/apps/list" {
         return handle_api_apps_list(handle).await;
