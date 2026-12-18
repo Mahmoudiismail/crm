@@ -140,14 +140,14 @@ jobs:
           targets: x86_64-pc-windows-msvc
           components: rustfmt
 
+      - name: Refresh Cargo.lock for workspace manifests
+        run: cargo metadata --format-version 1 > $null
+
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: rust-repo-windows
           cache-on-failure: true
-
-      - name: Refresh Cargo.lock for workspace manifests
-        run: cargo metadata --format-version 1 > $null
 
       - name: Format Rust files
         run: cargo fmt
