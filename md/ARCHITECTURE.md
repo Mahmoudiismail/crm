@@ -25,7 +25,7 @@ Runner tasks can contain multiple steps and actions. Sequential steps execute ac
 
 ### CRM
 
-CRM is a one-shot CLI worker. It authenticates against the configured CRM service, requests selected report types, downloads report payloads, and writes exports into the configured download directory. In GUI mode, its live process manifest obtains active Ticket/Lead status options from the CRM dropdown endpoint so Runner can expose status multi-selects; only selected status IDs are fetched. Ticket exports can be split into bounded date ranges and fetched concurrently; see [Fetcher](./FETCHER.md) and [Downloader](./DOWNLOADER.md).
+CRM is a one-shot CLI worker. It authenticates against the configured CRM service, requests selected report types, downloads report payloads, and writes exports into the configured download directory. Its hidden `--process-request` mode also owns the initial `crm-users-list` operation, reusing Cognito authentication, paginated `users` and `task/ticket/agent-profile` reads, and the existing user/profile merge logic. In GUI mode, its live process manifest obtains active Ticket/Lead status options from the CRM dropdown endpoint so Runner can expose status multi-selects; only selected status IDs are fetched. Ticket exports can be split into bounded date ranges and fetched concurrently; see [Fetcher](./FETCHER.md) and [Downloader](./DOWNLOADER.md).
 
 ### Yasweb
 
@@ -77,4 +77,4 @@ Each executable package can be built independently with `cargo build --release -
 
 The shared `crm_tool::process_contract` module defines the version-1 JSON envelope used by explicit backend process operations. Requests are supplied over stdin and responses are emitted as one JSON document on stdout; diagnostics belong on stderr or application log files. The shared types enforce protocol version, request ID, operation identifier, object payload, bounded request size, response correlation, and mutually exclusive success/error response shapes.
 
-This module currently provides protocol types and bounded parsing/serialization helpers. It does not yet activate a process mode in `crm.exe` or `wxcc_handler.exe`, nor does it change Runner process execution. Existing CLI and manifest behavior remains unchanged until those integrations are implemented.
+This module provides protocol types and bounded parsing/serialization helpers. CRM now exposes the initial read-only `crm-users-list` operation through its hidden process mode. WXCC Handler and Runner process transport integration remain pending. Existing CRM report CLI and manifest behavior remain unchanged.
