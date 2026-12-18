@@ -321,5 +321,9 @@ mod tests {
             content.contains("TASK INITIATED:"),
             "Content should contain the init headers"
         );
+        assert!(content.contains("LOG SESSION START"));
+        assert!(content.contains("build_commit"));
+        assert!(content.contains("app_name       = runner"));
+        assert!(content.contains("session_id"));
     }
 }
