@@ -1385,6 +1385,81 @@ pub async fn assign_webex_user_licenses(
 }
 
 
+
+fn next_webex_page(link_header: &str) -> Option<String> {
+    link_header.split(',').find_map(|part| {
+        let (url, relation) = part.trim().split_once(';')?;
+        if !relation.contains("rel=\"next\"") { return None; }
+        let url = url.trim().strip_prefix('<')?.strip_suffix('>')?;
+        let parsed = reqwest::Url::parse(url).ok()?;
+        (parsed.scheme() == "https"
+            && parsed.host_str() == Some("webexapis.com")
+            && parsed.path().starts_with("/v1/"))
+            .then(|| parsed.to_string())
+    })
+}
+
+/// Read an organization-wide Webex Admin catalog using its documented read scope.
+async fn collect_webex_admin_catalog(
+    config_path: &Path,
+    mut config: WxccConfig,
+    resource: &str,
+    required_scope: &str,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config.scopes.iter().any(|scope| scope == required_scope) {
+        bail!("Add {required_scope} to wxcc_config.json and authorize again");
+    }
+    if config.access_token.as_deref().unwrap_or_default().is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+    {
+        auth::refresh_token(config_path, config.clone()).await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config.access_token.as_deref().filter(|value| !value.is_empty())
+        .context("No Webex access token is available")?;
+    let mut next = Some(format!("https://webexapis.com/v1/{resource}?max=100"));
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build().context("Failed to create Webex Admin HTTP client")?;
+    let mut items = Vec::new();
+    let mut pages = 0usize;
+    while let Some(url) = next.take() {
+        if pages >= MAX_PAGES { bail!("Webex {resource} catalog exceeded the page limit"); }
+        let response = client.get(&url).bearer_auth(token)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send().await.context("Webex Admin catalog request failed")?
+            .error_for_status().context("Webex Admin catalog request was rejected")?;
+        let link = response.headers().get(reqwest::header::LINK)
+            .and_then(|value| value.to_str().ok()).map(str::to_string);
+        let body: Value = response.json().await
+            .context("Webex Admin catalog returned invalid JSON")?;
+        let page_items = body.get("items").and_then(Value::as_array)
+            .context("Webex Admin catalog response did not contain an items array")?;
+        items.extend(page_items.iter().cloned());
+        next = link.as_deref().and_then(next_webex_page);
+        pages += 1;
+    }
+    Ok(serde_json::json!({
+        "resource": resource,
+        "count": items.len(),
+        "items": items,
+    }))
+}
+
+pub async fn collect_webex_locations(config_path: &Path, config: WxccConfig) -> Result<Value> {
+    collect_webex_admin_catalog(config_path, config, "locations", "spark-admin:locations_read").await
+}
+
+pub async fn collect_webex_workspaces(config_path: &Path, config: WxccConfig) -> Result<Value> {
+    collect_webex_admin_catalog(config_path, config, "workspaces", "spark-admin:workspaces_read").await
+}
+
+pub async fn collect_webex_places(config_path: &Path, config: WxccConfig) -> Result<Value> {
+    collect_webex_admin_catalog(config_path, config, "places", "spark-admin:places_read").await
+}
+
 pub async fn collect_webex_licenses(
     config_path: &Path,
     mut config: WxccConfig,
