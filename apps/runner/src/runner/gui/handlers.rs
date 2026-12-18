@@ -1316,9 +1316,15 @@ pub(crate) async fn handle_api_webex_org_users(
             "error": {"code": error.code, "message": error.message}
         }).to_string()));
     }
-    Ok((200, "application/json", serde_json::json!({
+    let data = response.data.unwrap_or_else(|| serde_json::json!({}));
+    let status = if data.get("partial_success").and_then(serde_json::Value::as_bool) == Some(true) {
+        206
+    } else {
+        200
+    };
+    Ok((status, "application/json", serde_json::json!({
         "success": true,
-        "data": response.data.unwrap_or_else(|| serde_json::json!({}))
+        "data": data
     }).to_string()))
 }
 
