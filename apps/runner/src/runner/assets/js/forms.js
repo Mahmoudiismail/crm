@@ -629,36 +629,25 @@
               if (sdArgSel) sdArgSel.dataset.selectedArg = action && action.type === "external_app" ? (action.start_date_arg || "") : "";
               if (edArgSel) edArgSel.dataset.selectedArg = action && action.type === "external_app" ? (action.end_date_arg || "") : "";
 
-              if (sdModeSel) {
-                  sdModeSel.addEventListener("change", () => {
-                      if (sdModeSel.value === "fixed") {
-                          sdFixedInp.classList.remove("hidden");
-                          sdDynSel.classList.add("hidden");
-                      } else {
-                          sdFixedInp.classList.add("hidden");
-                          sdDynSel.classList.remove("hidden");
-                      }
-                      updateAppPreview(contentDiv);
-                  });
-              }
-
-              if (edModeSel) {
-                  edModeSel.addEventListener("change", () => {
-                      if (edModeSel.value === "fixed") {
-                          edFixedInp.classList.remove("hidden");
-                          edDynSel.classList.add("hidden");
-                      } else {
-                          edFixedInp.classList.add("hidden");
-                          edDynSel.classList.remove("hidden");
-                      }
-                      updateAppPreview(contentDiv);
-                  });
-              }
-
-              contentDiv.querySelectorAll("select, input").forEach(el => {
-                  el.addEventListener("change", () => updateAppPreview(contentDiv));
-                  el.addEventListener("input", () => updateAppPreview(contentDiv));
-              });
+              contentDiv.setAttribute("@change", "window.handleRunnerAppInput($event.target)");
+              contentDiv.setAttribute("@input", "window.handleRunnerAppInput($event.target)");
+              window.handleRunnerAppInput = function (element) {
+                  const container = element?.closest(".action-content");
+                  if (!container) return;
+                  if (element.matches(".app-start-date-mode")) {
+                      const fixed = container.querySelector(".app-start-date-fixed");
+                      const dynamic = container.querySelector(".app-start-date-dyn");
+                      fixed?.classList.toggle("hidden", element.value !== "fixed");
+                      dynamic?.classList.toggle("hidden", element.value === "fixed");
+                  }
+                  if (element.matches(".app-end-date-mode")) {
+                      const fixed = container.querySelector(".app-end-date-fixed");
+                      const dynamic = container.querySelector(".app-end-date-dyn");
+                      fixed?.classList.toggle("hidden", element.value !== "fixed");
+                      dynamic?.classList.toggle("hidden", element.value === "fixed");
+                  }
+                  updateAppPreview(container);
+              };
 
               setTimeout(() => updateAppPreview(contentDiv), 100);
 
