@@ -938,29 +938,84 @@ pub async fn get_wxcc_user(
 
 
 fn apply_wxcc_user_update(user: &mut Value, payload: &Value) -> Result<()> {
-let allowed = [
-    "user_id", "site_id", "team_ids", "skill_profile_id", "agent_profile_id",
-    "multimedia_profile_id", "contact_center_enabled", "agent_capabilities_enabled",
-    "supervisor_capabilities_enabled",
-];
-if let Some(key) = payload.as_object().and_then(|object| object.keys().find(|key| !allowed.contains(&key.as_str()))) {
-    bail!("Unsupported WxCC user update field: {key}");
-}
-if payload.as_object().is_none_or(|object| object.len() <= 1) {
-    bail!("At least one WxCC user assignment field is required");
-}
-if config.access_token.as_deref().unwrap_or_default().is_empty()
-    || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
-{
-    auth::refresh_token(config_path, config.clone()).await
-        .con    apply_wxcc_user_update(&mut user, payload)?;tact_center_enabled", "agent_capabilities_enabled",
+    let allowed = [
+        "user_id", "site_id", "team_ids", "skill_profile_id", "agent_profile_id",
+        "multimedia_profile_id", "contact_center_enabled", "agent_capabilities_enabled",
         "supervisor_capabilities_enabled",
     ];
-    if let Some(key) = payload.as_object().and_then(|object| object.keys().find(|key| !allowed.contains(&key.as_str()))) {
+    if let Some(key) = payload.as_object().and_then(|object| {
+        object.keys().find(|key| !allowed.contains(&key.as_str()))
+    }) {
         bail!("Unsupported WxCC user update field: {key}");
     }
     if payload.as_object().is_none_or(|object| object.len() <= 1) {
         bail!("At least one WxCC user assignment field is required");
+    }
+
+    for (source, target) in [
+        ("site_id", "siteId"),
+        ("skill_profile_id", "skillProfileId"),
+        ("agent_profile_id", "agentProfileId"),
+        ("multimedia_profile_id", "multimediaProfileId"),
+    ] {
+        if let Some(value) = payload.get(source) {
+            let value = value.as_str().context("WxCC profile and site IDs must be strings")?.trim();
+            if value.is_empty() {
+                bail!("{source} cannot be empty");
+            }
+            user[target] = Value::String(value.to_string());
+        }
+    }
+
+    if let Some(value) = payload.get("team_ids") {
+        let ids = value.as_array().context("team_ids must be an array")?
+            .iter()
+            .map(|item| item.as_str().map(str::to_string)
+                .context("Every team ID must be a string"))
+            .collect::<Result<Vec<_>>>()?;
+        if ids.iter().any(|id| id.trim().is_empty()) {
+            bail!("team_ids cannot contain empty values");
+        }
+        user["teamIds"] = serde_json::json!(ids);
+    }
+
+    for (source, target) in [
+        ("contact_center_enabled", "contactCenterEnabled"),
+        ("agent_capabilities_enabled", "agentCapabilitiesEnabled"),
+        ("supervisor_capabilities_enabled", "supervisorCapabilitiesEnabled"),
+    ] {
+        if let Some(value) = payload.get(source) {
+            user[target] = Value::Bool(
+                value.as_bool().context("WxCC capability fields must be booleans")?
+            );
+        }
+    }
+
+    if user.get("contactCenterEnabled").and_then(Value::as_bool) == Some(true)
+        && user.get("agentCapabilitiesEnabled").and_then(Value::as_bool) != Some(true)
+        && user.get("supervisorCapabilitiesEnabled").and_then(Value::as_bool) != Some(true)
+    {
+        bail!("Enabling Contact Center requires agent_capabilities_enabled or supervisor_capabilities_enabled to be true");
+    }
+    Ok(())
+}
+
+/// Update WxCC assignments using the full resource returned by Get User by ID.
+pub async fn update_wxcc_user(
+    config_path: &Path,
+    mut config: WxccConfig,
+    payload: &Value,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config.scopes.iter().any(|scope| scope == "cjp:config_write" || scope == "cjp:config") {
+        bail!("Add cjp:config_write to wxcc_config.json and authorize again");
+    }
+    let user_id = payload.get("user_id").and_then(Value::as_str).unwrap_or_default().trim();
+    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
+        bail!("A valid WxCC user ID is required");
+    }
+    if config.org_id.trim().is_empty() || config.api_base_url.trim().is_empty() {
+        bail!("org_id and api_base_url must be configured before WxCC user operations");
     }
     if config.access_token.as_deref().unwrap_or_default().is_empty()
         || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
@@ -972,45 +1027,7 @@ if config.access_token.as_deref().unwrap_or_default().is_empty()
     let api = ApiClient::new(&config)?;
     let encoded_user_id = urlencoding::encode(user_id);
     let mut user = api.get(&format!("user/{encoded_user_id}")).await?;
-
-    for (source, target) in [
-        ("site_id", "siteId"),
-        ("skill_profile_id", "skillProfileId"),
-        ("agent_profile_id", "agentProfileId"),
-        ("multimedia_profile_id", "multimediaProfileId"),
-    ] {
-        if let Some(value) = payload.get(source) {
-            let value = value.as_str().context("WxCC profile and site IDs must be strings")?.trim();
-            if value.is_empty() { bail!("{source} cannot be empty"); }
-            user[target] = Value::String(value.to_string());
-        }
-    }
-    if let Some(value) = payload.get("team_ids") {
-        let ids = value.as_array().context("team_ids must be an array")?
-            .iter().map(|item| item.as_str().map(str::to_string)
-                .context("Every team ID must be a string"))
-            .collect::<Result<Vec<_>>>()?;
-        if ids.iter().any(|id| id.trim().is_empty()) {
-            bail!("team_ids cannot contain empty values");
-        }
-        user["teamIds"] = serde_json::json!(ids);
-    }
-    for (source, target) in [
-        ("contact_center_enabled", "contactCenterEnabled"),
-        ("agent_capabilities_enabled", "agentCapabilitiesEnabled"),
-        ("supervisor_capabilities_enabled", "supervisorCapabilitiesEnabled"),
-    ] {
-        if let Some(value) = payload.get(source) {
-            user[target] = Value::Bool(value.as_bool().context("WxCC capability fields must be booleans")?);
-        }
-    }
-    if user.get("contactCenterEnabled").and_then(Value::as_bool) == Some(true)
-        && user.get("agentCapabilitiesEnabled").and_then(Value::as_bool) != Some(true)
-        && user.get("supervisorCapabilitiesEnabled").and_then(Value::as_bool) != Some(true)
-    {
-        bail!("Enabling Contact Center requires agent_capabilities_enabled or supervisor_capabilities_enabled to be true");
-    }
-
+    apply_wxcc_user_update(&mut user, payload)?;
     let updated = api.put(&format!("user/{encoded_user_id}"), &user).await?;
     Ok(serde_json::json!({
         "updated": true,
