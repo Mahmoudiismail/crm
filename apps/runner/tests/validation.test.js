@@ -100,7 +100,7 @@ test("Runner UI interaction is Alpine-driven", () => {
         fs.readFileSync(path.join(runnerRoot, "assets/js", name), "utf8"),
     );
 
-    assert.match(template, /x-data="runnerShell\(\)"/);
+    assert.match(shell, /x-data="runnerShell\(\)"/);
     assert.match(template, /x-data="crmManager\(\)"/);
     assert.match(template, /@submit\.prevent=/);
     assert.match(template, /@click=/);
