@@ -108,9 +108,9 @@ Current allowlisted operations:
 - `webex-locations-list`: reads `GET /v1/locations`; requires `spark-admin:locations_read`.
 - `webex-workspaces-list`: reads `GET /v1/workspaces`; requires `spark-admin:workspaces_read`.
 - `webex-places-list`: reads `GET /v1/places`; requires `spark-admin:places_read`.
-- `webex-user-create`: creates an organization identity through SCIM 2.0 after checking for an existing username. Requires `Identity:SCIM`.
-- `webex-user-update`: partially updates SCIM first name, last name, display name, and title. Requires `Identity:SCIM`.
-- `webex-user-status`: activates/deactivates a SCIM organization identity through the `active` attribute. Requires `Identity:SCIM`.
+- `webex-user-create`: creates an organization identity through SCIM 2.0 after checking for an existing username. Requires `identity:people_rw`.
+- `webex-user-update`: partially updates SCIM first name, last name, display name, and title. Requires `identity:people_rw`.
+- `webex-user-status`: activates/deactivates a SCIM organization identity through the `active` attribute. Requires `identity:people_rw`.
 - `webex-user-licenses-assign`: assigns one or more existing license IDs to an existing user through `PATCH /v1/licenses/users`. Requires `spark-admin:people_write` and `spark-admin:licenses_read`; HTTP 206 is returned as partial success.
 - `wxcc-user-get`: retrieves the complete WxCC user resource by ID.
 - `wxcc-user-update`: reads and then PUTs the complete WxCC user resource with selected site/team/skill profile/desktop profile/multimedia profile and capability changes. Requires `cjp:config_write` (or `cjp:config`).
