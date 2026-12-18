@@ -202,6 +202,11 @@ function Invoke-DiagnosticRun {
         elapsed_seconds = [Math]::Round(($endedUtc - $startedUtc).TotalSeconds, 3)
         exit_code = $exitCode
         executable = $exe
+        build_commit = $buildInfo.build_commit
+        build_time_utc = $buildInfo.build_time_utc
+        build_profile = $buildInfo.build_profile
+        build_target = $buildInfo.build_target
+        build_dirty = $buildInfo.build_dirty
         config_source = $config
         file_log_level = "TRACE"
         console_log_level = "TRACE"
