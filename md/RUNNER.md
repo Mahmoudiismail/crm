@@ -6,6 +6,9 @@ Runner accepts `--config <PATH>` to select its configuration file instead of the
 
 Runner writes a redacted configuration snapshot into `runner.log` at startup. If `runner.log` is moved or deleted while Runner is running, the next log event recreates it and writes the snapshot again. Sensitive values whose keys indicate passwords, tokens, secrets, credentials, authorization, or API keys are redacted.
 
+CRM Manager has a separate append-only diagnostic log at `logs/crm_manager.log` beside the Runner executable. It records CRM Manager page/API requests with UTC timestamps, HTTP status, duration, outcome and safe error codes. Webex/WxCC backend operations additionally record operation start/completion/failure, elapsed time, executable name and returned item counts when available. The log begins with the shared build/session metadata header (full build commit, profile, target, session ID, process ID and UTC start time). It is created automatically on first CRM Manager activity. Request bodies, authorization headers, tokens, passwords and user records are not written to this log. `runner.log` remains the general Runner and scheduler log.
+
+
 The Runner GUI provides an interface to configure tasks, applications, and pipelines. It is accessible via HTTP according to `gui_host` and `gui_port` inside the selected Runner configuration file (default `runner_config.json`).
 
 ## Application Config Selection

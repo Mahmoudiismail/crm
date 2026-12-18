@@ -26,6 +26,12 @@ jobs:
           targets: x86_64-pc-windows-msvc
           components: rustfmt
 
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-repo-windows
+          cache-on-failure: true
+
       - name: Format Rust files
         run: cargo fmt
 

@@ -16,6 +16,144 @@ pub async fn route_request(
     request: &HttpRequest,
     handle: &RunnerHandle,
 ) -> Result<(u16, &'static str, String)> {
+    let (route_path, _) = split_path_and_query(&request.path);
+    if !is_crm_manager_route(route_path) {
+        return route_request_inner(request, handle).await;
+    }
+
+    let logged_path = if route_path.starts_with("/api/wxcc/users/") {
+        "/api/wxcc/users/{user_id}"
+    } else {
+        route_path
+    };
+    let started = std::time::Instant::now();
+    let result = route_request_inner(request, handle).await;
+    let elapsed_ms = started.elapsed().as_millis();
+    match &result {
+        Ok((status, _, body)) => {
+            let error_code = serde_json::from_str::<serde_json::Value>(body)
+                .ok()
+                .and_then(|value| value.get("error")?.get("code")?.as_str().map(str::to_owned));
+            let outcome = if *status >= 500 {
+                "error"
+            } else if *status >= 400 {
+                "rejected"
+            } else {
+                "success"
+            };
+            write_crm_manager_log(serde_json::json!({
+                "event": "http_request",
+                "method": request.method,
+                "path": logged_path,
+                "status": status,
+                "outcome": outcome,
+                "duration_ms": elapsed_ms,
+                "error_code": error_code
+            }))
+            .await;
+        }
+        Err(_error) => {
+            write_crm_manager_log(serde_json::json!({
+                "event": "http_request",
+                "method": request.method,
+                "path": logged_path,
+                "status": 500,
+                "outcome": "internal_error",
+                "duration_ms": elapsed_ms,
+                "error": "request handler failed"
+            }))
+            .await;
+        }
+    }
+    result
+}
+
+fn is_crm_manager_route(path: &str) -> bool {
+    path == "/crm-manager"
+        || path.starts_with("/api/crm/")
+        || path.starts_with("/api/webex/")
+        || path.starts_with("/api/wxcc/")
+}
+
+pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
+    static LOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    static SESSION_HEADER_WRITTEN: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
+    let _guard = LOG_LOCK.lock().await;
+    let Ok(directory) = crm_tool::utils::executable_dir() else {
+        tracing::error!("CRM Manager log: could not resolve executable directory");
+        return;
+    };
+    let log_dir = directory.join("logs");
+    if let Err(error) = tokio::fs::create_dir_all(&log_dir).await {
+        tracing::error!(%error, "CRM Manager log: could not create log directory");
+        return;
+    }
+    let path = log_dir.join("crm_manager.log");
+    let file_is_new = !tokio::fs::try_exists(&path).await.unwrap_or(false);
+
+    if let Some(object) = event.as_object_mut() {
+        object.insert(
+            "timestamp_utc".to_string(),
+            serde_json::Value::String(chrono::Utc::now().to_rfc3339()),
+        );
+        object.insert(
+            "app_name".to_string(),
+            serde_json::Value::String("crm_manager".to_string()),
+        );
+        object.insert(
+            "build_commit".to_string(),
+            serde_json::Value::String(crm_tool::utils::build_metadata().commit_sha.to_string()),
+        );
+        object.insert(
+            "session_id".to_string(),
+            serde_json::Value::String(crm_tool::utils::process_session_id().to_string()),
+        );
+        object.insert(
+            "process_id".to_string(),
+            serde_json::json!(std::process::id()),
+        );
+    }
+    let mut line = match serde_json::to_vec(&event) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::error!(%error, "CRM Manager log: could not serialize event");
+            return;
+        }
+    };
+    line.push(b'\n');
+
+    let mut file = match tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .await
+    {
+        Ok(file) => file,
+        Err(error) => {
+            tracing::error!(%error, "CRM Manager log: could not open file");
+            return;
+        }
+    };
+    if file_is_new || !SESSION_HEADER_WRITTEN.load(std::sync::atomic::Ordering::Acquire) {
+        let header = crm_tool::utils::log_metadata_header("crm_manager");
+        if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, header.as_bytes()).await
+        {
+            tracing::error!(%error, "CRM Manager log: could not write metadata header");
+            return;
+        }
+        SESSION_HEADER_WRITTEN.store(true, std::sync::atomic::Ordering::Release);
+    }
+    if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, &line).await {
+        tracing::error!(%error, "CRM Manager log: append failed");
+    }
+}
+
+async fn route_request_inner(
+    request: &HttpRequest,
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
     let (route_path, query_string) = split_path_and_query(&request.path);
     let query = parse_query_string(query_string);
 
@@ -324,4 +462,19 @@ pub async fn route_request(
         "text/html; charset=utf-8",
         render_error_page("Not found", route_path),
     ))
+}
+
+#[cfg(test)]
+mod crm_manager_logging_tests {
+    use super::is_crm_manager_route;
+
+    #[test]
+    fn crm_manager_api_routes_are_logged_without_capturing_other_runner_routes() {
+        assert!(is_crm_manager_route("/crm-manager"));
+        assert!(is_crm_manager_route("/api/webex/places"));
+        assert!(is_crm_manager_route("/api/crm/users"));
+        assert!(is_crm_manager_route("/api/wxcc/inventory"));
+        assert!(!is_crm_manager_route("/tasks"));
+        assert!(!is_crm_manager_route("/api/tasks/preview"));
+    }
 }
