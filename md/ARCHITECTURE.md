@@ -72,3 +72,9 @@ Managed PowerShell templates are maintained as source files and embedded at buil
 See [Build and Release](./BUILD.md) for package-specific CI selection, local build commands, and Windows release verification.
 
 Each executable package can be built independently with `cargo build --release -p <package>`. The release workflow accepts one package, a comma-separated selection, or all, while preserving executable filenames in the ZIP. Updating Tasker does not require rebuilding or replacing runner.exe; the two remain separate processes. CRM Updater applies only configured executables present in an update ZIP, leaving omitted applications untouched. The shared crm_tool library is rebuilt only as a dependency of the selected package.
+
+## Backend process request/response protocol
+
+The shared `crm_tool::process_contract` module defines the version-1 JSON envelope used by explicit backend process operations. Requests are supplied over stdin and responses are emitted as one JSON document on stdout; diagnostics belong on stderr or application log files. The shared types enforce protocol version, request ID, operation identifier, object payload, bounded request size, response correlation, and mutually exclusive success/error response shapes.
+
+This module currently provides protocol types and bounded parsing/serialization helpers. It does not yet activate a process mode in `crm.exe` or `wxcc_handler.exe`, nor does it change Runner process execution. Existing CLI and manifest behavior remains unchanged until those integrations are implemented.
