@@ -196,7 +196,7 @@ window.crmManager = function () {
                 this.licenseResultText = JSON.stringify(result.response || {}, null, 2);
                 this.error = result.partial_success
                     ? "Webex license assignment partially succeeded (HTTP 206). Review the response and verify the user's licenses."
-                    : "Webex license assignment request accepted. Verify the user's licenses in the refreshed user record.";
+                    : "Webex license assignment request accepted. Verify the assigned licenses in Control Hub; the catalog refresh does not confirm per-user assignment.";
                 this.licenseOpen = Boolean(result.partial_success);
             } catch (error) {
                 this.operationUnknown = Boolean(error.outcomeUnknown);
@@ -429,7 +429,7 @@ window.crmManager = function () {
                     this.licenseResultText = JSON.stringify(licenseResult.response || {}, null, 2);
                     this.addOperationStep(
                         "Webex license assignment",
-                        licenseResult.partial_success ? "partial (HTTP 206)" : "success"
+                        licenseResult.partial_success ? "partial (HTTP 206)" : "accepted; verify"
                     );
                     if (licenseResult.partial_success) {
                         this.operationError = "License assignment partially succeeded. Review the response and verify the user's licenses before continuing.";
@@ -467,6 +467,11 @@ window.crmManager = function () {
                 }
 
                 await this.refresh();
+                this.error = this.createForm.provision_wxcc
+                    ? "Webex identity and WxCC provisioning steps completed."
+                    : (this.createForm.assign_licenses
+                        ? "Webex identity created; license assignment was accepted. Verify the assigned licenses in Control Hub."
+                        : "Webex organization identity created.");
                 this.createOpen = false;
             } catch (error) {
                 this.operationUnknown = Boolean(error.outcomeUnknown);
