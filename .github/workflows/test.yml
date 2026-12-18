@@ -140,6 +140,12 @@ jobs:
           targets: x86_64-pc-windows-msvc
           components: rustfmt
 
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-repo-windows
+          cache-on-failure: true
+
       - name: Refresh Cargo.lock for workspace manifests
         run: cargo metadata --format-version 1 > $null
 
@@ -194,8 +200,6 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: rust-repo-windows
-          key: clippy
-          save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
           cache-on-failure: true
 
       - name: Run clippy
@@ -230,8 +234,6 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: rust-repo-windows
-          key: test
-          save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
           cache-on-failure: true
 
       - name: Run package tests
