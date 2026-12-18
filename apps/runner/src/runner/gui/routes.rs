@@ -194,6 +194,16 @@ pub async fn route_request(
         let app_id = query.get("app_id").map(|s| s.as_str()).unwrap_or("");
         return handle_api_apps_manifest(handle, app_id).await;
     }
+    if request.method == "GET" && route_path == "/assets/js/alpine.min.js" {
+        return Ok((200, "application/javascript", {
+            let script_path = crm_tool::script_manager::ScriptManager::new().get_or_create_script(
+                "Runner",
+                "alpine.min.js",
+                include_str!("../assets/js/alpine.min.js"),
+            )?;
+            std::fs::read_to_string(&script_path)?
+        }));
+    }
     if request.method == "GET" && route_path == "/assets/js/crm-manager.js" {
         return Ok((200, "application/javascript", {
             let script_path = crm_tool::script_manager::ScriptManager::new().get_or_create_script(
