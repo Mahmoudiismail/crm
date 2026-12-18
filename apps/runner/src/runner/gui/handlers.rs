@@ -1632,7 +1632,7 @@ pub(crate) async fn handle_api_webex_user_create(
     handle: &RunnerHandle,
     body: &str,
 ) -> Result<(u16, &'static str, String)> {
-    let payload: serde_json::Value = match serde_json::from_str(body) {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
         Ok(value) if value.is_object() => value,
         _ => return Ok((400, "application/json", serde_json::json!({
             "success": false, "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
@@ -1645,7 +1645,7 @@ pub(crate) async fn handle_api_webex_user_update(
     handle: &RunnerHandle,
     body: &str,
 ) -> Result<(u16, &'static str, String)> {
-    let payload: serde_json::Value = match serde_json::from_str(body) {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
         Ok(value) if value.is_object() => value,
         _ => return Ok((400, "application/json", serde_json::json!({
             "success": false, "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
@@ -1658,7 +1658,7 @@ pub(crate) async fn handle_api_webex_user_status(
     handle: &RunnerHandle,
     body: &str,
 ) -> Result<(u16, &'static str, String)> {
-    let payload: serde_json::Value = match serde_json::from_str(body) {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
         Ok(value) if value.is_object() => value,
         _ => return Ok((400, "application/json", serde_json::json!({
             "success": false, "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
@@ -1671,7 +1671,7 @@ pub(crate) async fn handle_api_webex_user_licenses(
     handle: &RunnerHandle,
     body: &str,
 ) -> Result<(u16, &'static str, String)> {
-    let payload: serde_json::Value = match serde_json::from_str(body) {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
         Ok(value) if value.is_object() => value,
         _ => return Ok((400, "application/json", serde_json::json!({
             "success": false,
@@ -1710,7 +1710,7 @@ pub(crate) async fn handle_api_wxcc_user_update(
     handle: &RunnerHandle,
     body: &str,
 ) -> Result<(u16, &'static str, String)> {
-    let payload: serde_json::Value = match serde_json::from_str(body) {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
         Ok(value) if value.is_object() => value,
         _ => return Ok((400, "application/json", serde_json::json!({
             "success": false,
