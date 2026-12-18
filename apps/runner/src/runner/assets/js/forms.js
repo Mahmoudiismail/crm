@@ -1146,20 +1146,39 @@
         }
         updatePeriodizationVisibility();
       };
-      if (startArgSelect) startArgSelect.addEventListener("change", () => {
-        updateMappedDateArguments();
-        updateAppPreview(actionContent);
-      });
-      if (endArgSelect) endArgSelect.addEventListener("change", () => {
-        updateMappedDateArguments();
-        updateAppPreview(actionContent);
-      });
+      dynamicInputs.__updateMappedDateArguments = updateMappedDateArguments;
+      dynamicInputs.setAttribute("@change", "window.handleRunnerManifestInput($el)");
+      dynamicInputs.setAttribute("@input", "window.handleRunnerManifestInput($el)");
+      dynamicInputs.setAttribute("@click", "window.handleRunnerMultilist($event.target)");
+      if (startArgSelect) startArgSelect.setAttribute("@change", "window.handleRunnerDateArgChange($el)");
+      if (endArgSelect) endArgSelect.setAttribute("@change", "window.handleRunnerDateArgChange($el)");
+      window.handleRunnerDateArgChange = function (element) {
+        const editor = element?.closest(".action-editor");
+        const dynamic = editor?.querySelector(".app-dynamic-inputs");
+        dynamic?.__updateMappedDateArguments?.();
+        if (editor) updateAppPreview(editor);
+      };
+      window.handleRunnerManifestInput = function (element) {
+        const dynamic = element?.closest(".app-dynamic-inputs");
+        const editor = dynamic?.closest(".action-editor");
+        dynamic?.__evaluateDependencies?.();
+        if (editor) updateAppPreview(editor);
+      };
+      window.handleRunnerMultilist = function (element) {
+        const button = element?.closest("button[data-multilist-action]");
+        if (!button) return;
+        const dynamic = button.closest(".app-dynamic-inputs");
+        const listName = button.dataset.multilistName;
+        const shouldSelect = button.dataset.multilistAction === "select-all";
+        const checkboxes = Array.from(dynamic?.querySelectorAll("input[data-multilist]") || [])
+          .filter((input) => input.dataset.multilist === listName);
+        checkboxes.forEach((checkbox) => { checkbox.checked = shouldSelect; });
+        if (checkboxes.length > 0) {
+          checkboxes[0].dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      };
       updateMappedDateArguments();
-      if (actionContent) {
-        dynamicInputs.onchange = () => updateAppPreview(actionContent);
-        dynamicInputs.oninput = () => updateAppPreview(actionContent);
-        updateAppPreview(actionContent);
-      }
+      if (actionContent) updateAppPreview(actionContent);
 
       function evaluateDependencies() {
         const containers = dynamicInputs.querySelectorAll(".arg-container[data-depends]");
@@ -1216,29 +1235,7 @@
         updatePeriodizationVisibility();
       }
 
-      const inputs = dynamicInputs.querySelectorAll(
-        "input[data-arg-name], select[data-arg-name], input[type='radio']",
-      );
-      inputs.forEach((input) => {
-        input.addEventListener("change", evaluateDependencies);
-        input.addEventListener("input", evaluateDependencies);
-      });
-
-      dynamicInputs.querySelectorAll("button[data-multilist-action]").forEach((button) => {
-        button.addEventListener("click", () => {
-          const listName = button.dataset.multilistName;
-          const shouldSelect = button.dataset.multilistAction === "select-all";
-          const checkboxes = Array.from(
-            dynamicInputs.querySelectorAll("input[data-multilist]"),
-          ).filter((input) => input.dataset.multilist === listName);
-          checkboxes.forEach((checkbox) => {
-            checkbox.checked = shouldSelect;
-          });
-          if (checkboxes.length > 0) {
-            checkboxes[0].dispatchEvent(new Event("change", { bubbles: true }));
-          }
-        });
-      });
+      dynamicInputs.__evaluateDependencies = evaluateDependencies;
       evaluateDependencies();
     } catch (e) {
       console.error("Failed to load app manifest", e);
