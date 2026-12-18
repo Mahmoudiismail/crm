@@ -2105,6 +2105,17 @@ mod wxcc_user_update_tests {
     use super::*;
 
     #[test]
+    fn webex_next_page_parser_accepts_only_official_https_host() {
+        assert_eq!(
+            next_webex_page("<https://webexapis.com/v1/locations?max=100&after=abc>; rel=\"next\""),
+            Some("https://webexapis.com/v1/locations?max=100&after=abc".to_string())
+        );
+        assert!(next_webex_page("<https://attacker.example/v1/locations>; rel=\"next\"").is_none());
+        assert!(next_webex_page("<http://webexapis.com/v1/locations>; rel=\"next\"").is_none());
+        assert!(next_webex_page("<https://webexapis.com/v1/locations>; rel=\"prev\"").is_none());
+    }
+
+    #[test]
     fn wxcc_user_update_preserves_unselected_resource_fields() {
         let mut user = serde_json::json!({
             "id": "user-1",
