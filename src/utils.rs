@@ -1388,6 +1388,27 @@ mod reopen_log_file_tests {
     use std::io::Write;
 
     #[test]
+    fn process_session_id_is_stable_and_metadata_contains_full_build_identity() {
+        let first = super::process_session_id();
+        let second = super::process_session_id();
+        assert_eq!(first, second);
+        let build = super::build_metadata();
+        assert!(matches!(build.commit_sha.len(), 40 | 64));
+        assert!(build.commit_sha.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        let header = super::log_metadata_header("runner");
+        assert!(header.contains("app_name       = runner"));
+        assert!(header.contains(build.commit_sha));
+        assert!(header.contains(first));
+        assert!(header.contains("process_id"));
+    }
+
+    #[test]
+    fn tasker_log_filename_uses_tasker_application_identity() {
+        let header = super::log_metadata_header("task_csv_analysis");
+        assert!(header.contains("app_name       = tasker"));
+    }
+
+    #[test]
     fn recreates_moved_log_and_repeats_recovery_header() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("runner.log");
@@ -1395,6 +1416,7 @@ mod reopen_log_file_tests {
         let mut writer = ReopenLogFile {
             path: path.clone(),
             file: None,
+            metadata_header: super::log_metadata_header("runner"),
             recovery_header: r#"{"tasks":[]}"#.to_string(),
         };
 
@@ -1406,8 +1428,12 @@ mod reopen_log_file_tests {
 
         let archived = std::fs::read_to_string(moved).unwrap();
         let recreated = std::fs::read_to_string(path).unwrap();
+        assert!(archived.contains("LOG SESSION START"));
+        assert!(archived.contains("build_commit"));
         assert!(archived.contains("RUNNER CONFIG SNAPSHOT"));
         assert!(archived.contains("first event"));
+        assert!(recreated.contains("LOG SESSION START"));
+        assert!(recreated.contains("build_commit"));
         assert!(recreated.contains("RUNNER CONFIG SNAPSHOT"));
         assert!(recreated.contains(r#"{"tasks":[]}"#));
         assert!(recreated.contains("second event"));
