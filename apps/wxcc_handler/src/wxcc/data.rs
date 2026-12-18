@@ -79,7 +79,7 @@ impl ApiClient {
                 .is_some_and(|id| !id.is_empty() && !id.contains('/') && !id.chars().any(char::is_control))
         });
         if !is_v2 && !is_resource_get {
-            bail!("Only Webex Contact Center v2 APIs and Skill Profile Get-by-ID are allowed (got {path})");
+            bail!("Only documented Webex Contact Center v2 list and supported resource detail paths are allowed (got {path})");
         }
         Ok(format!(
             "{}/organization/{}/{}",
@@ -933,7 +933,7 @@ pub async fn get_wxcc_user(
         config = WxccConfig::load(&config_path.to_string_lossy())?;
     }
     let api = ApiClient::new(&config)?;
-    api.get(&format!("user/{user_id}")).await
+    api.get(&format!("user/{}", urlencoding::encode(user_id))).await
 }
 
 /// Update WxCC assignments using the full resource returned by Get User by ID.
@@ -972,7 +972,8 @@ pub async fn update_wxcc_user(
         config = WxccConfig::load(&config_path.to_string_lossy())?;
     }
     let api = ApiClient::new(&config)?;
-    let mut user = api.get(&format!("user/{user_id}")).await?;
+    let encoded_user_id = urlencoding::encode(user_id);
+    let mut user = api.get(&format!("user/{encoded_user_id}")).await?;
 
     for (source, target) in [
         ("site_id", "siteId"),
@@ -1012,7 +1013,7 @@ pub async fn update_wxcc_user(
         bail!("Enabling Contact Center requires agent_capabilities_enabled or supervisor_capabilities_enabled to be true");
     }
 
-    let updated = api.put(&format!("user/{user_id}"), &user).await?;
+    let updated = api.put(&format!("user/{encoded_user_id}"), &user).await?;
     Ok(serde_json::json!({
         "updated": true,
         "user_id": user_id,
@@ -1777,6 +1778,29 @@ mod tests {
         assert!(api.endpoint("v1/skill-profile/profile-1").is_err());
         assert!(api.endpoint("skill-profile").is_err());
         assert!(api.endpoint("skill-profile/profile-1/extra").is_err());
+    }
+
+
+    #[test]
+    fn supported_wxcc_user_and_profile_detail_paths_are_allowed() {
+        let api = ApiClient {
+            client: reqwest::Client::new(),
+            base_url: "https://api.wxcc-us1.cisco.com".into(),
+            org_id: "org-1".into(),
+            access_token: "token".into(),
+        };
+        for path in [
+            "user/user-1",
+            "agent-profile/agent-profile-1",
+            "multimedia-profile/multimedia-profile-1",
+            "skill-profile/skill-profile-1",
+            "v2/agent-profile",
+            "v2/multimedia-profile",
+        ] {
+            assert!(api.endpoint(path).is_ok(), "expected {path} to be allowed");
+        }
+        assert!(api.endpoint("user/user-1/extra").is_err());
+        assert!(api.endpoint("user/").is_err());
     }
 
     #[test]
