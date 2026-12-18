@@ -1500,6 +1500,34 @@ pub(crate) async fn handle_api_webex_user_licenses(
     run_wxcc_user_mutation(handle, "webex-user-licenses-assign", payload).await
 }
 
+
+pub(crate) async fn handle_api_wxcc_user_get(
+    handle: &RunnerHandle, user_id: &str,
+) -> Result<(u16, &'static str, String)> {
+    if user_id.trim().is_empty() || user_id.contains('/') {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "invalid_user_id", "message": "A valid WxCC user ID is required."}
+        }).to_string()));
+    }
+    run_wxcc_user_mutation(handle, "wxcc-user-get", serde_json::json!({
+        "user_id": user_id
+    })).await
+}
+
+pub(crate) async fn handle_api_wxcc_user_update(
+    handle: &RunnerHandle, body: &str,
+) -> Result<(u16, &'static str, String)> {
+    let payload: serde_json::Value = match serde_json::from_str(body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
+        }).to_string())),
+    };
+    run_wxcc_user_mutation(handle, "wxcc-user-update", payload).await
+}
+
 pub(crate) async fn handle_api_apps_list(
     handle: &RunnerHandle,
 ) -> Result<(u16, &'static str, String)> {
