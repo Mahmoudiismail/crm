@@ -1436,11 +1436,12 @@ async fn run_wxcc_user_mutation(
     if !response.ok {
         let error = response.error.unwrap_or(crm_tool::process_contract::ProcessError {
             code: "backend_operation_failed".to_string(),
-            message: "Webex user operation failed".to_string(),
+            message: "Backend user operation failed".to_string(),
         });
+        let outcome_unknown = error.code == "outcome_unknown";
         return Ok((502, "application/json", serde_json::json!({
             "success": false,
-            "outcome_unknown": false,
+            "outcome_unknown": outcome_unknown,
             "error": {"code": error.code, "message": error.message}
         }).to_string()));
     }
