@@ -867,6 +867,74 @@ pub async fn collect_inventory(
     }))
 }
 
+
+/// List all Webex organization identities through the official SCIM 2.0 Users endpoint.
+/// This is deliberately separate from the WxCC Contact Center agent inventory.
+pub async fn collect_webex_org_users(
+    config_path: &Path,
+    mut config: WxccConfig,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config.scopes.iter().any(|scope| scope == "Identity:SCIM") {
+        bail!("Add the exact Identity:SCIM scope to wxcc_config.json and authorize again");
+    }
+    if config.org_id.trim().is_empty() {
+        bail!("org_id must be configured before Webex organization user inventory");
+    }
+    let now = Utc::now().timestamp();
+    if config.access_token.as_deref().unwrap_or_default().is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config.access_token.as_deref()
+        .filter(|token| !token.is_empty())
+        .context("No Webex access token is available")?;
+    let org_id = urlencoding::encode(config.org_id.trim());
+    let base = format!("https://webexapis.com/identity/scim/{org_id}/v2/Users");
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .context("Failed to create Webex SCIM HTTP client")?;
+    let mut users = Vec::new();
+    let mut start_index = 1usize;
+    const PAGE_SIZE: usize = 100;
+    const MAX_PAGES: usize = 10_000;
+    let mut total_results = None;
+    for _ in 0..MAX_PAGES {
+        let response = client.get(&base)
+            .query(&[("startIndex", start_index), ("count", PAGE_SIZE)])
+            .bearer_auth(token)
+            .header(reqwest::header::ACCEPT, "application/scim+json")
+            .send().await
+            .context("Webex SCIM user list request failed")?
+            .error_for_status()
+            .context("Webex SCIM user list request was rejected")?;
+        let page: Value = response.json().await
+            .context("Webex SCIM returned invalid JSON")?;
+        let resources = page.get("Resources").and_then(Value::as_array)
+            .context("Webex SCIM response did not contain a Resources array")?;
+        let count = resources.len();
+        users.extend(resources.iter().cloned());
+        total_results = page.get("totalResults").and_then(Value::as_u64);
+        if count == 0 || count < PAGE_SIZE
+            || total_results.is_some_and(|total| users.len() as u64 >= total)
+        {
+            return Ok(serde_json::json!({
+                "directory": "webex-organization",
+                "count": users.len(),
+                "total_results": total_results,
+                "users": users
+            }));
+        }
+        start_index = start_index.saturating_add(count);
+    }
+    bail!("Webex SCIM pagination exceeded {MAX_PAGES} pages")
+}
+
 pub async fn collect_to_csv(
     config_path: &Path,
     mut config: WxccConfig,
