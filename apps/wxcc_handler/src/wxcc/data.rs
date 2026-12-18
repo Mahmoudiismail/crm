@@ -1068,8 +1068,8 @@ pub async fn collect_webex_org_users(
     mut config: WxccConfig,
 ) -> Result<Value> {
     config.validate(true)?;
-    if !config.scopes.iter().any(|scope| scope == "Identity:SCIM") {
-        bail!("Add the exact Identity:SCIM scope to wxcc_config.json and authorize again");
+    if !config.scopes.iter().any(|scope| scope == "identity:people_read" || scope == "identity:people_rw") {
+        bail!("Add identity:people_read or identity:people_rw to wxcc_config.json and authorize again");
     }
     if config.org_id.trim().is_empty() {
         bail!("org_id must be configured before Webex organization user inventory");
@@ -1239,7 +1239,7 @@ pub async fn update_webex_org_user(
         }
     }
     if operations.is_empty() { bail!("At least one supported Webex user field must be supplied"); }
-    let (client, base, token) = prepare_webex_scim(config_path, config).await?;
+    let (client, base, token) = prepare_webex_scim(config_path, config, true).await?;
     let endpoint = format!("{}/{}", base, urlencoding::encode(user_id));
     let body = serde_json::json!({
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
@@ -1262,7 +1262,7 @@ pub async fn set_webex_org_user_status(
     if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
         bail!("A valid SCIM user_id is required");
     }
-    let (client, base, token) = prepare_webex_scim(config_path, config).await?;
+    let (client, base, token) = prepare_webex_scim(config_path, config, true).await?;
     let endpoint = format!("{}/{}", base, urlencoding::encode(user_id));
     let body = serde_json::json!({
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
