@@ -15,7 +15,7 @@ pub(crate) fn layout(title: &str, main_content: &str) -> String {
         :root {{
             --primary: #059669; /* emerald-600 */
             --primary-hover: #047857; /* emerald-700 */
-        }
+        }}
         [x-cloak] {{ display: none !important; }}
     </style>
 </head>
