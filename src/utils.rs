@@ -53,7 +53,7 @@ pub fn process_session_id() -> &'static str {
     PROCESS_SESSION_ID.get_or_init(|| {
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_else(|_| std::time::Duration::ZERO)
+            .unwrap_or(std::time::Duration::ZERO)
             .as_nanos();
         let sequence = SESSION_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         format!(
