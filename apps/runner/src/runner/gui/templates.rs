@@ -1361,9 +1361,9 @@ pub(crate) fn render_crm_manager_page() -> String {
   </div>
 
   <div class="flex flex-wrap gap-2 border-b border-gray-200">
-    <button @click="activeTab='crm'" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">CRM Users <span class="ml-1 text-xs" x-text="'('+crmUsers.length+')'"></span></button>
-    <button @click="activeTab='webex'" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">Webex Organization Users <span class="ml-1 text-xs" x-text="'('+webexUsers.length+')'"></span></button>
-    <button @click="activeTab='wxcc'" :class="activeTab==='wxcc' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">WxCC Agents <span class="ml-1 text-xs" x-text="'('+wxccUsers.length+')'"></span></button>
+    <button @click="activeTab='crm';selectedUserIds=[]" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">CRM Users <span class="ml-1 text-xs" x-text="'('+crmUsers.length+')'"></span></button>
+    <button @click="activeTab='webex';selectedUserIds=[]" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">Webex Organization Users <span class="ml-1 text-xs" x-text="'('+webexUsers.length+')'"></span></button>
+    <button @click="activeTab='wxcc';selectedUserIds=[]" :class="activeTab==='wxcc' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">WxCC Agents <span class="ml-1 text-xs" x-text="'('+wxccUsers.length+')'"></span></button>
   </div>
 
   <div class="rounded-lg border border-gray-200 bg-white p-4">
@@ -1375,16 +1375,27 @@ pub(crate) fn render_crm_manager_page() -> String {
       <input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="w-full max-w-sm rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
     </div>
 
+    <div x-show="selectedUserIds.length > 0 && activeTab !== 'crm'" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+      <span class="text-sm font-medium text-emerald-900" x-text="selectedUserIds.length + ' users selected'"></span>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" @click="openBulkEdit()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update</button>
+        <button type="button" x-show="activeTab==='webex'" @click="bulkSetWebexStatus(true)" class="rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">Bulk Activate</button>
+        <button type="button" x-show="activeTab==='webex'" @click="bulkSetWebexStatus(false)" class="rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">Bulk Deactivate</button>
+        <button type="button" @click="selectedUserIds=[]" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-xs">Clear Selection</button>
+      </div>
+    </div>
     <div class="mt-4 overflow-x-auto">
       <table class="min-w-full divide-y divide-gray-200 text-sm">
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
+            <th class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(user.id || user.userId))" aria-label="Select all visible users"></th>
             <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex' || activeTab==='wxcc'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
           <template x-for="(user,index) in visibleUsers" :key="user.id || user.userId || user.email || index">
             <tr class="hover:bg-gray-50">
+              <td class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" :value="user.id || user.userId" x-model="selectedUserIds" :aria-label="'Select ' + userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="user.branch?.name || user.branchName || user.team?.name || user.teamName || '—'"></td>
@@ -1402,7 +1413,7 @@ pub(crate) fn render_crm_manager_page() -> String {
               </td>
             </tr>
           </template>
-          <tr x-show="!loading && visibleUsers.length===0"><td colspan="7" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
+          <tr x-show="!loading && visibleUsers.length===0"><td colspan="9" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
         </tbody>
       </table>
     </div>
@@ -1411,6 +1422,61 @@ pub(crate) fn render_crm_manager_page() -> String {
 
 
 
+
+
+  <div x-cloak x-show="bulkEditOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="bulkEditOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="bulk-edit-title" class="text-lg font-semibold text-gray-900">Bulk Update <span x-text="bulkTargetTab==='webex'?'Webex Users':'WxCC Users'"></span></h3>
+        <button type="button" @click="bulkEditOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <p class="mt-1 text-xs text-gray-500">Only checked fields are sent. Each user is updated independently; uncertain outcomes are marked and never retried automatically.</p>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <div x-show="bulkTargetTab==='webex'" class="mt-4 space-y-3">
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_first_name"> First name <input x-model.trim="bulkForm.first_name" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"></label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_last_name"> Last name <input x-model.trim="bulkForm.last_name" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"></label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_display_name"> Display name <input x-model.trim="bulkForm.display_name" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"></label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_title"> Title <input x-model.trim="bulkForm.title" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"></label>
+      </div>
+      <div x-show="bulkTargetTab==='wxcc'" class="mt-4 space-y-3">
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_site_id"> Site
+          <select x-model="bulkForm.site_id" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"><option value="">Select site</option><template x-for="site in wxccSites" :key="site.id"><option :value="site.id" x-text="site.name || site.id"></option></template></select>
+        </label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_skill_profile_id"> Skill Profile
+          <select x-model="bulkForm.skill_profile_id" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"><option value="">Select profile</option><template x-for="profile in wxccSkillProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+        </label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_agent_profile_id"> Desktop Profile
+          <select x-model="bulkForm.agent_profile_id" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"><option value="">Select profile</option><template x-for="profile in wxccAgentProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+        </label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_multimedia_profile_id"> Multimedia Profile
+          <select x-model="bulkForm.multimedia_profile_id" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"><option value="">Select profile</option><template x-for="profile in wxccMultimediaProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+        </label>
+        <label class="block text-sm">Teams
+          <div class="mt-1 flex items-center gap-2"><input type="checkbox" x-model="bulkForm.apply_team_ids"> Replace selected users' team assignments</div>
+          <select multiple x-model="bulkForm.team_ids" class="mt-1 min-h-24 w-full rounded border border-gray-300 px-2 py-1"><template x-for="team in wxccTeams" :key="team.id"><option :value="team.id" x-text="team.name || team.id"></option></template></select>
+        </label>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_contact_center_enabled"> Contact Center</label>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_agent_capabilities_enabled"> Agent</label>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_supervisor_capabilities_enabled"> Supervisor</label>
+        </div>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <label class="text-sm">Contact Center <select x-model="bulkForm.contact_center_enabled" class="mt-1 w-full rounded border border-gray-300 px-2 py-1"><option :value="true">Enabled</option><option :value="false">Disabled</option></select></label>
+          <label class="text-sm">Agent <select x-model="bulkForm.agent_capabilities_enabled" class="mt-1 w-full rounded border border-gray-300 px-2 py-1"><option :value="true">Enabled</option><option :value="false">Disabled</option></select></label>
+          <label class="text-sm">Supervisor <select x-model="bulkForm.supervisor_capabilities_enabled" class="mt-1 w-full rounded border border-gray-300 px-2 py-1"><option :value="true">Enabled</option><option :value="false">Disabled</option></select></label>
+        </div>
+      </div>
+      <div x-show="bulkResults.length" class="mt-4 max-h-48 overflow-y-auto rounded border border-gray-200 p-3">
+        <template x-for="(result,index) in bulkResults" :key="index">
+          <div class="flex justify-between gap-3 border-b border-gray-100 py-1 text-xs last:border-0"><span x-text="result.user_id"></span><span :class="result.status==='success'?'text-emerald-700':(result.status==='unknown'?'text-amber-700':'text-red-700')" x-text="result.status + (result.message ? ': '+result.message : '')"></span></div>
+        </template>
+      </div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" @click="bulkEditOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Close</button>
+        <button type="button" @click="runBulkUpdate()" :disabled="operationBusy || selectedUserIds.length===0" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy?'Updating…':'Apply to Selected'"></button>
+      </div>
+    </section>
+  </div>
 
   <div x-cloak x-show="wxccEditOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="wxccEditOpen=false">
     <section role="dialog" aria-modal="true" aria-labelledby="wxcc-edit-title" class="w-full max-w-2xl rounded-lg bg-white p-6 shadow-xl">
