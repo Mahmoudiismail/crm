@@ -123,7 +123,8 @@ impl ProcessResponse {
                 "Child process response request_id did not match the request",
             ));
         }
-        if (self.ok && (self.error.is_some() || self.data.is_none()))\n            || (!self.ok && (self.error.is_none() || self.data.is_some())) {
+        if (self.ok && (self.error.is_some() || self.data.is_none()))
+            || (!self.ok && (self.error.is_none() || self.data.is_some())) {
             return Err(ProtocolError::new(
                 "invalid_response",
                 "Child process response must contain either data on success or an error on failure",
