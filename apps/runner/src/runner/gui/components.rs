@@ -16,31 +16,10 @@ pub(crate) fn layout(title: &str, main_content: &str) -> String {
             --primary: #059669; /* emerald-600 */
             --primary-hover: #047857; /* emerald-700 */
         }
-        [x-cloak] { display: none !important; }}
+        [x-cloak] {{ display: none !important; }}
     </style>
 </head>
-<body x-data="{
-    mobileMenuOpen: false,
-    toastMessage: '',
-    toastVisible: false,
-    init() {
-        const params = new URLSearchParams(window.location.search);
-        const toast = params.get('toast');
-        if (toast) {
-            this.showToast(toast);
-            const cleanUrl = window.location.protocol + '//' + window.location.host + window.location.pathname;
-            window.history.replaceState({path: cleanUrl}, '', cleanUrl);
-        }
-    },
-    showToast(message) {
-        this.toastMessage = String(message ?? '');
-        this.toastVisible = true;
-        window.setTimeout(() => { this.toastVisible = false; }, 4000);
-    }
-  }"
-  x-init="init()"
-  @runner-toast.window="showToast($event.detail)"
-  @keydown.escape.window="mobileMenuOpen = false"
+<body x-data="runnerShell()" x-init="init()" @runner-toast.window="showToast($event.detail)" @keydown.escape.window="mobileMenuOpen = false"
   class="h-full flex flex-col md:flex-row overflow-hidden text-gray-900">
     <div x-cloak x-show="toastVisible" x-transition @click="toastVisible = false" role="status" x-text="toastMessage" class="fixed right-4 top-4 z-50 max-w-sm cursor-pointer rounded border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 shadow-lg"></div>
     {sidebar}
