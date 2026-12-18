@@ -67,6 +67,9 @@ pub async fn route_request(
         let group_id = route_path.trim_start_matches("/groups/run/");
         return handle_task_group_run(handle, group_id).await;
     }
+    if request.method == "GET" && route_path == "/crm-manager" {
+        return Ok((200, "text/html; charset=utf-8", render_crm_manager_page()));
+    }
     if request.method == "GET" && route_path == "/status" {
         return handle_status_api(handle).await;
     }
