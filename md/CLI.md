@@ -113,3 +113,6 @@ The two inventories are intentionally separate. No CRM or Webex credentials are 
 
 
 The user lifecycle operations accept operation-specific JSON object payloads through stdin. They never accept credentials in the payload. A create retry must inspect the remote user first because SCIM create does not provide an idempotency key. These operations do not provision a WxCC agent or assign Webex licenses.
+
+
+Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
