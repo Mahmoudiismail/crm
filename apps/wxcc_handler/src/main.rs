@@ -147,6 +147,24 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
     let request = crm_tool::process_contract::read_request(std::io::stdin().lock())
         .context("Invalid WXCC process request")?;
     let response = match request.operation.as_str() {
+
+        "webex-user-licenses-assign" => {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::assign_webex_user_licenses(&config_path, config, &request.payload).await
+            }.await;
+            match result {
+                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id,
+                    "operation_failed",
+                    "Webex license assignment failed; refresh the user and license state before retrying",
+                ),
+            }
+        }
+
         "webex-user-create" => {
             let result = async {
                 let exe_dir = executable_dir()?;
