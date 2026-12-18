@@ -1392,6 +1392,25 @@ pub(crate) async fn handle_api_webex_licenses(
 }
 
 
+
+pub(crate) async fn handle_api_webex_locations(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    run_wxcc_user_mutation(handle, "webex-locations-list", serde_json::json!({})).await
+}
+
+pub(crate) async fn handle_api_webex_workspaces(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    run_wxcc_user_mutation(handle, "webex-workspaces-list", serde_json::json!({})).await
+}
+
+pub(crate) async fn handle_api_webex_places(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    run_wxcc_user_mutation(handle, "webex-places-list", serde_json::json!({})).await
+}
+
 async fn run_wxcc_user_mutation(
     handle: &RunnerHandle,
     operation: &str,
