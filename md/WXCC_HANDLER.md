@@ -125,7 +125,7 @@ Primary CSV columns: `site_id`, `site_name`, `queue_id`, `queue_name`, `queue_ty
 
 ## API version and OAuth scope rules
 
-- Use v2 List endpoints for Sites, Teams, Skill Profiles, Users, and Contact Service Queues where documented. Skill Profile is a mixed-version exception: List Skill Profiles uses `/v2/skill-profile`, while Get Skill Profile by ID uses the unversioned `/skill-profile/{id}` route. Do not add `/v2` to the Get-by-ID route. The legacy List Skill Profile v1 endpoint was deprecated and subsequently retired.
+- Use v2 List endpoints for Sites, Teams, Skill Profiles, Users, Contact Service Queues, Agent/Desktop Profiles, and Multimedia Profiles where documented. Get-by-ID routes for User, Skill Profile, Agent/Desktop Profile, and Multimedia Profile are unversioned (`/user/{id}`, `/skill-profile/{id}`, `/agent-profile/{id}`, `/multimedia-profile/{id}`); do not add `/v2` to those detail routes. The legacy List Skill Profile v1 endpoint was deprecated and subsequently retired.
 - Configuration read operations require cjp:config_read. Configuration write operations require cjp:config_write. Search GraphQL requires cjp:config or cjp:config_read and an Administrator or Supervisor role. Request only the scopes required by the enabled commands.
 - For Contact Service Queues, the list response no longer includes the full agents array; retrieve each queue's detail resource when the collection requires that relationship.
 
@@ -139,10 +139,10 @@ The backend process allowlist includes:
 - `webex-user-update`: supports only `first_name`, `last_name`, `display_name`, and `title` partial updates.
 - `webex-user-status`: updates SCIM `active` to true or false.
 
-These operations require the exact `Identity:SCIM` scope. They do not assign Webex licenses or provision a Contact Center agent. A successful SCIM create is only an organization identity; do not mark the WxCC step complete until the separate Contact Center provisioning and assignment APIs have succeeded.
+These SCIM operations require the exact `Identity:SCIM` scope. They do not assign Webex licenses or provision a Contact Center agent. A successful SCIM create is only an organization identity; continue with the separate license assignment and WxCC synchronization/assignment steps when Contact Center provisioning is selected.
 
 
-Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
+Webex license authorization: `GET /v1/licenses` requires `spark-admin:licenses_read`. `PATCH /v1/licenses/users` requires `spark-admin:people_write` and accepts an email/person ID plus license IDs with `operation: add`. The backend validates license IDs against the current catalog and preserves HTTP 206 partial-success responses. Cisco notes that the patch response may still show old licenses, so readback is required before declaring assignment verified. The Contact Center UUID stored in `org_id` is not passed as the Admin API's base64 Webex `orgId`; the authorized token determines the Admin organization.
 
 ### WxCC user assignments
 
@@ -151,3 +151,12 @@ Webex license authorization note: Cisco's current Licenses API reference require
 - Enabling Contact Center requires at least one of agent or supervisor capabilities enabled in the same resource.
 - List catalogs include `v2/agent-profile` (Desktop Profile), `v2/multimedia-profile`, and `v2/skill-profile`.
 - User create is not a WxCC create endpoint: create the Webex organization identity, assign the Contact Center license, wait for synchronization, then configure the resulting WxCC user. Never mark provisioning complete before each step is verified.
+
+
+### Runner provisioning sequence
+
+1. Create or confirm the Webex organization identity through SCIM.
+2. Assign the required Webex Contact Center license using the Admin Licenses API.
+3. Allow the Contact Center synchronization delay (typically about 30 seconds), then refresh the WxCC user inventory.
+4. Retrieve the complete WxCC user resource by ID and update Site, Teams, Skill Profile, Desktop/Agent Profile, Multimedia Profile, and capability flags with a full-resource PUT.
+5. If any step is partial or has an unknown remote outcome, stop automatic progression and verify remote state before retrying. Runner does not claim end-to-end success until all requested steps are confirmed.
