@@ -936,26 +936,24 @@ pub async fn get_wxcc_user(
     api.get(&format!("user/{}", urlencoding::encode(user_id))).await
 }
 
-/// Update WxCC assignments using the full resource returned by Get User by ID.
-pub async fn update_wxcc_user(
-    config_path: &Path,
-    mut config: WxccConfig,
-    payload: &Value,
-) -> Result<Value> {
-    config.validate(true)?;
-    if !config.scopes.iter().any(|scope| scope == "cjp:config_write" || scope == "cjp:config") {
-        bail!("Add cjp:config_write to wxcc_config.json and authorize again");
-    }
-    let user_id = payload.get("user_id").and_then(Value::as_str).unwrap_or_default().trim();
-    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
-        bail!("A valid WxCC user ID is required");
-    }
-    if config.org_id.trim().is_empty() || config.api_base_url.trim().is_empty() {
-        bail!("org_id and api_base_url must be configured before WxCC user operations");
-    }
-    let allowed = [
-        "user_id", "site_id", "team_ids", "skill_profile_id", "agent_profile_id",
-        "multimedia_profile_id", "contact_center_enabled", "agent_capabilities_enabled",
+
+fn apply_wxcc_user_update(user: &mut Value, payload: &Value) -> Result<()> {
+let allowed = [
+    "user_id", "site_id", "team_ids", "skill_profile_id", "agent_profile_id",
+    "multimedia_profile_id", "contact_center_enabled", "agent_capabilities_enabled",
+    "supervisor_capabilities_enabled",
+];
+if let Some(key) = payload.as_object().and_then(|object| object.keys().find(|key| !allowed.contains(&key.as_str()))) {
+    bail!("Unsupported WxCC user update field: {key}");
+}
+if payload.as_object().is_none_or(|object| object.len() <= 1) {
+    bail!("At least one WxCC user assignment field is required");
+}
+if config.access_token.as_deref().unwrap_or_default().is_empty()
+    || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+{
+    auth::refresh_token(config_path, config.clone()).await
+        .con    apply_wxcc_user_update(&mut user, payload)?;tact_center_enabled", "agent_capabilities_enabled",
         "supervisor_capabilities_enabled",
     ];
     if let Some(key) = payload.as_object().and_then(|object| object.keys().find(|key| !allowed.contains(&key.as_str()))) {
@@ -1975,5 +1973,73 @@ mod webex_license_assignment_tests {
     fn webex_license_assignment_payload_requires_email_and_license_ids() {
         assert!(build_webex_license_assignment_payload("", "", &["license-a".to_string()]).is_err());
         assert!(build_webex_license_assignment_payload("agent@example.com", "", &[]).is_err());
+    }
+}
+
+
+#[cfg(test)]
+mod wxcc_user_update_tests {
+    use super::*;
+
+    #[test]
+    fn wxcc_user_update_preserves_unselected_resource_fields() {
+        let mut user = serde_json::json!({
+            "id": "user-1",
+            "email": "agent@example.com",
+            "siteId": "old-site",
+            "teamIds": ["old-team"],
+            "agentCapabilitiesEnabled": true,
+            "customField": "keep-me"
+        });
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "site_id": "new-site"
+        });
+        apply_wxcc_user_update(&mut user, &payload).unwrap();
+        assert_eq!(user["siteId"], "new-site");
+        assert_eq!(user["teamIds"][0], "old-team");
+        assert_eq!(user["customField"], "keep-me");
+        assert_eq!(user["email"], "agent@example.com");
+    }
+
+    #[test]
+    fn wxcc_user_update_rejects_contact_center_without_capabilities() {
+        let mut user = serde_json::json!({
+            "contactCenterEnabled": false,
+            "agentCapabilitiesEnabled": false,
+            "supervisorCapabilitiesEnabled": false
+        });
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "contact_center_enabled": true
+        });
+        assert!(apply_wxcc_user_update(&mut user, &payload).is_err());
+    }
+
+    #[test]
+    fn wxcc_user_update_accepts_contact_center_with_agent_capability() {
+        let mut user = serde_json::json!({
+            "contactCenterEnabled": false,
+            "agentCapabilitiesEnabled": false,
+            "supervisorCapabilitiesEnabled": false
+        });
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "contact_center_enabled": true,
+            "agent_capabilities_enabled": true
+        });
+        apply_wxcc_user_update(&mut user, &payload).unwrap();
+        assert_eq!(user["contactCenterEnabled"], true);
+        assert_eq!(user["agentCapabilitiesEnabled"], true);
+    }
+
+    #[test]
+    fn wxcc_user_update_rejects_unknown_fields() {
+        let mut user = serde_json::json!({"id": "user-1"});
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "password": "not-allowed"
+        });
+        assert!(apply_wxcc_user_update(&mut user, &payload).is_err());
     }
 }
