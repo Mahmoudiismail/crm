@@ -1372,6 +1372,7 @@ pub(crate) fn render_crm_manager_page() -> String {
       <div>
         <h3 class="font-semibold text-gray-900" x-text="tabTitle"></h3>
         <p class="mt-1 text-xs text-gray-500" x-show="activeTab==='wxcc'">Contact Center agents only; this is not the Webex organization directory.</p>
+        <p class="mt-1 text-xs text-amber-700" x-show="activeTab==='crm'">CRM user management is currently read-only. Create, edit, bulk update, activate and deactivate are hidden until a supported CRM API contract is verified; CRM reporting and user inventory remain available.</p>
       </div>
       <input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="w-full max-w-sm rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
     </div>
