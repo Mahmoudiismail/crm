@@ -24,6 +24,7 @@ window.crmManager = function () {
         licenseResultText: "",
         operationBusy: false,
         operationError: "",
+        operationUnknown: false,
         createForm: { full_name: "", email: "", assign_licenses: false, license_ids: [], provision_wxcc: false, site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "" },
         operationSteps: [],
         pendingWxccProvision: null,
@@ -174,6 +175,7 @@ window.crmManager = function () {
 
         openLicenses(user) {
             this.operationError = "";
+            this.operationUnknown = false;
             this.licenseUserEmail = this.userEmail(user);
             this.selectedLicenseIds = [];
             this.licenseResultText = "";
@@ -195,6 +197,7 @@ window.crmManager = function () {
                     : "Webex license assignment request accepted. Verify the user's licenses in the refreshed user record.";
                 this.licenseOpen = Boolean(result.partial_success);
             } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
                 this.operationError = error.message || "Webex license assignment failed";
             } finally {
                 this.operationBusy = false;
@@ -328,6 +331,7 @@ window.crmManager = function () {
         },
 
         async bulkSetWebexStatus(active) {
+            if (!window.confirm("Apply this status change to " + this.selectedUserIds.length + " Webex users?")) return;
             this.operationBusy = true;
             this.error = "";
             const ids = [...this.selectedUserIds];
@@ -356,6 +360,7 @@ window.crmManager = function () {
 
         openCreate() {
             this.operationError = "";
+            this.operationUnknown = false;
             this.createForm = { full_name: "", email: "", assign_licenses: false, license_ids: [], provision_wxcc: false, site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "" };
             this.operationSteps = [];
             this.pendingWxccProvision = null;
@@ -384,8 +389,10 @@ window.crmManager = function () {
             const body = await response.json();
             if (!response.ok || body.success !== true) {
                 const message = body?.error?.message || "The operation failed";
-                const unknown = body?.outcome_unknown ? " Remote outcome unknown; refresh before retrying." : "";
-                throw new Error(message + unknown);
+                const unknown = body?.outcome_unknown === true;
+                const error = new Error(message + (unknown ? " Remote outcome unknown; inspect remote state before retrying." : ""));
+                error.outcomeUnknown = unknown;
+                throw error;
             }
             return body.data || {};
         },
@@ -394,6 +401,7 @@ window.crmManager = function () {
         async createWebexUser() {
             this.operationBusy = true;
             this.operationError = "";
+            this.operationUnknown = false;
             this.operationSteps = [];
             this.licenseResultText = "";
             try {
@@ -457,6 +465,7 @@ window.crmManager = function () {
                 await this.refresh();
                 this.createOpen = false;
             } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
                 this.operationError = error.message || "User provisioning workflow failed";
             } finally {
                 this.operationBusy = false;
