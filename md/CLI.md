@@ -104,5 +104,6 @@ Current allowlisted operations:
 
 - `wxcc-inventory`: reads WxCC Contact Center sites, teams, skill profiles, users, and queues. Requires the existing Contact Center read scope.
 - `webex-org-users-list`: reads all organization identities through Webex SCIM 2.0. Requires the explicit `Identity:SCIM` OAuth scope and suitable organization administrator permissions.
+- `webex-licenses-list`: reads the organization license catalog through `GET /v1/licenses`. Requires `spark-admin:licenses_read` and the appropriate administrator role.
 
 The two inventories are intentionally separate. No CRM or Webex credentials are passed in process arguments.
