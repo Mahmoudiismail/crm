@@ -1081,6 +1081,645 @@ pub(crate) async fn handle_apps_delete(
     }
 }
 
+fn is_crm_backend_app(app: &RegisteredApp) -> bool {
+    let executable_name = std::path::Path::new(&app.executable_path)
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or_default();
+    app.id.eq_ignore_ascii_case("crm")
+        || app.name.eq_ignore_ascii_case("CRM One-Shot Fetcher")
+        || executable_name.eq_ignore_ascii_case("crm")
+        || executable_name.eq_ignore_ascii_case("crm.exe")
+}
+
+pub(crate) async fn handle_api_crm_users(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    let cfg = load_runner_config(handle).await?;
+    let Some(app) = cfg
+        .registered_apps
+        .iter()
+        .find(|app| is_crm_backend_app(app))
+    else {
+        return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "crm_backend_not_registered", "message": "Register crm.exe in Runner Applications first."}
+        }).to_string()));
+    };
+    if app.executable_path.trim().is_empty() {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "crm_executable_missing", "message": "The registered CRM executable path is empty."}
+        }).to_string()));
+    }
+
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let config_path = if app.config_path.trim().is_empty() {
+        None
+    } else {
+        Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
+    };
+    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let request_id = format!(
+        "runner-crm-{}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
+        REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    let request = crm_tool::process_contract::ProcessRequest {
+        protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
+        request_id,
+        operation: "crm-users-list".to_string(),
+        payload: serde_json::json!({}),
+    };
+
+    let response = match crate::runner::engine::backend_process::run_backend_process(
+        &executable,
+        &request,
+        std::time::Duration::from_secs(180),
+        config_path.as_deref(),
+    )
+    .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            let status = if error.code == "backend_timeout" {
+                504
+            } else {
+                502
+            };
+            return Ok((
+                status,
+                "application/json",
+                serde_json::json!({
+                    "success": false,
+                    "outcome_unknown": error.outcome_unknown,
+                    "error": {"code": error.code, "message": error.message}
+                })
+                .to_string(),
+            ));
+        }
+    };
+
+    if !response.ok {
+        let error = response
+            .error
+            .unwrap_or(crm_tool::process_contract::ProcessError {
+                code: "backend_operation_failed".to_string(),
+                message: "CRM backend operation failed".to_string(),
+            });
+        return Ok((
+            502,
+            "application/json",
+            serde_json::json!({
+                "success": false,
+                "outcome_unknown": false,
+                "error": {"code": error.code, "message": error.message}
+            })
+            .to_string(),
+        ));
+    }
+
+    let data = response.data.unwrap_or_else(|| serde_json::json!({}));
+    Ok((
+        200,
+        "application/json",
+        serde_json::json!({
+            "success": true,
+            "data": data
+        })
+        .to_string(),
+    ))
+}
+
+fn is_wxcc_backend_app(app: &RegisteredApp) -> bool {
+    let executable_name = std::path::Path::new(&app.executable_path)
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or_default();
+    app.id.eq_ignore_ascii_case("wxcc")
+        || app.id.eq_ignore_ascii_case("wxcc_handler")
+        || app
+            .name
+            .eq_ignore_ascii_case("Webex Contact Center Handler")
+        || executable_name.eq_ignore_ascii_case("wxcc_handler")
+        || executable_name.eq_ignore_ascii_case("wxcc_handler.exe")
+}
+
+pub(crate) async fn handle_api_wxcc_inventory(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    let cfg = load_runner_config(handle).await?;
+    let Some(app) = cfg
+        .registered_apps
+        .iter()
+        .find(|app| is_wxcc_backend_app(app))
+    else {
+        return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_backend_not_registered", "message": "Register wxcc_handler.exe in Runner Applications first."}
+        }).to_string()));
+    };
+    if app.executable_path.trim().is_empty() {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_executable_missing", "message": "The registered WXCC executable path is empty."}
+        }).to_string()));
+    }
+
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let config_path = if app.config_path.trim().is_empty() {
+        None
+    } else {
+        Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
+    };
+    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let request = crm_tool::process_contract::ProcessRequest {
+        protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
+        request_id: format!(
+            "runner-wxcc-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+            REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ),
+        operation: "wxcc-inventory".to_string(),
+        payload: serde_json::json!({}),
+    };
+
+    let response = match crate::runner::engine::backend_process::run_backend_process(
+        &executable,
+        &request,
+        std::time::Duration::from_secs(240),
+        config_path.as_deref(),
+    )
+    .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            let status = if error.code == "backend_timeout" {
+                504
+            } else {
+                502
+            };
+            return Ok((
+                status,
+                "application/json",
+                serde_json::json!({
+                    "success": false,
+                    "outcome_unknown": error.outcome_unknown,
+                    "error": {"code": error.code, "message": error.message}
+                })
+                .to_string(),
+            ));
+        }
+    };
+
+    if !response.ok {
+        let error = response
+            .error
+            .unwrap_or(crm_tool::process_contract::ProcessError {
+                code: "backend_operation_failed".to_string(),
+                message: "WXCC backend operation failed".to_string(),
+            });
+        return Ok((
+            502,
+            "application/json",
+            serde_json::json!({
+                "success": false,
+                "outcome_unknown": false,
+                "error": {"code": error.code, "message": error.message}
+            })
+            .to_string(),
+        ));
+    }
+
+    let data = response.data.unwrap_or_else(|| serde_json::json!({}));
+    Ok((
+        200,
+        "application/json",
+        serde_json::json!({
+            "success": true,
+            "data": data
+        })
+        .to_string(),
+    ))
+}
+
+pub(crate) async fn handle_api_webex_org_users(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    let cfg = load_runner_config(handle).await?;
+    let Some(app) = cfg
+        .registered_apps
+        .iter()
+        .find(|app| is_wxcc_backend_app(app))
+    else {
+        return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_backend_not_registered", "message": "Register wxcc_handler.exe in Runner Applications first."}
+        }).to_string()));
+    };
+    if app.executable_path.trim().is_empty() {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_executable_missing", "message": "The registered WXCC executable path is empty."}
+        }).to_string()));
+    }
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let config_path = if app.config_path.trim().is_empty() {
+        None
+    } else {
+        Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
+    };
+    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let request = crm_tool::process_contract::ProcessRequest {
+        protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
+        request_id: format!(
+            "runner-webex-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+            REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ),
+        operation: "webex-org-users-list".to_string(),
+        payload: serde_json::json!({}),
+    };
+    let response = match crate::runner::engine::backend_process::run_backend_process(
+        &executable,
+        &request,
+        std::time::Duration::from_secs(240),
+        config_path.as_deref(),
+    )
+    .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            let status = if error.code == "backend_timeout" {
+                504
+            } else {
+                502
+            };
+            return Ok((
+                status,
+                "application/json",
+                serde_json::json!({
+                    "success": false,
+                    "outcome_unknown": error.outcome_unknown,
+                    "error": {"code": error.code, "message": error.message}
+                })
+                .to_string(),
+            ));
+        }
+    };
+    if !response.ok {
+        let error = response
+            .error
+            .unwrap_or(crm_tool::process_contract::ProcessError {
+                code: "backend_operation_failed".to_string(),
+                message: "Webex organization user inventory failed".to_string(),
+            });
+        return Ok((
+            502,
+            "application/json",
+            serde_json::json!({
+                "success": false,
+                "outcome_unknown": false,
+                "error": {"code": error.code, "message": error.message}
+            })
+            .to_string(),
+        ));
+    }
+    let data = response.data.unwrap_or_else(|| serde_json::json!({}));
+    let status = if data
+        .get("partial_success")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+    {
+        206
+    } else {
+        200
+    };
+    Ok((
+        status,
+        "application/json",
+        serde_json::json!({
+            "success": true,
+            "data": data
+        })
+        .to_string(),
+    ))
+}
+
+pub(crate) async fn handle_api_webex_licenses(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    let cfg = load_runner_config(handle).await?;
+    let Some(app) = cfg
+        .registered_apps
+        .iter()
+        .find(|app| is_wxcc_backend_app(app))
+    else {
+        return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_backend_not_registered", "message": "Register wxcc_handler.exe in Runner Applications first."}
+        }).to_string()));
+    };
+    if app.executable_path.trim().is_empty() {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_executable_missing", "message": "The registered WXCC executable path is empty."}
+        }).to_string()));
+    }
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let config_path = if app.config_path.trim().is_empty() {
+        None
+    } else {
+        Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
+    };
+    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let request = crm_tool::process_contract::ProcessRequest {
+        protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
+        request_id: format!(
+            "runner-webex-licenses-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+            REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ),
+        operation: "webex-licenses-list".to_string(),
+        payload: serde_json::json!({}),
+    };
+    let response = match crate::runner::engine::backend_process::run_backend_process(
+        &executable,
+        &request,
+        std::time::Duration::from_secs(120),
+        config_path.as_deref(),
+    )
+    .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            let status = if error.code == "backend_timeout" {
+                504
+            } else {
+                502
+            };
+            return Ok((
+                status,
+                "application/json",
+                serde_json::json!({
+                    "success": false,
+                    "outcome_unknown": error.outcome_unknown,
+                    "error": {"code": error.code, "message": error.message}
+                })
+                .to_string(),
+            ));
+        }
+    };
+    if !response.ok {
+        let error = response
+            .error
+            .unwrap_or(crm_tool::process_contract::ProcessError {
+                code: "backend_operation_failed".to_string(),
+                message: "Webex license inventory failed".to_string(),
+            });
+        return Ok((
+            502,
+            "application/json",
+            serde_json::json!({
+                "success": false,
+                "outcome_unknown": false,
+                "error": {"code": error.code, "message": error.message}
+            })
+            .to_string(),
+        ));
+    }
+    Ok((
+        200,
+        "application/json",
+        serde_json::json!({
+            "success": true,
+            "data": response.data.unwrap_or_else(|| serde_json::json!({}))
+        })
+        .to_string(),
+    ))
+}
+
+pub(crate) async fn handle_api_webex_locations(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    run_wxcc_user_mutation(handle, "webex-locations-list", serde_json::json!({})).await
+}
+
+pub(crate) async fn handle_api_webex_workspaces(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    run_wxcc_user_mutation(handle, "webex-workspaces-list", serde_json::json!({})).await
+}
+
+pub(crate) async fn handle_api_webex_places(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    run_wxcc_user_mutation(handle, "webex-places-list", serde_json::json!({})).await
+}
+
+async fn run_wxcc_user_mutation(
+    handle: &RunnerHandle,
+    operation: &str,
+    payload: serde_json::Value,
+) -> Result<(u16, &'static str, String)> {
+    let cfg = load_runner_config(handle).await?;
+    let Some(app) = cfg
+        .registered_apps
+        .iter()
+        .find(|app| is_wxcc_backend_app(app))
+    else {
+        return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_backend_not_registered", "message": "Register wxcc_handler.exe in Runner Applications first."}
+        }).to_string()));
+    };
+    if app.executable_path.trim().is_empty() {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_executable_missing", "message": "The registered WXCC executable path is empty."}
+        }).to_string()));
+    }
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let config_path = if app.config_path.trim().is_empty() {
+        None
+    } else {
+        Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
+    };
+    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let request = crm_tool::process_contract::ProcessRequest {
+        protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
+        request_id: format!(
+            "runner-webex-mutation-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+            REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ),
+        operation: operation.to_string(),
+        payload,
+    };
+    let response = match crate::runner::engine::backend_process::run_backend_process(
+        &executable,
+        &request,
+        std::time::Duration::from_secs(180),
+        config_path.as_deref(),
+    )
+    .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            let status = if error.code == "backend_timeout" {
+                504
+            } else {
+                502
+            };
+            return Ok((
+                status,
+                "application/json",
+                serde_json::json!({
+                    "success": false,
+                    "outcome_unknown": error.outcome_unknown,
+                    "error": {"code": error.code, "message": error.message}
+                })
+                .to_string(),
+            ));
+        }
+    };
+    if !response.ok {
+        let error = response
+            .error
+            .unwrap_or(crm_tool::process_contract::ProcessError {
+                code: "backend_operation_failed".to_string(),
+                message: "Backend user operation failed".to_string(),
+            });
+        let outcome_unknown = error.code == "outcome_unknown";
+        return Ok((
+            502,
+            "application/json",
+            serde_json::json!({
+                "success": false,
+                "outcome_unknown": outcome_unknown,
+                "error": {"code": error.code, "message": error.message}
+            })
+            .to_string(),
+        ));
+    }
+    Ok((
+        200,
+        "application/json",
+        serde_json::json!({
+            "success": true,
+            "data": response.data.unwrap_or_else(|| serde_json::json!({}))
+        })
+        .to_string(),
+    ))
+}
+
+pub(crate) async fn handle_api_webex_user_create(
+    handle: &RunnerHandle,
+    body: &str,
+) -> Result<(u16, &'static str, String)> {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Ok((400, "application/json", serde_json::json!({
+            "success": false, "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
+        }).to_string())),
+    };
+    run_wxcc_user_mutation(handle, "webex-user-create", payload).await
+}
+
+pub(crate) async fn handle_api_webex_user_update(
+    handle: &RunnerHandle,
+    body: &str,
+) -> Result<(u16, &'static str, String)> {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Ok((400, "application/json", serde_json::json!({
+            "success": false, "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
+        }).to_string())),
+    };
+    run_wxcc_user_mutation(handle, "webex-user-update", payload).await
+}
+
+pub(crate) async fn handle_api_webex_user_status(
+    handle: &RunnerHandle,
+    body: &str,
+) -> Result<(u16, &'static str, String)> {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Ok((400, "application/json", serde_json::json!({
+            "success": false, "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
+        }).to_string())),
+    };
+    run_wxcc_user_mutation(handle, "webex-user-status", payload).await
+}
+
+pub(crate) async fn handle_api_webex_user_licenses(
+    handle: &RunnerHandle,
+    body: &str,
+) -> Result<(u16, &'static str, String)> {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
+        }).to_string())),
+    };
+    run_wxcc_user_mutation(handle, "webex-user-licenses-assign", payload).await
+}
+
+pub(crate) async fn handle_api_wxcc_user_get(
+    handle: &RunnerHandle,
+    user_id: &str,
+) -> Result<(u16, &'static str, String)> {
+    if user_id.trim().is_empty() || user_id.contains('/') {
+        return Ok((
+            400,
+            "application/json",
+            serde_json::json!({
+                "success": false,
+                "error": {"code": "invalid_user_id", "message": "A valid WxCC user ID is required."}
+            })
+            .to_string(),
+        ));
+    }
+    run_wxcc_user_mutation(
+        handle,
+        "wxcc-user-get",
+        serde_json::json!({
+            "user_id": user_id
+        }),
+    )
+    .await
+}
+
+pub(crate) async fn handle_api_wxcc_user_update(
+    handle: &RunnerHandle,
+    body: &str,
+) -> Result<(u16, &'static str, String)> {
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
+        }).to_string())),
+    };
+    run_wxcc_user_mutation(handle, "wxcc-user-update", payload).await
+}
+
 pub(crate) async fn handle_api_apps_list(
     handle: &RunnerHandle,
 ) -> Result<(u16, &'static str, String)> {

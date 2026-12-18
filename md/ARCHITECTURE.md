@@ -19,13 +19,13 @@ Shared manifest and utility contracts plus the generic managed-script engine are
 
 ### Runner
 
-Runner is the process-plugin host. Its package-local build script preserves the compile-time `BUILD_TIME` value after the implementation was moved out of the root crate. It loads `registered_apps` from runner_config.json, starts the scheduler and local HTTP GUI, and on Windows provides a system-tray interface. It launches each registered executable as a separate OS process, supervises its output/timeout, and retains support for arbitrary external EXEs and shell commands. First-party process plugins expose a versioned `AppManifest`; legacy external applications without a plugin API version remain supported.
+Runner is the process-plugin host. Its package-local build script preserves the compile-time `BUILD_TIME` value after the implementation was moved out of the root crate. It loads `registered_apps` from runner_config.json, starts the scheduler and local HTTP GUI, and on Windows provides a system-tray interface. It launches each registered executable as a separate OS process, supervises its output/timeout, and retains support for arbitrary external EXEs and shell commands. A separate backend-process transport is being added for first-party JSON stdin/stdout requests; it does not change task execution semantics. First-party process plugins expose a versioned `AppManifest`; legacy external applications without a plugin API version remain supported.
 
 Runner tasks can contain multiple steps and actions. Sequential steps execute actions in order; parallel steps execute actions concurrently. Post-run steps are a separate pipeline executed after the main pipeline succeeds. Application-level locks and the execution manager coordinate admission and prevent duplicate task execution while the same task is queued or running.
 
 ### CRM
 
-CRM is a one-shot CLI worker. It authenticates against the configured CRM service, requests selected report types, downloads report payloads, and writes exports into the configured download directory. In GUI mode, its live process manifest obtains active Ticket/Lead status options from the CRM dropdown endpoint so Runner can expose status multi-selects; only selected status IDs are fetched. Ticket exports can be split into bounded date ranges and fetched concurrently; see [Fetcher](./FETCHER.md) and [Downloader](./DOWNLOADER.md).
+CRM is a one-shot CLI worker. It authenticates against the configured CRM service, requests selected report types, downloads report payloads, and writes exports into the configured download directory. Its hidden `--process-request` mode also owns the initial `crm-users-list` operation, reusing Cognito authentication, paginated `users` and `task/ticket/agent-profile` reads, and the existing user/profile merge logic. In GUI mode, its live process manifest obtains active Ticket/Lead status options from the CRM dropdown endpoint so Runner can expose status multi-selects; only selected status IDs are fetched. Ticket exports can be split into bounded date ranges and fetched concurrently; see [Fetcher](./FETCHER.md) and [Downloader](./DOWNLOADER.md).
 
 ### Yasweb
 
@@ -72,3 +72,25 @@ Managed PowerShell templates are maintained as source files and embedded at buil
 See [Build and Release](./BUILD.md) for package-specific CI selection, local build commands, and Windows release verification.
 
 Each executable package can be built independently with `cargo build --release -p <package>`. The release workflow accepts one package, a comma-separated selection, or all, while preserving executable filenames in the ZIP. Updating Tasker does not require rebuilding or replacing runner.exe; the two remain separate processes. CRM Updater applies only configured executables present in an update ZIP, leaving omitted applications untouched. The shared crm_tool library is rebuilt only as a dependency of the selected package.
+
+## Backend process request/response protocol
+
+The shared `crm_tool::process_contract` module defines the version-1 JSON envelope used by explicit backend process operations. Requests are supplied over stdin and responses are emitted as one JSON document on stdout; diagnostics belong on stderr or application log files. The shared types enforce protocol version, request ID, operation identifier, object payload, bounded request size, response correlation, and mutually exclusive success/error response shapes. Runner's dedicated backend transport writes requests to stdin, drains stdout/stderr concurrently with independent caps, enforces a timeout, validates the response envelope, and can pass a registered app's config path through a separate `--config` argument.
+
+CRM exposes the read-only `crm-users-list` operation through its hidden process mode. Runner exposes that inventory through `GET /api/crm/users`, locating the CRM executable and config from `registered_apps`. CRM credentials remain inside CRM; Runner only coordinates the process and returns the structured result. WXCC Handler exposes separate SCIM, Admin Licenses, and Contact Center inventory/user-update operations through the same process contract. Existing CRM report CLI and manifest behavior remain unchanged.
+
+
+### CRM Manager backend process integrations
+
+- Runner invokes CRM and WXCC Handler through the versioned stdin/stdout process contract. It does not own either system's credentials or API clients.
+- CRM currently exposes the read-only `crm-users-list` operation through `crm.exe --process-request`.
+- WXCC Handler exposes `wxcc-inventory` for Contact Center sites, teams, skill profiles, desktop/agent profiles, multimedia profiles, users, and queues; `webex-org-users-list` for the separate organization-wide SCIM directory; `webex-licenses-list` for license catalog reads; SCIM create/update/status operations; Webex license assignment; and WxCC user detail/assignment updates.
+- SCIM reads use the already-granted `identity:people_read` or `identity:people_rw` scope; SCIM create/update/status writes require `identity:people_rw`. No extra `Identity:SCIM` scope is required.
+- Runner routes: `GET /api/crm/users`, `GET /api/wxcc/inventory`, `GET /api/wxcc/users/{id}`, `POST /api/wxcc/users/update`, `GET /api/webex/users`, `GET /api/webex/licenses`, `GET /api/webex/locations`, `GET /api/webex/workspaces`, `GET /api/webex/places`, and Webex user create/update/status/license POST routes. All resolve the registered owning executable and its config path.
+- Webex license catalog reads use `GET /v1/licenses` and require `spark-admin:licenses_read` plus the appropriate organization administrator permission.
+- Webex SCIM identity create/update/activate/deactivate use the currently granted `identity:people_rw` scope. Webex license assignment uses `spark-admin:people_write` plus `spark-admin:licenses_read`. WxCC site/team/skill/agent/multimedia profile and Contact Center capability updates use `cjp:config_write`. CRM user mutations remain unavailable because no supported CRM user write contract has been established; CRM Manager exposes CRM inventory as read-only.
+
+
+Webex Admin catalog reads for Locations, Workspaces and Places use `spark-admin:locations_read`, `spark-admin:workspaces_read` and `spark-admin:places_read`. The deprecated Workspace Locations endpoint is not used. `spark:kms` is present in the configured grant but is not needed by the current user-management workflows.
+
+Alpine.js 3.17.6 is vendored locally under `apps/runner/src/runner/assets/js/alpine.min.js` with its MIT license notice. The shared Runner shell, dashboard status watcher, CRM Manager, task schedule editor, step/action controls, dynamic manifest inputs, application preview handlers, and task form submit/preview bindings use Alpine directives and component state. JavaScript assets contain no direct DOM `addEventListener` bindings; dynamic form controls attach Alpine directives before insertion and are initialized by Alpine's mutation observer. No Alpine CDN runtime is used.

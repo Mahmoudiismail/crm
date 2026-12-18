@@ -2,8 +2,8 @@ use anyhow::Result;
 use clap::Parser;
 use crm_app::crm;
 use crm_tool::manifest::{AppArg, AppManifest, ArgType};
+use crm_tool::process_contract::{read_request, write_response, ProcessResponse};
 use crm_tool::utils::{executable_dir, parse_log_level, setup_logging_with_levels};
-
 use tracing::info;
 
 #[derive(Parser)]
@@ -27,6 +27,8 @@ struct CrmCliOptions {
     branch: Option<String>,
     #[arg(long, hide = true)]
     manifest: bool,
+    #[arg(long, hide = true)]
+    process_request: bool,
 }
 
 use anyhow::Context;
@@ -34,12 +36,84 @@ use anyhow::Context;
 #[tokio::main]
 async fn main() -> Result<()> {
     let options = CrmCliOptions::parse();
+    if options.process_request {
+        return run_process_request(options.config.as_deref()).await;
+    }
     if options.manifest {
         let manifest = build_manifest(options.config.as_deref()).await?;
         println!("{}", serde_json::to_string(&manifest)?);
         return Ok(());
     }
     run_crm_startup(options).await
+}
+
+async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
+    let request = read_request(std::io::stdin().lock())?;
+    let response = match request.operation.as_str() {
+        "crm-users-list"
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
+        {
+            match fetch_crm_users(config_arg).await {
+                Ok(users) => ProcessResponse::success(
+                    request.request_id,
+                    serde_json::json!({"count": users.len(), "users": users}),
+                ),
+                Err(error) => {
+                    tracing::error!("CRM user inventory operation failed: {:#}", error);
+                    ProcessResponse::failure(
+                        request.request_id,
+                        "operation_failed",
+                        "CRM user inventory operation failed",
+                    )
+                }
+            }
+        }
+        "crm-users-list" => ProcessResponse::failure(
+            request.request_id,
+            "invalid_payload",
+            "crm-users-list does not accept payload fields",
+        ),
+        _ => ProcessResponse::failure(
+            request.request_id,
+            "unsupported_operation",
+            "The requested CRM process operation is not supported",
+        ),
+    };
+    write_response(std::io::stdout().lock(), &response)?;
+    Ok(())
+}
+
+async fn fetch_crm_users(config_arg: Option<&str>) -> Result<Vec<serde_json::Value>> {
+    let exe_dir = executable_dir()?;
+    let config_path = resolve_config_path(config_arg, &exe_dir);
+    let config_path_str = config_path.to_string_lossy();
+    let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
+        .context("Failed to load CRM configuration")?;
+    config
+        .validate()
+        .context("CRM configuration validation failed")?;
+    if !config.gui {
+        anyhow::bail!("CRM GUI API mode must be enabled to list users");
+    }
+
+    let mut builder = reqwest::Client::builder();
+    if config.no_verify_ssl {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
+    let client = builder.build().context("Failed to build CRM HTTP client")?;
+    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false)
+        .await
+        .context("CRM authentication failed")?;
+    config.save(&config_path_str)?;
+
+    let shared_config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
+    let users = crm_app::crm::gui_fetcher::list_crm_users(shared_config.clone(), &client).await?;
+    let refreshed_config = shared_config.lock().await;
+    refreshed_config.save(&config_path_str)?;
+    Ok(users)
 }
 
 async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
@@ -409,5 +483,26 @@ mod manifest_status_tests {
             parse_branch_selection(options.branch.as_deref()).unwrap(),
             vec!["DSFMC-Nuzha", "DSFMC-Basateen"]
         );
+    }
+}
+
+#[cfg(test)]
+mod process_mode_tests {
+    use super::*;
+
+    #[test]
+    fn hidden_process_request_flag_is_accepted_without_changing_report_cli() {
+        let options = CrmCliOptions::try_parse_from(["crm", "--process-request"]).unwrap();
+        assert!(options.process_request);
+        assert_eq!(options.report, vec!["tickets"]);
+    }
+
+    #[test]
+    fn process_request_flag_accepts_existing_config_path_option() {
+        let options =
+            CrmCliOptions::try_parse_from(["crm", "--process-request", "--config", "crm.json"])
+                .unwrap();
+        assert!(options.process_request);
+        assert_eq!(options.config.as_deref(), Some("crm.json"));
     }
 }

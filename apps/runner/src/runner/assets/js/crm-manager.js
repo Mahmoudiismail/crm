@@ -1,0 +1,585 @@
+// Alpine component for the Runner CRM Manager inventory page.
+window.crmManager = function () {
+    return {
+        activeTab: "crm",
+        loading: false,
+        error: "",
+        crmUsers: [],
+        webexUsers: [],
+        wxccUsers: [],
+        wxccSites: [],
+        wxccTeams: [],
+        wxccSkillProfiles: [],
+        wxccAgentProfiles: [],
+        wxccMultimediaProfiles: [],
+        webexLicenses: [],
+        webexLocations: [],
+        webexWorkspaces: [],
+        webexPlaces: [],
+        createOpen: false,
+        editOpen: false,
+        licenseOpen: false,
+        wxccEditOpen: false,
+        wxccEditLoading: false,
+        wxccEditForm: { user_id: "", site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "", contact_center_enabled: false, agent_capabilities_enabled: false, supervisor_capabilities_enabled: false },
+        licenseUserEmail: "",
+        selectedLicenseIds: [],
+        licenseResultText: "",
+        operationBusy: false,
+        operationError: "",
+        operationUnknown: false,
+        createForm: { full_name: "", email: "", assign_licenses: false, license_ids: [], provision_wxcc: false, site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "" },
+        operationSteps: [],
+        pendingWxccProvision: null,
+        selectedUserIds: [],
+        bulkEditOpen: false,
+        bulkTargetTab: "webex",
+        bulkResults: [],
+        bulkForm: { apply_first_name: false, first_name: "", apply_last_name: false, last_name: "", apply_display_name: false, display_name: "", apply_title: false, title: "", apply_site_id: false, site_id: "", apply_team_ids: false, team_ids: [], apply_skill_profile_id: false, skill_profile_id: "", apply_agent_profile_id: false, agent_profile_id: "", apply_multimedia_profile_id: false, multimedia_profile_id: "", apply_contact_center_enabled: false, contact_center_enabled: true, apply_agent_capabilities_enabled: false, agent_capabilities_enabled: true, apply_supervisor_capabilities_enabled: false, supervisor_capabilities_enabled: false },
+        editForm: { user_id: "", first_name: "", last_name: "", display_name: "", title: "" },
+        filters: { crm: "", webex: "", wxcc: "" },
+
+        get tabTitle() {
+            return {
+                crm: "CRM Users",
+                webex: "Webex Organization Users",
+                wxcc: "WxCC Contact Center Agents",
+            }[this.activeTab];
+        },
+
+        get visibleUsers() {
+            const rows = this.activeTab === "crm"
+                ? this.crmUsers
+                : this.activeTab === "webex"
+                    ? this.webexUsers
+                    : this.wxccUsers;
+            const query = (this.filters[this.activeTab] || "").trim().toLowerCase();
+            if (!query) return rows;
+            return rows.filter((user) =>
+                [this.userName(user), this.userEmail(user), user.id, user.userId]
+                    .some((value) => String(value || "").toLowerCase().includes(query))
+            );
+        },
+
+        async init() {
+            await this.refresh();
+        },
+
+        async loadJson(path) {
+            const response = await fetch(path, { cache: "no-store" });
+            const body = await response.json();
+            if (!response.ok || body.success !== true) {
+                const message = body?.error?.message || "Backend request failed";
+                throw new Error(message);
+            }
+            return body.data || {};
+        },
+
+        async refresh() {
+            this.loading = true;
+            this.error = "";
+            const results = await Promise.allSettled([
+                this.loadJson("/api/crm/users"),
+                this.loadJson("/api/webex/users"),
+                this.loadJson("/api/wxcc/inventory"),
+                this.loadJson("/api/webex/licenses"),
+                this.loadJson("/api/webex/locations"),
+                this.loadJson("/api/webex/workspaces"),
+                this.loadJson("/api/webex/places"),
+            ]);
+            const failures = [];
+            if (results[0].status === "fulfilled") {
+                this.crmUsers = Array.isArray(results[0].value.users) ? results[0].value.users : [];
+            } else failures.push("CRM: " + results[0].reason.message);
+            if (results[1].status === "fulfilled") {
+                this.webexUsers = Array.isArray(results[1].value.users) ? results[1].value.users : [];
+            } else failures.push("Webex: " + results[1].reason.message);
+            if (results[2].status === "fulfilled") {
+                this.wxccUsers = Array.isArray(results[2].value.users) ? results[2].value.users : [];
+                this.wxccSites = Array.isArray(results[2].value.sites) ? results[2].value.sites : [];
+                this.wxccTeams = Array.isArray(results[2].value.teams) ? results[2].value.teams : [];
+                this.wxccSkillProfiles = Array.isArray(results[2].value.skill_profiles) ? results[2].value.skill_profiles : [];
+                this.wxccAgentProfiles = Array.isArray(results[2].value.agent_profiles) ? results[2].value.agent_profiles : [];
+                this.wxccMultimediaProfiles = Array.isArray(results[2].value.multimedia_profiles) ? results[2].value.multimedia_profiles : [];
+            } else failures.push("WxCC: " + results[2].reason.message);
+            if (results[3].status === "fulfilled") {
+                this.webexLicenses = Array.isArray(results[3].value.licenses) ? results[3].value.licenses : [];
+            } else failures.push("Webex licenses: " + results[3].reason.message);
+            if (results[4].status === "fulfilled") {
+                this.webexLocations = Array.isArray(results[4].value.items) ? results[4].value.items : [];
+            } else failures.push("Webex locations: " + results[4].reason.message);
+            if (results[5].status === "fulfilled") {
+                this.webexWorkspaces = Array.isArray(results[5].value.items) ? results[5].value.items : [];
+            } else failures.push("Webex workspaces: " + results[5].reason.message);
+            if (results[6].status === "fulfilled") {
+                this.webexPlaces = Array.isArray(results[6].value.items) ? results[6].value.items : [];
+            } else failures.push("Webex places: " + results[6].reason.message);
+            this.error = failures.join(" | ");
+            this.loading = false;
+        },
+
+        userName(user) {
+            const scimName = user.name && typeof user.name === "object"
+                ? [user.name.givenName, user.name.familyName].filter(Boolean).join(" ")
+                : user.name;
+            const name = user.displayName || scimName ||
+                [user.firstName || user.givenName, user.lastName || user.familyName]
+                    .filter(Boolean).join(" ");
+            return name || user.userName || user.email || "—";
+        },
+
+        userEmail(user) {
+            if (typeof user.email === "string") return user.email;
+            if (typeof user.emailAddress === "string") return user.emailAddress;
+            if (Array.isArray(user.emails)) {
+                const primary = user.emails.find((entry) => entry && entry.primary) || user.emails[0];
+                return primary?.value || "";
+            }
+            return "";
+        },
+
+
+
+
+        async openWxccEdit(user) {
+            this.operationError = "";
+            this.operationUnknown = false;
+            this.wxccEditLoading = true;
+            this.wxccEditOpen = true;
+            try {
+                const detail = await this.loadJson("/api/wxcc/users/" + encodeURIComponent(user.id || user.userId));
+                this.wxccEditForm = {
+                    user_id: detail.id || user.id || user.userId || "",
+                    site_id: detail.siteId || "",
+                    team_ids: Array.isArray(detail.teamIds) ? detail.teamIds : [],
+                    skill_profile_id: detail.skillProfileId || "",
+                    agent_profile_id: detail.agentProfileId || "",
+                    multimedia_profile_id: detail.multimediaProfileId || "",
+                    contact_center_enabled: detail.contactCenterEnabled === true,
+                    agent_capabilities_enabled: detail.agentCapabilitiesEnabled === true,
+                    supervisor_capabilities_enabled: detail.supervisorCapabilitiesEnabled === true,
+                };
+            } catch (error) {
+                this.operationError = error.message || "Could not load full WxCC user details";
+            } finally {
+                this.wxccEditLoading = false;
+            }
+        },
+
+        async saveWxccUser() {
+            this.operationBusy = true;
+            this.operationError = "";
+            const payload = { user_id: this.wxccEditForm.user_id };
+            for (const key of ["site_id", "skill_profile_id", "agent_profile_id", "multimedia_profile_id"]) {
+                const value = String(this.wxccEditForm[key] || "").trim();
+                if (value) payload[key] = value;
+            }
+            payload.team_ids = Array.isArray(this.wxccEditForm.team_ids) ? this.wxccEditForm.team_ids : [];
+            payload.contact_center_enabled = Boolean(this.wxccEditForm.contact_center_enabled);
+            payload.agent_capabilities_enabled = Boolean(this.wxccEditForm.agent_capabilities_enabled);
+            payload.supervisor_capabilities_enabled = Boolean(this.wxccEditForm.supervisor_capabilities_enabled);
+            try {
+                await this.sendMutation("/api/wxcc/users/update", payload);
+                await this.refresh();
+                this.wxccEditOpen = false;
+            } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
+                this.operationError = error.message || "WxCC user update failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        openLicenses(user) {
+            this.operationError = "";
+            this.operationUnknown = false;
+            this.licenseUserEmail = this.userEmail(user);
+            this.selectedLicenseIds = [];
+            this.licenseResultText = "";
+            this.licenseOpen = true;
+        },
+
+        async assignWebexLicenses() {
+            this.operationBusy = true;
+            this.operationError = "";
+            try {
+                const result = await this.sendMutation("/api/webex/users/licenses", {
+                    email: this.licenseUserEmail,
+                    license_ids: this.selectedLicenseIds,
+                });
+                await this.refresh();
+                this.licenseResultText = JSON.stringify(result.response || {}, null, 2);
+                this.error = result.partial_success
+                    ? "Webex license assignment partially succeeded (HTTP 206). Review the response and verify the user's licenses."
+                    : "Webex license assignment request accepted. Verify the assigned licenses in Control Hub; the catalog refresh does not confirm per-user assignment.";
+                this.licenseOpen = Boolean(result.partial_success);
+            } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
+                this.operationError = error.message || "Webex license assignment failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+
+        addOperationStep(label, status) {
+            const index = this.operationSteps.findIndex((step) => step.label === label);
+            const item = { label, status };
+            if (index >= 0) this.operationSteps.splice(index, 1, item);
+            else this.operationSteps.push(item);
+        },
+
+        async applyWxccProvision(payload) {
+            const inventory = await this.loadJson("/api/wxcc/inventory");
+            const target = (inventory.users || []).find((user) =>
+                this.userEmail(user).toLowerCase() === payload.email.toLowerCase()
+            );
+            if (!target) return false;
+            const userId = target.id || target.userId;
+            if (!userId) throw new Error("WxCC returned a user without an ID");
+            const detail = await this.loadJson("/api/wxcc/users/" + encodeURIComponent(userId));
+            await this.sendMutation("/api/wxcc/users/update", {
+                user_id: userId,
+                site_id: payload.site_id,
+                team_ids: payload.team_ids || [],
+                skill_profile_id: payload.skill_profile_id,
+                agent_profile_id: payload.agent_profile_id,
+                multimedia_profile_id: payload.multimedia_profile_id,
+                contact_center_enabled: true,
+                agent_capabilities_enabled: true,
+                supervisor_capabilities_enabled: detail.supervisorCapabilitiesEnabled === true,
+            });
+            return true;
+        },
+
+        async checkWxccSync() {
+            if (!this.pendingWxccProvision) return;
+            this.operationBusy = true;
+            this.operationError = "";
+            try {
+                const complete = await this.applyWxccProvision(this.pendingWxccProvision);
+                if (complete) {
+                    this.addOperationStep("WxCC agent provisioning", "success");
+                    this.pendingWxccProvision = null;
+                    await this.refresh();
+                    this.operationError = "";
+                    this.createOpen = false;
+                } else {
+                    this.addOperationStep("WxCC agent provisioning", "pending");
+                    this.operationError = "The Contact Center user has not appeared yet. License synchronization can take about 30 seconds; check again later.";
+                }
+            } catch (error) {
+                this.operationError = error.message || "WxCC provisioning could not be completed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+
+        toggleAllVisible(checked) {
+            const ids = this.visibleUsers.map((user) => user.id || user.userId).filter(Boolean);
+            if (checked) {
+                this.selectedUserIds = Array.from(new Set([...this.selectedUserIds, ...ids]));
+            } else {
+                this.selectedUserIds = this.selectedUserIds.filter((id) => !ids.includes(id));
+            }
+        },
+
+        openBulkEdit() {
+            this.operationUnknown = false;
+            this.bulkTargetTab = this.activeTab;
+            this.bulkResults = [];
+            this.operationError = "";
+            this.bulkForm = {
+                apply_first_name: false, first_name: "",
+                apply_last_name: false, last_name: "",
+                apply_display_name: false, display_name: "",
+                apply_title: false, title: "",
+                apply_site_id: false, site_id: "",
+                apply_team_ids: false, team_ids: [],
+                apply_skill_profile_id: false, skill_profile_id: "",
+                apply_agent_profile_id: false, agent_profile_id: "",
+                apply_multimedia_profile_id: false, multimedia_profile_id: "",
+                apply_contact_center_enabled: false, contact_center_enabled: true,
+                apply_agent_capabilities_enabled: false, agent_capabilities_enabled: true,
+                apply_supervisor_capabilities_enabled: false, supervisor_capabilities_enabled: false,
+            };
+            this.bulkEditOpen = true;
+        },
+
+        async runBulkUpdate() {
+            const fields = this.bulkTargetTab === "webex"
+                ? ["first_name", "last_name", "display_name", "title"].filter((key) => this.bulkForm["apply_" + key] && String(this.bulkForm[key]).trim())
+                : ["site_id", "skill_profile_id", "agent_profile_id", "multimedia_profile_id", "team_ids", "contact_center_enabled", "agent_capabilities_enabled", "supervisor_capabilities_enabled"].filter((key) => this.bulkForm["apply_" + key]);
+            if (!fields.length) {
+                this.operationError = "Select at least one field and provide a value.";
+                return;
+            }
+            this.operationBusy = true;
+            this.operationError = "";
+            this.bulkResults = [];
+            const ids = [...this.selectedUserIds];
+            try {
+                for (const user_id of ids) {
+                    const payload = { user_id };
+                    for (const key of fields) {
+                        payload[key] = Array.isArray(this.bulkForm[key])
+                            ? [...this.bulkForm[key]]
+                            : this.bulkForm[key];
+                    }
+                    try {
+                        await this.sendMutation(
+                            this.bulkTargetTab === "webex" ? "/api/webex/users/update" : "/api/wxcc/users/update",
+                            payload
+                        );
+                        this.bulkResults.push({ user_id, status: "success", message: "" });
+                    } catch (error) {
+                        const message = error.message || "Update failed";
+                        this.bulkResults.push({
+                            user_id,
+                            status: message.toLowerCase().includes("unknown") ? "unknown" : "failed",
+                            message,
+                        });
+                    }
+                }
+                await this.refresh();
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        async bulkSetWebexStatus(active) {
+            if (!window.confirm("Apply this status change to " + this.selectedUserIds.length + " Webex users?")) return;
+            this.operationBusy = true;
+            this.error = "";
+            const ids = [...this.selectedUserIds];
+            this.bulkResults = [];
+            try {
+                for (const user_id of ids) {
+                    try {
+                        await this.sendMutation("/api/webex/users/status", { user_id, active });
+                        this.bulkResults.push({ user_id, status: "success", message: "" });
+                    } catch (error) {
+                        const message = error.message || "Status update failed";
+                        this.bulkResults.push({
+                            user_id,
+                            status: message.toLowerCase().includes("unknown") ? "unknown" : "failed",
+                            message,
+                        });
+                    }
+                }
+                await this.refresh();
+                this.bulkTargetTab = "webex";
+                this.bulkEditOpen = true;
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        openCreate() {
+            this.operationError = "";
+            this.operationUnknown = false;
+            this.createForm = { full_name: "", email: "", assign_licenses: false, license_ids: [], provision_wxcc: false, site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "" };
+            this.operationSteps = [];
+            this.pendingWxccProvision = null;
+            this.licenseResultText = "";
+            this.createOpen = true;
+        },
+
+        openEdit(user) {
+            this.operationError = "";
+            this.operationUnknown = false;
+            this.editForm = {
+                user_id: user.id || "",
+                first_name: user.name?.givenName || "",
+                last_name: user.name?.familyName || "",
+                display_name: user.displayName || "",
+                title: user.title || "",
+            };
+            this.editOpen = true;
+        },
+
+        async sendMutation(path, payload) {
+            const response = await fetch(path, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const body = await response.json();
+            if (!response.ok || body.success !== true) {
+                const message = body?.error?.message || "The operation failed";
+                const unknown = body?.outcome_unknown === true;
+                const error = new Error(message + (unknown ? " Remote outcome unknown; inspect remote state before retrying." : ""));
+                error.outcomeUnknown = unknown;
+                throw error;
+            }
+            return body.data || {};
+        },
+
+
+        async createWebexUser() {
+            this.operationBusy = true;
+            this.operationError = "";
+            this.operationUnknown = false;
+            this.operationSteps = [];
+            this.licenseResultText = "";
+            try {
+                const created = await this.sendMutation("/api/webex/users/create", {
+                    full_name: this.createForm.full_name,
+                    email: this.createForm.email,
+                });
+                this.addOperationStep(
+                    "Webex organization identity",
+                    created.already_exists ? "skipped (already exists)" : "success"
+                );
+
+                if (this.createForm.assign_licenses || this.createForm.provision_wxcc) {
+                    if (!this.createForm.license_ids.length) {
+                        throw new Error("Select at least one license before assigning licenses or provisioning WxCC.");
+                    }
+                    const licenseResult = await this.sendMutation("/api/webex/users/licenses", {
+                        email: this.createForm.email,
+                        license_ids: this.createForm.license_ids,
+                    });
+                    this.licenseResultText = JSON.stringify(licenseResult.response || {}, null, 2);
+                    this.addOperationStep(
+                        "Webex license assignment",
+                        licenseResult.partial_success ? "partial (HTTP 206)" : "accepted; verify"
+                    );
+                    if (licenseResult.partial_success) {
+                        this.operationError = "License assignment partially succeeded. Review the response and verify the user's licenses before continuing.";
+                        await this.refresh();
+                        return;
+                    }
+                }
+
+                if (this.createForm.provision_wxcc) {
+                    if (!this.createForm.site_id || !this.createForm.agent_profile_id ||
+                        !this.createForm.multimedia_profile_id || !this.createForm.skill_profile_id) {
+                        throw new Error("Select Site, Skill Profile, Desktop Profile, and Multimedia Profile for WxCC provisioning.");
+                    }
+                    this.pendingWxccProvision = {
+                        email: this.createForm.email,
+                        site_id: this.createForm.site_id,
+                        team_ids: this.createForm.team_ids,
+                        skill_profile_id: this.createForm.skill_profile_id,
+                        agent_profile_id: this.createForm.agent_profile_id,
+                        multimedia_profile_id: this.createForm.multimedia_profile_id,
+                    };
+                    let provisioned = false;
+                    for (let attempt = 0; attempt < 4 && !provisioned; attempt += 1) {
+                        if (attempt > 0) await new Promise((resolve) => window.setTimeout(resolve, 10000));
+                        provisioned = await this.applyWxccProvision(this.pendingWxccProvision);
+                    }
+                    if (!provisioned) {
+                        this.addOperationStep("WxCC agent provisioning", "pending");
+                        this.operationError = "Webex identity and license steps completed, but WxCC synchronization is still pending. Check again after the user appears in Contact Center.";
+                        await this.refresh();
+                        return;
+                    }
+                    this.addOperationStep("WxCC agent provisioning", "success");
+                    this.pendingWxccProvision = null;
+                }
+
+                await this.refresh();
+                this.error = this.createForm.provision_wxcc
+                    ? "Webex identity and WxCC provisioning steps completed."
+                    : (this.createForm.assign_licenses
+                        ? "Webex identity created; license assignment was accepted. Verify the assigned licenses in Control Hub."
+                        : "Webex organization identity created.");
+                this.createOpen = false;
+            } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
+                this.operationError = error.message || "User provisioning workflow failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+
+        async saveWebexUser() {
+            this.operationBusy = true;
+            this.operationError = "";
+            const payload = { user_id: this.editForm.user_id };
+            for (const key of ["first_name", "last_name", "display_name", "title"]) {
+                const value = String(this.editForm[key] || "").trim();
+                if (value) payload[key] = value;
+            }
+            try {
+                await this.sendMutation("/api/webex/users/update", payload);
+                await this.refresh();
+                this.editOpen = false;
+            } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
+                this.operationError = error.message || "Webex user update failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+
+        async setWxccUserStatus(user, enabled) {
+            const userId = user.id || user.userId;
+            if (!userId) return;
+            const label = enabled ? "activate Contact Center for" : "deactivate Contact Center for";
+            if (!window.confirm("Are you sure you want to " + label + " " + this.userEmail(user) + "?")) return;
+            this.operationBusy = true;
+            this.error = "";
+            try {
+                const detail = await this.loadJson("/api/wxcc/users/" + encodeURIComponent(userId));
+                const payload = { user_id: userId, contact_center_enabled: enabled };
+                if (enabled &&
+                    detail.agentCapabilitiesEnabled !== true &&
+                    detail.supervisorCapabilitiesEnabled !== true) {
+                    payload.agent_capabilities_enabled = true;
+                }
+                await this.sendMutation("/api/wxcc/users/update", payload);
+                await this.refresh();
+            } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
+                this.error = error.message || "WxCC Contact Center status update failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        async setUserStatus(user, active) {
+            const label = active ? "activate" : "deactivate";
+            if (!window.confirm("Are you sure you want to " + label + " " + this.userEmail(user) + "?")) return;
+            this.operationBusy = true;
+            this.error = "";
+            try {
+                await this.sendMutation("/api/webex/users/status", { user_id: user.id, active });
+                await this.refresh();
+            } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
+                this.error = error.message || "Webex status update failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        exportCurrent() {
+            const rows = this.visibleUsers;
+            if (!rows.length) return;
+            const keys = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
+            const csvCell = (value) => {
+                if (value === null || value === undefined) return '""';
+                const text = typeof value === "object" ? JSON.stringify(value) : String(value);
+                return '"' + text.replace(/"/g, '""') + '"';
+            };
+            const csv = [keys.map(csvCell).join(",")]
+                .concat(rows.map((row) => keys.map((key) => csvCell(row[key])).join(",")))
+                .join("\r\n");
+            const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = this.activeTab + "-users.csv";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        },
+    };
+};

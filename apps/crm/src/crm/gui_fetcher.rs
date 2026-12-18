@@ -128,6 +128,53 @@ impl GuiFetchContext {
     }
 }
 
+/// Fetch the complete CRM user inventory and merge agent profiles using the existing
+/// authenticated GUI API and pagination implementation.
+pub async fn list_crm_users(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+) -> Result<Vec<Value>> {
+    let (base_url, account_id, application_id, timezone) = {
+        let cfg = config.lock().await;
+        (
+            cfg.base_url.clone(),
+            cfg.account_id.clone(),
+            cfg.application_id.clone(),
+            cfg.app_timezone_plus_minutes.clone(),
+        )
+    };
+    let context = GuiFetchContext { config };
+    let users_query = Vec::new();
+    let profiles_query = Vec::new();
+    let (users, profiles) = tokio::try_join!(
+        fetch_all_pages(
+            client,
+            &context,
+            &base_url,
+            &account_id,
+            &application_id,
+            &timezone,
+            "users",
+            USER_PAGE_SIZE,
+            users_query,
+        ),
+        fetch_all_pages(
+            client,
+            &context,
+            &base_url,
+            &account_id,
+            &application_id,
+            &timezone,
+            "task/ticket/agent-profile",
+            USER_PAGE_SIZE,
+            profiles_query,
+        )
+    )
+    .context("Failed to fetch CRM users and agent profiles")?;
+
+    Ok(merge_users_and_profiles(users, profiles))
+}
+
 pub async fn load_status_options(
     config: Arc<Mutex<AppConfig>>,
     client: &reqwest::Client,
@@ -638,34 +685,7 @@ pub async fn fetch_reports(
             info!("Skipping GUI Users: a recent completed GUI export already exists");
             results.insert("users".to_string(), serde_json::json!({"skipped": true}));
         } else {
-            let users_query = Vec::new();
-            let profiles_query = Vec::new();
-            let (users, profiles) = tokio::try_join!(
-                fetch_all_pages(
-                    client,
-                    &context,
-                    &base_url,
-                    &account_id,
-                    &application_id,
-                    &timezone,
-                    "users",
-                    USER_PAGE_SIZE,
-                    users_query
-                ),
-                fetch_all_pages(
-                    client,
-                    &context,
-                    &base_url,
-                    &account_id,
-                    &application_id,
-                    &timezone,
-                    "task/ticket/agent-profile",
-                    USER_PAGE_SIZE,
-                    profiles_query
-                )
-            )
-            .context("Failed to fetch GUI Users and Agent Profiles")?;
-            let merged = merge_users_and_profiles(users, profiles);
+            let merged = list_crm_users(context.config.clone(), client).await?;
             info!(
                 "GUI API fetched and merged {} users with agent profiles",
                 merged.len()

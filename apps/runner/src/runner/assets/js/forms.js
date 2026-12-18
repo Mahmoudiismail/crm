@@ -178,7 +178,7 @@
         console.error("Failed to load working hours profiles", err);
       }
     }
-    row.className = "flex flex-col gap-3 p-4 border border-gray-200 rounded-md bg-white";
+    row.className = "schedule-row flex flex-col gap-3 p-4 border border-gray-200 rounded-md bg-white";
     row.innerHTML = `
       <div class='flex flex-wrap items-end gap-3 w-full'>
           <div class='w-full sm:w-auto flex-1'>
@@ -271,77 +271,6 @@
          </div>
       </div>
     `;
-
-    const select = row.querySelector(".schedule-kind");
-    select.addEventListener("change", () => updateVisibility(row));
-    row.querySelector(".remove-schedule").addEventListener("click", () => {
-      row.remove();
-    });
-
-    const profileSelect = row.querySelector(".schedule-wh-profile");
-    if (profileSelect) {
-        profileSelect.addEventListener("change", (e) => {
-            const profilesJson = scheduleRows.getAttribute("data-profiles");
-            if (profilesJson) {
-                try {
-                    const profiles = JSON.parse(profilesJson);
-                    const selectedProfile = profiles.find(p => p.id === e.target.value);
-                    const days = [
-                      { key: "Monday", cls: ".wh-mon" },
-                      { key: "Tuesday", cls: ".wh-tue" },
-                      { key: "Wednesday", cls: ".wh-wed" },
-                      { key: "Thursday", cls: ".wh-thu" },
-                      { key: "Friday", cls: ".wh-fri" },
-                      { key: "Saturday", cls: ".wh-sat" },
-                      { key: "Sunday", cls: ".wh-sun" }
-                    ];
-                    if (selectedProfile && selectedProfile.days) {
-                        days.forEach(day => {
-                            const dayData = selectedProfile.days[day.key];
-                            if (dayData) {
-                                const startInput = row.querySelector(day.cls + "-start");
-                                const endInput = row.querySelector(day.cls + "-end");
-                                if (startInput) startInput.value = dayData.start;
-                                if (endInput) endInput.value = dayData.end;
-                            } else {
-                                const startInput = row.querySelector(day.cls + "-start");
-                                const endInput = row.querySelector(day.cls + "-end");
-                                if (startInput) startInput.value = "";
-                                if (endInput) endInput.value = "";
-                            }
-                        });
-                    } else {
-                        days.forEach(day => {
-                            const startInput = row.querySelector(day.cls + "-start");
-                            const endInput = row.querySelector(day.cls + "-end");
-                            if (startInput) startInput.value = "";
-                            if (endInput) endInput.value = "";
-                        });
-                    }
-                } catch (err) {
-                    console.error("Failed to apply working hours profile", err);
-                }
-            }
-        });
-    }
-
-    // Add Daily Time logic
-    const addDailyTimeBtn = row.querySelector('.add-daily-time-btn');
-    if (addDailyTimeBtn) {
-        addDailyTimeBtn.addEventListener('click', () => {
-            const container = row.querySelector('.daily-times-container');
-            const timeWrap = document.createElement('div');
-            timeWrap.className = 'flex items-center gap-1';
-            timeWrap.innerHTML = `
-                <input type='time' class='block rounded border-gray-300 shadow-sm focus:ring-emerald-500 focus:border-emerald-500 p-1 text-sm'>
-                <button type='button' class='remove-daily-time text-red-500 hover:text-red-700 font-bold px-1'>&times;</button>
-            `;
-            timeWrap.querySelector('.remove-daily-time').addEventListener('click', () => {
-                timeWrap.remove();
-            });
-            container.appendChild(timeWrap);
-        });
-    }
 
     scheduleRows.appendChild(row);
     updateVisibility(row);
@@ -439,118 +368,31 @@
   // schedule form state, not the stale hidden field from the saved task.
   window.buildSchedules = buildSchedules;
 
-  if (addScheduleBtn) {
-    addScheduleBtn.addEventListener("click", addScheduleRow);
+  window.addRunnerScheduleRow = addScheduleRow;
+
+  function appendDailyTime(row, value = "") {
+    const container = row.querySelector(".daily-times-container");
+    if (!container) return;
+    const timeWrap = document.createElement("div");
+    timeWrap.className = "daily-time-wrap flex items-center gap-1";
+    const input = document.createElement("input");
+    input.type = "time";
+    input.className = "block rounded border-gray-300 shadow-sm focus:ring-emerald-500 focus:border-emerald-500 p-1 text-sm";
+    input.value = value;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "remove-daily-time text-red-500 hover:text-red-700 font-bold px-1";
+    remove.textContent = "×";
+    timeWrap.append(input, remove);
+    container.appendChild(timeWrap);
   }
 
-  if (scheduleRows) {
-    for (const row of scheduleRows.querySelectorAll(".flex-col")) {
-      const select = row.querySelector(".schedule-kind");
-      select.addEventListener("change", () => updateVisibility(row));
-      row.querySelector(".remove-schedule").addEventListener("click", () => {
-        row.remove();
-      });
-
-      const profileSelect = row.querySelector(".schedule-wh-profile");
-      if (profileSelect) {
-          profileSelect.addEventListener("change", (e) => {
-              const profilesJson = scheduleRows.getAttribute("data-profiles");
-              if (profilesJson) {
-                  try {
-                      const profiles = JSON.parse(profilesJson);
-                      const selectedProfile = profiles.find(p => p.id === e.target.value);
-                      if (selectedProfile && selectedProfile.days) {
-                          const days = [
-                            { key: "Monday", cls: ".wh-mon" },
-                            { key: "Tuesday", cls: ".wh-tue" },
-                            { key: "Wednesday", cls: ".wh-wed" },
-                            { key: "Thursday", cls: ".wh-thu" },
-                            { key: "Friday", cls: ".wh-fri" },
-                            { key: "Saturday", cls: ".wh-sat" },
-                            { key: "Sunday", cls: ".wh-sun" }
-                          ];
-                          days.forEach(day => {
-                              const dayData = selectedProfile.days[day.key];
-                              if (dayData) {
-                                  const startInput = row.querySelector(day.cls + "-start");
-                                  const endInput = row.querySelector(day.cls + "-end");
-                                  if (startInput) startInput.value = dayData.start;
-                                  if (endInput) endInput.value = dayData.end;
-                              } else {
-                                  const startInput = row.querySelector(day.cls + "-start");
-                                  const endInput = row.querySelector(day.cls + "-end");
-                                  if (startInput) startInput.value = "";
-                                  if (endInput) endInput.value = "";
-                              }
-                          });
-                      }
-                  } catch (err) {
-                      console.error("Failed to apply working hours profile", err);
-                  }
-              }
-          });
-      }
-
-      const addDailyTimeBtn = row.querySelector('.add-daily-time-btn');
-      if (addDailyTimeBtn) {
-          addDailyTimeBtn.addEventListener('click', () => {
-              const container = row.querySelector('.daily-times-container');
-              const timeWrap = document.createElement('div');
-              timeWrap.className = 'flex items-center gap-1';
-              timeWrap.innerHTML = `
-                  <input type='time' class='block rounded border-gray-300 shadow-sm focus:ring-emerald-500 focus:border-emerald-500 p-1 text-sm'>
-                  <button type='button' class='remove-daily-time text-red-500 hover:text-red-700 font-bold px-1'>&times;</button>
-              `;
-              timeWrap.querySelector('.remove-daily-time').addEventListener('click', () => {
-                  timeWrap.remove();
-              });
-              container.appendChild(timeWrap);
-          });
-
-          // Re-hydrate daily times logic if value exists
-          const hiddenVal = row.querySelector('.daily-value');
-          if (hiddenVal && hiddenVal.value) {
-             const times = hiddenVal.value.split(',').map(s => s.trim()).filter(s => s);
-             const container = row.querySelector('.daily-times-container');
-             times.forEach(t => {
-                 const timeWrap = document.createElement('div');
-                 timeWrap.className = 'flex items-center gap-1';
-                 timeWrap.innerHTML = `
-                     <input type='time' class='block rounded border-gray-300 shadow-sm focus:ring-emerald-500 focus:border-emerald-500 p-1 text-sm' value='${t}'>
-                     <button type='button' class='remove-daily-time text-red-500 hover:text-red-700 font-bold px-1'>&times;</button>
-                 `;
-                 timeWrap.querySelector('.remove-daily-time').addEventListener('click', () => {
-                     timeWrap.remove();
-                 });
-                 container.appendChild(timeWrap);
-             });
-          }
-      }
-
-      // Re-hydrate weekly/monthly values if they exist
-      const weeklyVal = row.querySelector('.weekly-value');
-      if (weeklyVal && weeklyVal.value) {
-          const parts = weeklyVal.value.split('@');
-          if (parts.length === 2) {
-             const selectEl = row.querySelector('.weekly-day');
-             const timeEl = row.querySelector('.weekly-time');
-             if (selectEl) selectEl.value = parts[0];
-             if (timeEl) timeEl.value = parts[1];
-          }
-      }
-
-      const monthlyVal = row.querySelector('.monthly-value');
-      if (monthlyVal && monthlyVal.value) {
-          const parts = monthlyVal.value.split('@');
-          if (parts.length === 2) {
-             const dayEl = row.querySelector('.monthly-day');
-             const timeEl = row.querySelector('.monthly-time');
-             if (dayEl) dayEl.value = parts[0];
-             if (timeEl) timeEl.value = parts[1];
-          }
-      }
-
-      // Re-hydrate working hours if they exist
+  function applyWorkingHoursProfile(row, profileSelect) {
+    const profilesJson = scheduleRows?.getAttribute("data-profiles");
+    if (!profilesJson) return;
+    try {
+      const profiles = JSON.parse(profilesJson);
+      const selectedProfile = profiles.find((profile) => profile.id === profileSelect.value);
       const days = [
         { key: "Monday", cls: ".wh-mon" },
         { key: "Tuesday", cls: ".wh-tue" },
@@ -558,25 +400,84 @@
         { key: "Thursday", cls: ".wh-thu" },
         { key: "Friday", cls: ".wh-fri" },
         { key: "Saturday", cls: ".wh-sat" },
-        { key: "Sunday", cls: ".wh-sun" }
+        { key: "Sunday", cls: ".wh-sun" },
       ];
-      for (const day of days) {
-          const hiddenInput = row.querySelector(day.cls);
-          if (hiddenInput && hiddenInput.value) {
-              const parts = hiddenInput.value.split('-');
-              if (parts.length === 2) {
-                  const startInput = row.querySelector(day.cls + "-start");
-                  const endInput = row.querySelector(day.cls + "-end");
-                  if (startInput) startInput.value = parts[0];
-                  if (endInput) endInput.value = parts[1];
-              }
-          }
-      }
-
-      updateVisibility(row);
+      days.forEach((day) => {
+        const dayData = selectedProfile?.days?.[day.key];
+        const startInput = row.querySelector(day.cls + "-start");
+        const endInput = row.querySelector(day.cls + "-end");
+        if (startInput) startInput.value = dayData?.start || "";
+        if (endInput) endInput.value = dayData?.end || "";
+      });
+    } catch (error) {
+      console.error("Failed to apply working hours profile", error);
     }
   }
 
+  window.handleRunnerScheduleChange = function (event) {
+    const row = event.target.closest(".schedule-row");
+    if (!row) return;
+    if (event.target.matches(".schedule-kind")) updateVisibility(row);
+    if (event.target.matches(".schedule-wh-profile")) applyWorkingHoursProfile(row, event.target);
+  };
+
+  window.handleRunnerScheduleClick = function (event) {
+    const button = event.target.closest("button");
+    if (!button) return;
+    const row = button.closest(".schedule-row");
+    if (button.matches(".remove-schedule") && row) {
+      row.remove();
+    } else if (button.matches(".add-daily-time-btn") && row) {
+      appendDailyTime(row);
+    } else if (button.matches(".remove-daily-time")) {
+      button.closest(".daily-time-wrap")?.remove();
+    }
+  };
+
+  if (scheduleRows) {
+    for (const row of scheduleRows.querySelectorAll(".schedule-row")) {
+      const dailyValue = row.querySelector(".daily-value");
+      if (dailyValue?.value) {
+        dailyValue.value.split(",").map((value) => value.trim()).filter(Boolean)
+          .forEach((value) => appendDailyTime(row, value));
+      }
+      const weeklyValue = row.querySelector(".weekly-value");
+      if (weeklyValue?.value) {
+        const parts = weeklyValue.value.split("@");
+        if (parts.length === 2) {
+          const day = row.querySelector(".weekly-day");
+          const time = row.querySelector(".weekly-time");
+          if (day) day.value = parts[0];
+          if (time) time.value = parts[1];
+        }
+      }
+      const monthlyValue = row.querySelector(".monthly-value");
+      if (monthlyValue?.value) {
+        const parts = monthlyValue.value.split("@");
+        if (parts.length === 2) {
+          const day = row.querySelector(".monthly-day");
+          const time = row.querySelector(".monthly-time");
+          if (day) day.value = parts[0];
+          if (time) time.value = parts[1];
+        }
+      }
+      const days = [
+        { cls: ".wh-mon" }, { cls: ".wh-tue" }, { cls: ".wh-wed" },
+        { cls: ".wh-thu" }, { cls: ".wh-fri" }, { cls: ".wh-sat" }, { cls: ".wh-sun" },
+      ];
+      days.forEach((day) => {
+        const hidden = row.querySelector(day.cls);
+        if (!hidden?.value) return;
+        const parts = hidden.value.split("-");
+        if (parts.length !== 2) return;
+        const start = row.querySelector(day.cls + "-start");
+        const end = row.querySelector(day.cls + "-end");
+        if (start) start.value = parts[0];
+        if (end) end.value = parts[1];
+      });
+      updateVisibility(row);
+    }
+  }
 
   // Multi-step form logic
 
@@ -728,36 +629,26 @@
               if (sdArgSel) sdArgSel.dataset.selectedArg = action && action.type === "external_app" ? (action.start_date_arg || "") : "";
               if (edArgSel) edArgSel.dataset.selectedArg = action && action.type === "external_app" ? (action.end_date_arg || "") : "";
 
-              if (sdModeSel) {
-                  sdModeSel.addEventListener("change", () => {
-                      if (sdModeSel.value === "fixed") {
-                          sdFixedInp.classList.remove("hidden");
-                          sdDynSel.classList.add("hidden");
-                      } else {
-                          sdFixedInp.classList.add("hidden");
-                          sdDynSel.classList.remove("hidden");
-                      }
-                      updateAppPreview(contentDiv);
-                  });
-              }
-
-              if (edModeSel) {
-                  edModeSel.addEventListener("change", () => {
-                      if (edModeSel.value === "fixed") {
-                          edFixedInp.classList.remove("hidden");
-                          edDynSel.classList.add("hidden");
-                      } else {
-                          edFixedInp.classList.add("hidden");
-                          edDynSel.classList.remove("hidden");
-                      }
-                      updateAppPreview(contentDiv);
-                  });
-              }
-
-              contentDiv.querySelectorAll("select, input").forEach(el => {
-                  el.addEventListener("change", () => updateAppPreview(contentDiv));
-                  el.addEventListener("input", () => updateAppPreview(contentDiv));
-              });
+              contentDiv.setAttribute("@change", "window.handleRunnerAppInput($event.target)");
+              contentDiv.setAttribute("@input", "window.handleRunnerAppInput($event.target)");
+              window.handleRunnerAppInput = function (element) {
+                  const container = element?.closest(".action-content");
+                  if (!container || element.closest(".app-dynamic-inputs") ||
+                      element.matches(".app-start-date-arg, .app-end-date-arg")) return;
+                  if (element.matches(".app-start-date-mode")) {
+                      const fixed = container.querySelector(".app-start-date-fixed");
+                      const dynamic = container.querySelector(".app-start-date-dyn");
+                      fixed?.classList.toggle("hidden", element.value !== "fixed");
+                      dynamic?.classList.toggle("hidden", element.value === "fixed");
+                  }
+                  if (element.matches(".app-end-date-mode")) {
+                      const fixed = container.querySelector(".app-end-date-fixed");
+                      const dynamic = container.querySelector(".app-end-date-dyn");
+                      fixed?.classList.toggle("hidden", element.value !== "fixed");
+                      dynamic?.classList.toggle("hidden", element.value === "fixed");
+                  }
+                  updateAppPreview(container);
+              };
 
               setTimeout(() => updateAppPreview(contentDiv), 100);
 
@@ -774,7 +665,11 @@
           }
       }
 
-      typeSelect.addEventListener("change", updateContent);
+      typeSelect.setAttribute("@change", "window.updateRunnerActionContent($el)");
+      typeSelect.__updateContent = updateContent;
+      window.updateRunnerActionContent = function (element) {
+          if (element && typeof element.__updateContent === "function") element.__updateContent();
+      };
       updateContent();
   }
 
@@ -787,7 +682,7 @@
       const actions = step ? (step.actions || []) : [];
 
       stepDiv.innerHTML = `
-          <button type="button" class="remove-step absolute top-2 right-2 text-red-500 hover:text-red-700 font-bold px-2 py-1 bg-red-50 rounded">X</button>
+          <button type="button" @click="$el.closest('.step-block').remove()" class="remove-step absolute top-2 right-2 text-red-500 hover:text-red-700 font-bold px-2 py-1 bg-red-50 rounded">X</button>
           <div class="mb-4">
               <label class="block text-xs font-medium text-gray-700 mb-1">Step Name (Optional)</label>
               <input type="text" class="step-name block w-full rounded border border-gray-300 px-3 py-2 text-sm" value="${stepName.replace(/"/g, '&quot;')}" placeholder="My Step">
@@ -801,7 +696,7 @@
           </div>
 
           <div class="actions-container space-y-4"></div>
-          <button type="button" class="add-action-btn mt-3 rounded border border-gray-300 bg-gray-100 text-gray-800 px-3 py-1 text-xs font-semibold hover:bg-gray-200">+ Add Action</button>
+          <button type="button" @click="window.addRunnerAction($el)" class="add-action-btn mt-3 rounded border border-gray-300 bg-gray-100 text-gray-800 px-3 py-1 text-xs font-semibold hover:bg-gray-200">+ Add Action</button>
       `;
 
       container.appendChild(stepDiv);
@@ -811,15 +706,19 @@
       function renderAction(act) {
           const actionDiv = document.createElement("div");
           actionDiv.className = "action-block p-3 border border-purple-200 bg-purple-50 rounded relative";
-          actionDiv.innerHTML = `<button type="button" class="remove-action absolute top-2 right-2 text-red-500 hover:text-red-700 font-bold px-2 py-1 text-xs rounded">X</button><div class="action-editor"></div>`;
+          actionDiv.innerHTML = `<button type="button" @click="$el.closest('.action-block').remove()" class="remove-action absolute top-2 right-2 text-red-500 hover:text-red-700 font-bold px-2 py-1 text-xs rounded">X</button><div class="action-editor"></div>`;
           actionsContainer.appendChild(actionDiv);
-
-          actionDiv.querySelector(".remove-action").addEventListener("click", () => actionDiv.remove());
 
           const editorDiv = actionDiv.querySelector(".action-editor");
           const appIdBase = "app-" + Date.now() + Math.random().toString(36).substr(2, 5);
           renderActionEditor(act, editorDiv, appIdBase);
       }
+
+      stepDiv.__renderAction = renderAction;
+      window.addRunnerAction = function (button) {
+          const step = button.closest(".step-block");
+          if (step && typeof step.__renderAction === "function") step.__renderAction(null);
+      };
 
       if (actions.length === 0) {
           renderAction(null);
@@ -827,19 +726,11 @@
           actions.forEach(a => renderAction(a));
       }
 
-      stepDiv.querySelector(".add-action-btn").addEventListener("click", () => {
-          renderAction(null);
-      });
-
-      stepDiv.querySelector(".remove-step").addEventListener("click", () => {
-          stepDiv.remove();
-      });
   }
 
   function initSteps(containerId, hiddenId, isPostRun) {
       const container = document.getElementById(containerId);
       const hidden = document.getElementById(hiddenId);
-      const addBtn = document.getElementById(isPostRun ? "add-post-run-step-btn" : "add-step-btn");
 
       if (!container || !hidden) return;
 
@@ -852,9 +743,10 @@
 
       initialData.forEach((s, i) => addStepBlock(container, s, i, isPostRun));
 
-      addBtn.addEventListener("click", () => {
-          addStepBlock(container, null, container.children.length, isPostRun);
-      });
+      window.addRunnerStep = function (targetId, postRun) {
+          const target = document.getElementById(targetId);
+          if (target) addStepBlock(target, null, target.children.length, postRun);
+      };
   }
 
   function serializeSteps(containerId) {
@@ -981,18 +873,22 @@
       `;
 
     const selectEl = document.getElementById(`${idPrefix}-select`);
-    selectEl.addEventListener("change", function () {
-      if (idHidden) {
-          idHidden.value = this.value;
-      }
-      if (this.value) {
-        if (argsHidden) argsHidden.value = "{}"; // Reset args when app changes
-        loadAppManifest(this.value, dynamicInputs, argsHidden, idPrefix);
+    selectEl.setAttribute("@change", "window.handleRunnerAppSelection($el)");
+    selectEl.__handleSelection = function () {
+      if (idHidden) idHidden.value = selectEl.value;
+      if (selectEl.value) {
+        if (argsHidden) argsHidden.value = "{}";
+        loadAppManifest(selectEl.value, dynamicInputs, argsHidden, idPrefix);
       } else {
         if (dynamicInputs) dynamicInputs.innerHTML = "";
         if (argsHidden) argsHidden.value = "{}";
       }
-    });
+    };
+    window.handleRunnerAppSelection = function (element) {
+      if (element && typeof element.__handleSelection === "function") {
+        element.__handleSelection();
+      }
+    };
 
     if (selectedId) {
       // Use requestAnimationFrame to ensure the modal/DOM updates are processed
@@ -1251,20 +1147,39 @@
         }
         updatePeriodizationVisibility();
       };
-      if (startArgSelect) startArgSelect.addEventListener("change", () => {
-        updateMappedDateArguments();
-        updateAppPreview(actionContent);
-      });
-      if (endArgSelect) endArgSelect.addEventListener("change", () => {
-        updateMappedDateArguments();
-        updateAppPreview(actionContent);
-      });
+      dynamicInputs.__updateMappedDateArguments = updateMappedDateArguments;
+      dynamicInputs.setAttribute("@change", "window.handleRunnerManifestInput($el)");
+      dynamicInputs.setAttribute("@input", "window.handleRunnerManifestInput($el)");
+      dynamicInputs.setAttribute("@click", "window.handleRunnerMultilist($event.target)");
+      if (startArgSelect) startArgSelect.setAttribute("@change", "window.handleRunnerDateArgChange($el)");
+      if (endArgSelect) endArgSelect.setAttribute("@change", "window.handleRunnerDateArgChange($el)");
+      window.handleRunnerDateArgChange = function (element) {
+        const editor = element?.closest(".action-editor");
+        const dynamic = editor?.querySelector(".app-dynamic-inputs");
+        dynamic?.__updateMappedDateArguments?.();
+        if (editor) updateAppPreview(editor);
+      };
+      window.handleRunnerManifestInput = function (element) {
+        const dynamic = element?.closest(".app-dynamic-inputs");
+        const editor = dynamic?.closest(".action-editor");
+        dynamic?.__evaluateDependencies?.();
+        if (editor) updateAppPreview(editor);
+      };
+      window.handleRunnerMultilist = function (element) {
+        const button = element?.closest("button[data-multilist-action]");
+        if (!button) return;
+        const dynamic = button.closest(".app-dynamic-inputs");
+        const listName = button.dataset.multilistName;
+        const shouldSelect = button.dataset.multilistAction === "select-all";
+        const checkboxes = Array.from(dynamic?.querySelectorAll("input[data-multilist]") || [])
+          .filter((input) => input.dataset.multilist === listName);
+        checkboxes.forEach((checkbox) => { checkbox.checked = shouldSelect; });
+        if (checkboxes.length > 0) {
+          checkboxes[0].dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      };
       updateMappedDateArguments();
-      if (actionContent) {
-        dynamicInputs.onchange = () => updateAppPreview(actionContent);
-        dynamicInputs.oninput = () => updateAppPreview(actionContent);
-        updateAppPreview(actionContent);
-      }
+      if (actionContent) updateAppPreview(actionContent);
 
       function evaluateDependencies() {
         const containers = dynamicInputs.querySelectorAll(".arg-container[data-depends]");
@@ -1321,29 +1236,7 @@
         updatePeriodizationVisibility();
       }
 
-      const inputs = dynamicInputs.querySelectorAll(
-        "input[data-arg-name], select[data-arg-name], input[type='radio']",
-      );
-      inputs.forEach((input) => {
-        input.addEventListener("change", evaluateDependencies);
-        input.addEventListener("input", evaluateDependencies);
-      });
-
-      dynamicInputs.querySelectorAll("button[data-multilist-action]").forEach((button) => {
-        button.addEventListener("click", () => {
-          const listName = button.dataset.multilistName;
-          const shouldSelect = button.dataset.multilistAction === "select-all";
-          const checkboxes = Array.from(
-            dynamicInputs.querySelectorAll("input[data-multilist]"),
-          ).filter((input) => input.dataset.multilist === listName);
-          checkboxes.forEach((checkbox) => {
-            checkbox.checked = shouldSelect;
-          });
-          if (checkboxes.length > 0) {
-            checkboxes[0].dispatchEvent(new Event("change", { bubbles: true }));
-          }
-        });
-      });
+      dynamicInputs.__evaluateDependencies = evaluateDependencies;
       evaluateDependencies();
     } catch (e) {
       console.error("Failed to load app manifest", e);
@@ -1439,32 +1332,29 @@
 
   const form = document.querySelector("form");
   if (form) {
-    form.addEventListener("input", schedulePreviewUpdate);
-    form.addEventListener("change", schedulePreviewUpdate);
-
-    // Initial preview trigger
-    schedulePreviewUpdate();
-
-    form.addEventListener("submit", function (e) {
+    window.schedulePreviewUpdate = schedulePreviewUpdate;
+    window.runnerFormSubmit = function (event) {
       if (schedulesHidden) schedulesHidden.value = buildSchedules();
-
       try {
-          const stepsHidden = document.getElementById("steps-hidden");
-          if (stepsHidden) {
-              const steps = serializeSteps("steps-container");
-              stepsHidden.value = JSON.stringify(steps);
-          }
-
-          const postRunStepsHidden = document.getElementById("post-run-steps-hidden");
-          if (postRunStepsHidden) {
-              const postRunSteps = serializeSteps("post-run-steps-container");
-              postRunStepsHidden.value = JSON.stringify(postRunSteps);
-          }
+        const stepsHidden = document.getElementById("steps-hidden");
+        if (stepsHidden) {
+          const steps = serializeSteps("steps-container");
+          stepsHidden.value = JSON.stringify(steps);
+        }
+        const postRunStepsHidden = document.getElementById("post-run-steps-hidden");
+        if (postRunStepsHidden) {
+          const postRunSteps = serializeSteps("post-run-steps-container");
+          postRunStepsHidden.value = JSON.stringify(postRunSteps);
+        }
+        return true;
       } catch (err) {
-          alert(err.message || "Please fill in all required arguments.");
-          e.preventDefault();
-          return false;
+        window.alert(err.message || "Please fill in all required arguments.");
+        if (event) event.preventDefault();
+        return false;
       }
-    });
+    };
+
+    // Initial preview trigger; subsequent changes are dispatched through Alpine.
+    schedulePreviewUpdate();
   }
 })();

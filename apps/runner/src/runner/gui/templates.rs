@@ -16,7 +16,7 @@ use tracing::{error, info};
 pub(crate) fn render_dashboard(
     cfg: &RunnerConfig,
     status: &crate::runner::engine::RunnerStatus,
-    toast: Option<&str>,
+    _toast: Option<&str>,
 ) -> String {
     let mut rows = String::new();
     if cfg.tasks.is_empty() {
@@ -26,8 +26,6 @@ pub(crate) fn render_dashboard(
             rows.push_str(&render_task_row(task, status));
         }
     }
-
-    let toast_html = toast.map(render_toast).unwrap_or_default();
 
     let header = page_header(
         "Dashboard",
@@ -72,47 +70,14 @@ pub(crate) fn render_dashboard(
         .replace('<', "\\u003c")
         .replace('>', "\\u003e")
         .replace('&', "\\u0026");
-    let refresh_script = r#"<script>
-(function () {
-  const initialStatus = __INITIAL_STATUS__;
-  const snapshot = (value) => JSON.stringify([
-    value.running_tasks_count, value.queued_tasks_count,
-    value.running_task_ids, value.queued_task_ids, value.waiting_for_app,
-    value.last_task_id, value.last_run_at
-  ]);
-  let previous = snapshot(initialStatus);
-  const url = new URL(window.location.href);
-  if (url.searchParams.has("toast")) {
-    url.searchParams.delete("toast");
-    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
-  }
-  async function refreshStatus() {
-    if (document.visibilityState !== "visible") return;
-    try {
-      const response = await fetch("/status", { cache: "no-store" });
-      if (!response.ok) return;
-      const current = await response.json();
-      const next = snapshot(current);
-      if (previous !== null && next !== previous) {
-        window.location.reload();
-        return;
-      }
-      previous = next;
-    } catch (_) {
-      // A temporary status request failure should not disrupt the dashboard.
-    }
-  }
-  window.setInterval(refreshStatus, 5000);
-})();
-</script>"#;
-    let refresh_script = refresh_script.replace("__INITIAL_STATUS__", &status_json);
+    let status_watcher = format!(
+        "<div class='hidden' x-data='dashboardStatus()' x-init='init($el.dataset.initialStatus)' data-initial-status='{}'></div>",
+        escape_html(&status_json)
+    );
 
     layout(
         "Dashboard",
-        &format!(
-            "{}{}{}{}{}",
-            toast_html, header, stats_grid, card_html, refresh_script
-        ),
+        &format!("{}{}{}{}", header, stats_grid, card_html, status_watcher),
     )
 }
 
@@ -165,7 +130,7 @@ pub(crate) fn render_task_groups_page(cfg: &RunnerConfig) -> String {
                     <td class='px-4 py-3 whitespace-nowrap text-sm'>
                         <a class='text-blue-600 hover:text-blue-800 mr-3' href='/groups/preview/{}'>Preview</a>
                         <form class='inline' method='POST' action='/groups/run/{}'><button class='text-emerald-600 hover:text-emerald-800 mr-3' type='submit'>Run</button></form>
-                        <form class='inline' method='POST' action='/groups/delete/{}' onsubmit='return confirm(\"Delete this group?\")'><button class='text-red-600 hover:text-red-800' type='submit'>Delete</button></form>
+                        <form class='inline' method='POST' action='/groups/delete/{}' @submit.prevent='if (window.confirm(`Delete this group?`)) $el.submit()'><button class='text-red-600 hover:text-red-800' type='submit'>Delete</button></form>
                     </td>
                 </tr>",
                 escape_html(&group.name), escape_html(&group.id),
@@ -350,7 +315,7 @@ pub(crate) fn render_task_row(
             <td class='px-6 py-4 align-top'>{}</td>
             <td class='px-6 py-4 align-top whitespace-nowrap text-sm font-medium'>
                 <a href='/edit/{}' class='text-emerald-600 hover:text-emerald-900 mr-4 inline-flex items-center'>{} Edit</a>
-                <form action='/delete/{}' method='POST' class='inline'><button type='submit' onclick='return confirm(\"Delete task?\")' class='text-red-600 hover:text-red-900 inline-flex items-center font-medium'>{} Delete</button></form>
+                <form action='/delete/{}' method='POST' class='inline' @submit.prevent='if (window.confirm(`Delete task?`)) $el.submit()'><button type='submit' class='text-red-600 hover:text-red-900 inline-flex items-center font-medium'>{} Delete</button></form>
             </td>
             <td class='px-6 py-4 align-top whitespace-nowrap space-x-2'>
                 <form action='/run/{}' method='POST' class='inline-block'>
@@ -421,7 +386,7 @@ pub(crate) fn render_task_form(
         "<div class='max-w-4xl mx-auto space-y-5'>\
             <div><a class='text-sm font-semibold text-emerald-700' href='/'>Back to dashboard</a><h1 class='text-3xl font-bold text-gray-900 mt-3'>{title}</h1></div>\
             {error_html}\
-            <form class='bg-white border border-gray-200 rounded shadow-sm p-5 space-y-5' method='post' action='{action}'>\
+            <form class='bg-white border border-gray-200 rounded shadow-sm p-5 space-y-5' method='post' action='{action}' @input='window.schedulePreviewUpdate()' @change='window.schedulePreviewUpdate()' @submit.prevent='if (window.runnerFormSubmit($event)) $el.submit()'>\
                 <div class='grid md:grid-cols-2 gap-4'>\
                     {id_field}\
                     {name_field}\
@@ -440,7 +405,7 @@ pub(crate) fn render_task_form(
                 <div class='mb-4'>\
                     <div class='flex items-center justify-between mb-2'>\
                         <h3 class='text-lg font-semibold text-gray-800'>Steps</h3>\
-                        <button type='button' id='add-step-btn' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add step</button>\
+                        <button type='button' id='add-step-btn' @click='window.addRunnerStep(`steps-container`, false)' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add step</button>\
                     </div>\
                     <div id='steps-container' class='space-y-4'></div>\
                     <input type='hidden' id='steps-hidden' name='steps' value='{steps_val}'>\
@@ -448,7 +413,7 @@ pub(crate) fn render_task_form(
                 <div class='mb-4 p-4 border border-gray-200 bg-gray-50 rounded'>\
                     <div class='flex items-center justify-between mb-2'>\
                         <h3 class='text-lg font-semibold text-gray-800'>Post Run Steps</h3>\
-                        <button type='button' id='add-post-run-step-btn' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add post run step</button>\
+                        <button type='button' id='add-post-run-step-btn' @click='window.addRunnerStep(`post-run-steps-container`, true)' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add post run step</button>\
                     </div>\
                     <p class='text-xs text-gray-500 mb-4'>These steps execute only if the main pipeline succeeds.</p>\
                     <div id='post-run-steps-container' class='space-y-4'></div>\
@@ -490,9 +455,9 @@ pub(crate) fn schedule_editor_html(
         "<div class='space-y-3'>\
             <div class='flex items-center justify-between'>\
                 <span class='text-sm font-semibold text-gray-800'>Schedules</span>\
-                <button type='button' id='add-schedule-row' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add schedule</button>\
+                <button type='button' id='add-schedule-row' @click='window.addRunnerScheduleRow()' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add schedule</button>\
             </div>\
-            <div id='schedule-rows' class='space-y-3' data-profiles='{}'>{}</div>\
+            <div id='schedule-rows' class='space-y-3' data-profiles='{}' @click='window.handleRunnerScheduleClick($event)' @change='window.handleRunnerScheduleChange($event)'>{}</div>\
             <input type='hidden' id='schedules-hidden' name='schedules' value=''>\
             <p class='text-xs text-gray-500'>Select one or more schedules. Supports: Interval, Once, Daily at specific times, Weekly on day, or Monthly on day.</p>\
         </div>",
@@ -706,7 +671,7 @@ pub(crate) fn schedule_row_html(
     }
 
     format!(
-        "<div class=\'flex flex-col gap-3 p-4 border border-gray-200 rounded-md bg-white'>\
+        "<div class=\'schedule-row flex flex-col gap-3 p-4 border border-gray-200 rounded-md bg-white'>\
             <div class='flex flex-wrap items-end gap-3 w-full'>\
                 <div class='w-full sm:w-auto flex-1'>\
                     <label class='block text-xs font-medium text-gray-700 mb-1'>Type</label>\
@@ -870,19 +835,6 @@ pub(crate) fn render_redirect_to_dashboard(message: &str) -> String {
     )
 }
 
-pub(crate) fn render_toast(message: &str) -> String {
-    format!(
-        "<div id='runner-toast' class='fixed right-4 top-4 z-50 max-w-sm rounded border border-gray-200 bg-white px-4 py-3 shadow-lg flex items-start gap-3'>
-            <div class='flex-shrink-0'>
-                {}
-            </div>
-            <p class='text-sm font-medium text-gray-900'>{}</p>
-        </div>",
-        icon_code("w-5 h-5 text-emerald-500"),
-        escape_html(message)
-    )
-}
-
 pub(crate) fn render_error_page(title: &str, message: &str) -> String {
     layout(
         title,
@@ -915,7 +867,7 @@ pub(crate) fn render_wh_page(profiles: &[crate::runner::config::WorkingHoursProf
                 <td class='px-6 py-4 whitespace-nowrap text-right text-sm font-medium'>
                     <a href='/working-hours/edit/{}' class='text-emerald-600 hover:text-emerald-900'>Edit</a>
                     <span class='text-gray-300 mx-2'>|</span>
-                    <form action='/working-hours/delete/{}' method='POST' class='inline'><button type='submit' onclick='return confirm(\"Delete profile?\")' class='text-red-600 hover:text-red-900'>Delete</button></form>
+                    <form action='/working-hours/delete/{}' method='POST' class='inline' @submit.prevent='if (window.confirm(`Delete profile?`)) $el.submit()'><button type='submit' class='text-red-600 hover:text-red-900'>Delete</button></form>
                 </td>
             </tr>",
             escape_html(&profile.name),
@@ -1080,7 +1032,7 @@ pub(crate) fn render_apps_page(apps: &[crate::runner::config::RegisteredApp]) ->
                     <td class='px-6 py-4 whitespace-nowrap text-xs font-mono text-gray-500'>{}</td>
                     <td class='px-6 py-4 whitespace-nowrap text-sm font-medium'>
                         <a href='/apps/edit/{}' class='text-emerald-600 hover:text-emerald-900 mr-4 inline-flex items-center'>{} Edit</a>
-                        <a href='/apps/delete/{}' class='text-red-600 hover:text-red-900 inline-flex items-center'>{} Delete</a>
+                        <form method='POST' action='/apps/delete/{}' class='inline' @submit.prevent='if (window.confirm(`Delete this app?`)) $el.submit()'><button type='submit' class='text-red-600 hover:text-red-900 inline-flex items-center'>{} Delete</button></form>
                         {}
                     </td>
                 </tr>",
@@ -1335,4 +1287,370 @@ mod run_all_button_tests {
         assert!(html.contains("action='/apps/wxcc/login/wxcc-app'"));
         assert_eq!(html.matches(">Login</button>").count(), 1);
     }
+}
+
+pub(crate) fn render_crm_manager_page() -> String {
+    let content = r#"
+<section x-data="crmManager()" x-init="init()" class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-2xl font-bold text-gray-900">CRM Manager</h2>
+      <p class="mt-1 text-sm text-gray-500">Manage and inspect CRM, Webex organization, and Contact Center inventories.</p>
+    </div>
+    <div class="flex gap-2">
+      <button type="button" @click="refresh()" :disabled="loading" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Refresh</button>
+      <button type="button" x-show="activeTab==='webex'" @click="openCreate()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Create Webex User</button>
+      <button type="button" @click="exportCurrent()" :disabled="loading" class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700">Export CSV</button>
+    </div>
+  </div>
+
+  <div x-show="error" x-text="error" role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">CRM users</div><div class="mt-1 text-2xl font-semibold" x-text="crmUsers.length"></div></div>
+    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">Webex licenses</div><div class="mt-1 text-2xl font-semibold" x-text="webexLicenses.length"></div></div>
+    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">WxCC agents</div><div class="mt-1 text-2xl font-semibold" x-text="wxccUsers.length"></div></div>
+  </div>
+
+  <section class="rounded-lg border border-gray-200 bg-white p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="font-semibold text-gray-900">Webex organization resources</h3>
+        <p class="mt-1 text-xs text-gray-500">Read-only catalogs loaded using the currently granted administrator scopes.</p>
+      </div>
+      <span class="text-xs text-gray-500">Locations, Workspaces and Places</span>
+    </div>
+    <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div class="rounded-md border border-gray-100 p-3">
+        <div class="flex items-center justify-between"><h4 class="text-sm font-semibold">Locations</h4><span class="text-xs text-gray-500" x-text="webexLocations.length"></span></div>
+        <ul class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-gray-600">
+          <template x-for="item in webexLocations" :key="item.id"><li class="flex justify-between gap-2"><span class="truncate" x-text="item.name || item.displayName || item.id"></span><span class="shrink-0 text-gray-400" x-text="item.id"></span></li></template>
+          <li x-show="!loading && webexLocations.length===0" class="text-gray-400">No locations returned.</li>
+        </ul>
+      </div>
+      <div class="rounded-md border border-gray-100 p-3">
+        <div class="flex items-center justify-between"><h4 class="text-sm font-semibold">Workspaces</h4><span class="text-xs text-gray-500" x-text="webexWorkspaces.length"></span></div>
+        <ul class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-gray-600">
+          <template x-for="item in webexWorkspaces" :key="item.id"><li class="flex justify-between gap-2"><span class="truncate" x-text="item.displayName || item.name || item.id"></span><span class="shrink-0 text-gray-400" x-text="item.id"></span></li></template>
+          <li x-show="!loading && webexWorkspaces.length===0" class="text-gray-400">No workspaces returned.</li>
+        </ul>
+      </div>
+      <div class="rounded-md border border-gray-100 p-3">
+        <div class="flex items-center justify-between"><h4 class="text-sm font-semibold">Places</h4><span class="text-xs text-gray-500" x-text="webexPlaces.length"></span></div>
+        <ul class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-gray-600">
+          <template x-for="item in webexPlaces" :key="item.id"><li class="flex justify-between gap-2"><span class="truncate" x-text="item.displayName || item.name || item.id"></span><span class="shrink-0 text-gray-400" x-text="item.id"></span></li></template>
+          <li x-show="!loading && webexPlaces.length===0" class="text-gray-400">No places returned.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="flex flex-wrap gap-2 border-b border-gray-200">
+    <button @click="activeTab='crm';selectedUserIds=[]" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">CRM Users <span class="ml-1 text-xs" x-text="'('+crmUsers.length+')'"></span></button>
+    <button @click="activeTab='webex';selectedUserIds=[]" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">Webex Organization Users <span class="ml-1 text-xs" x-text="'('+webexUsers.length+')'"></span></button>
+    <button @click="activeTab='wxcc';selectedUserIds=[]" :class="activeTab==='wxcc' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">WxCC Agents <span class="ml-1 text-xs" x-text="'('+wxccUsers.length+')'"></span></button>
+  </div>
+
+  <div class="rounded-lg border border-gray-200 bg-white p-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="font-semibold text-gray-900" x-text="tabTitle"></h3>
+        <p class="mt-1 text-xs text-gray-500" x-show="activeTab==='wxcc'">Contact Center agents only; this is not the Webex organization directory.</p>
+        <p class="mt-1 text-xs text-amber-700" x-show="activeTab==='crm'">CRM user management is currently read-only. Create, edit, bulk update, activate and deactivate are hidden until a supported CRM API contract is verified; CRM reporting and user inventory remain available.</p>
+      </div>
+      <input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="w-full max-w-sm rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+    </div>
+
+    <div x-show="selectedUserIds.length > 0 && activeTab !== 'crm'" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+      <span class="text-sm font-medium text-emerald-900" x-text="selectedUserIds.length + ' users selected'"></span>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" @click="openBulkEdit()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update</button>
+        <button type="button" x-show="activeTab==='webex'" @click="bulkSetWebexStatus(true)" class="rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">Bulk Activate</button>
+        <button type="button" x-show="activeTab==='webex'" @click="bulkSetWebexStatus(false)" class="rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">Bulk Deactivate</button>
+        <button type="button" @click="selectedUserIds=[]" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-xs">Clear Selection</button>
+      </div>
+    </div>
+    <div class="mt-4 overflow-x-auto">
+      <table class="min-w-full divide-y divide-gray-200 text-sm">
+        <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+          <tr>
+            <th class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(user.id || user.userId))" aria-label="Select all visible users"></th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex' || activeTab==='wxcc'">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <template x-for="(user,index) in visibleUsers" :key="user.id || user.userId || user.email || index">
+            <tr class="hover:bg-gray-50">
+              <td class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" :value="user.id || user.userId" x-model="selectedUserIds" :aria-label="'Select ' + userName(user)"></td>
+              <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
+              <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="user.branch?.name || user.branchName || user.team?.name || user.teamName || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.active === false ? 'Inactive' : (user.active === true ? 'Active' : (user.accountStatus || '—'))"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="Array.isArray(user.licenses) ? user.licenses.length : '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.siteName || user.teamName || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : (user.status || user.agentStatus || '—'))"></td>
+              <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='webex'">
+                <button type="button" @click="openEdit(user)" class="mr-2 text-emerald-700 hover:underline">Edit</button>
+                <button type="button" @click="openLicenses(user)" class="mr-2 text-indigo-700 hover:underline">Licenses</button>
+                <button type="button" @click="setUserStatus(user, user.active === false)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.active === false ? 'Activate' : 'Deactivate'"></button>
+              </td>
+              <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='wxcc'">
+                <button type="button" @click="openWxccEdit(user)" :disabled="wxccEditLoading" class="mr-2 text-emerald-700 hover:underline disabled:opacity-50">Edit</button>
+                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Deactivate' : 'Activate'"></button>
+              </td>
+            </tr>
+          </template>
+          <tr x-show="!loading && visibleUsers.length===0"><td colspan="9" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="mt-3 text-xs text-gray-500" x-show="loading">Loading inventory…</div>
+  </div>
+
+
+
+
+
+  <div x-cloak x-show="bulkEditOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="bulkEditOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="bulk-edit-title" class="text-lg font-semibold text-gray-900">Bulk Update <span x-text="bulkTargetTab==='webex'?'Webex Users':'WxCC Users'"></span></h3>
+        <button type="button" @click="bulkEditOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <p class="mt-1 text-xs text-gray-500">Only checked fields are sent. Each user is updated independently; uncertain outcomes are marked and never retried automatically.</p>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <div x-show="bulkTargetTab==='webex'" class="mt-4 space-y-3">
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_first_name"> First name <input x-model.trim="bulkForm.first_name" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"></label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_last_name"> Last name <input x-model.trim="bulkForm.last_name" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"></label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_display_name"> Display name <input x-model.trim="bulkForm.display_name" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"></label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_title"> Title <input x-model.trim="bulkForm.title" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"></label>
+      </div>
+      <div x-show="bulkTargetTab==='wxcc'" class="mt-4 space-y-3">
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_site_id"> Site
+          <select x-model="bulkForm.site_id" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"><option value="">Select site</option><template x-for="site in wxccSites" :key="site.id"><option :value="site.id" x-text="site.name || site.id"></option></template></select>
+        </label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_skill_profile_id"> Skill Profile
+          <select x-model="bulkForm.skill_profile_id" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"><option value="">Select profile</option><template x-for="profile in wxccSkillProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+        </label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_agent_profile_id"> Desktop Profile
+          <select x-model="bulkForm.agent_profile_id" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"><option value="">Select profile</option><template x-for="profile in wxccAgentProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+        </label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_multimedia_profile_id"> Multimedia Profile
+          <select x-model="bulkForm.multimedia_profile_id" class="ml-auto w-2/3 rounded border border-gray-300 px-2 py-1"><option value="">Select profile</option><template x-for="profile in wxccMultimediaProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+        </label>
+        <label class="block text-sm">Teams
+          <div class="mt-1 flex items-center gap-2"><input type="checkbox" x-model="bulkForm.apply_team_ids"> Replace selected users' team assignments</div>
+          <select multiple x-model="bulkForm.team_ids" class="mt-1 min-h-24 w-full rounded border border-gray-300 px-2 py-1"><template x-for="team in wxccTeams" :key="team.id"><option :value="team.id" x-text="team.name || team.id"></option></template></select>
+        </label>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_contact_center_enabled"> Contact Center</label>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_agent_capabilities_enabled"> Agent</label>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="bulkForm.apply_supervisor_capabilities_enabled"> Supervisor</label>
+        </div>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <label class="text-sm">Contact Center <select x-model="bulkForm.contact_center_enabled" class="mt-1 w-full rounded border border-gray-300 px-2 py-1"><option :value="true">Enabled</option><option :value="false">Disabled</option></select></label>
+          <label class="text-sm">Agent <select x-model="bulkForm.agent_capabilities_enabled" class="mt-1 w-full rounded border border-gray-300 px-2 py-1"><option :value="true">Enabled</option><option :value="false">Disabled</option></select></label>
+          <label class="text-sm">Supervisor <select x-model="bulkForm.supervisor_capabilities_enabled" class="mt-1 w-full rounded border border-gray-300 px-2 py-1"><option :value="true">Enabled</option><option :value="false">Disabled</option></select></label>
+        </div>
+      </div>
+      <div x-show="bulkResults.length" class="mt-4 max-h-48 overflow-y-auto rounded border border-gray-200 p-3">
+        <template x-for="(result,index) in bulkResults" :key="index">
+          <div class="flex justify-between gap-3 border-b border-gray-100 py-1 text-xs last:border-0"><span x-text="result.user_id"></span><span :class="result.status==='success'?'text-emerald-700':(result.status==='unknown'?'text-amber-700':'text-red-700')" x-text="result.status + (result.message ? ': '+result.message : '')"></span></div>
+        </template>
+      </div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" @click="bulkEditOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Close</button>
+        <button type="button" @click="runBulkUpdate()" :disabled="operationBusy || selectedUserIds.length===0" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy?'Updating…':'Apply to Selected'"></button>
+      </div>
+    </section>
+  </div>
+
+  <div x-cloak x-show="wxccEditOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="wxccEditOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="wxcc-edit-title" class="w-full max-w-2xl rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="wxcc-edit-title" class="text-lg font-semibold text-gray-900">WxCC Agent Assignments</h3>
+        <button type="button" @click="wxccEditOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <p class="mt-2 text-xs text-gray-500">The full user record is loaded before update. Existing values are preserved unless a selected field is changed.</p>
+      <div x-show="wxccEditLoading" class="mt-4 text-sm text-gray-500">Loading user details…</div>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <form class="mt-4 space-y-4" @submit.prevent="saveWxccUser()" x-show="!wxccEditLoading">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label class="block text-sm font-medium text-gray-700">Site
+            <select x-model="wxccEditForm.site_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+              <option value="">Select site</option>
+              <template x-for="site in wxccSites" :key="site.id"><option :value="site.id" x-text="site.name || site.id"></option></template>
+            </select>
+          </label>
+          <label class="block text-sm font-medium text-gray-700">Skill Profile
+            <select x-model="wxccEditForm.skill_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+              <option value="">Select skill profile</option>
+              <template x-for="profile in wxccSkillProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template>
+            </select>
+          </label>
+          <label class="block text-sm font-medium text-gray-700">Desktop / Agent Profile
+            <select x-model="wxccEditForm.agent_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+              <option value="">Select desktop profile</option>
+              <template x-for="profile in wxccAgentProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template>
+            </select>
+          </label>
+          <label class="block text-sm font-medium text-gray-700">Multimedia Profile
+            <select x-model="wxccEditForm.multimedia_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+              <option value="">Select multimedia profile</option>
+              <template x-for="profile in wxccMultimediaProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template>
+            </select>
+          </label>
+        </div>
+        <label class="block text-sm font-medium text-gray-700">Teams
+          <select multiple x-model="wxccEditForm.team_ids" class="mt-1 min-h-28 w-full rounded-md border border-gray-300 px-3 py-2">
+            <template x-for="team in wxccTeams" :key="team.id"><option :value="team.id" x-text="team.name || team.id"></option></template>
+          </select>
+          <span class="mt-1 block text-xs text-gray-500">Use Ctrl / Shift to select multiple teams.</span>
+        </label>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" x-model="wxccEditForm.contact_center_enabled"> Contact Center enabled</label>
+          <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" x-model="wxccEditForm.agent_capabilities_enabled"> Agent capabilities</label>
+          <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" x-model="wxccEditForm.supervisor_capabilities_enabled"> Supervisor capabilities</label>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="wxccEditOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
+          <button type="submit" :disabled="operationBusy || operationUnknown || wxccEditLoading" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Saving…' : 'Save Assignments'"></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div x-cloak x-show="licenseOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="licenseOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="webex-license-title" class="w-full max-w-xl rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="webex-license-title" class="text-lg font-semibold text-gray-900">Assign Webex Licenses</h3>
+        <button type="button" @click="licenseOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <p class="mt-2 text-sm text-gray-600">User: <span class="font-medium" x-text="licenseUserEmail"></span></p>
+      <p class="mt-1 text-xs text-gray-500">Select license IDs from the current organization catalog. The API may return partial success (HTTP 206); verify the assigned licenses in Control Hub before treating the request as complete.</p>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <pre x-show="licenseResultText" x-text="licenseResultText" class="mt-3 max-h-36 overflow-auto rounded bg-gray-50 p-2 text-xs text-gray-700"></pre>
+      <div class="mt-4 max-h-72 space-y-2 overflow-y-auto rounded border border-gray-200 p-3">
+        <template x-for="license in webexLicenses" :key="license.id">
+          <label class="flex items-start gap-3 text-sm">
+            <input type="checkbox" :value="license.id" x-model="selectedLicenseIds" class="mt-1 rounded border-gray-300">
+            <span class="min-w-0">
+              <span class="block font-medium text-gray-800" x-text="license.name || license.displayName || license.id"></span>
+              <span class="block break-all text-xs text-gray-500" x-text="license.id"></span>
+              <span class="block text-xs text-gray-500" x-show="license.totalUnits !== undefined" x-text="'Available: ' + Math.max(0, Number(license.totalUnits || 0) - Number(license.consumedUnits || 0))"></span>
+            </span>
+          </label>
+        </template>
+        <p x-show="webexLicenses.length===0" class="text-sm text-gray-500">No licenses found. Confirm licenses_read authorization.</p>
+      </div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" @click="licenseOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
+        <button type="button" @click="assignWebexLicenses()" :disabled="operationBusy || operationUnknown || selectedLicenseIds.length===0" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Assigning…' : 'Assign Selected'"></button>
+      </div>
+    </section>
+  </div>
+
+
+  <div x-cloak x-show="createOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="createOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="create-webex-title" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="create-webex-title" class="text-lg font-semibold text-gray-900">Create Webex Organization User</h3>
+        <button type="button" @click="createOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <p class="mt-2 text-sm text-gray-500">Create the identity, optionally assign licenses, then provision its Contact Center agent after the license synchronization completes.</p>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <ol x-show="operationSteps.length" class="mt-3 space-y-1 rounded border border-gray-200 bg-gray-50 p-3 text-xs">
+        <template x-for="(step,index) in operationSteps" :key="index">
+          <li class="flex justify-between gap-3"><span x-text="step.label"></span><span class="font-semibold" :class="step.status==='success'?'text-emerald-700':(step.status==='pending'?'text-amber-700':'text-red-700')" x-text="step.status"></span></li>
+        </template>
+      </ol>
+      <pre x-show="licenseResultText" x-text="licenseResultText" class="mt-3 max-h-36 overflow-auto rounded bg-gray-50 p-2 text-xs text-gray-700"></pre>
+      <form class="mt-4 space-y-4" @submit.prevent="createWebexUser()">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label class="block text-sm font-medium text-gray-700">Full name
+            <input required x-model.trim="createForm.full_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+          </label>
+          <label class="block text-sm font-medium text-gray-700">Email
+            <input required type="email" x-model.trim="createForm.email" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+          </label>
+        </div>
+        <div class="rounded border border-gray-200 p-3">
+          <label class="flex items-center gap-2 text-sm font-medium text-gray-800">
+            <input type="checkbox" x-model="createForm.assign_licenses">
+            Assign selected Webex licenses
+          </label>
+          <div x-show="createForm.assign_licenses || createForm.provision_wxcc" class="mt-3 max-h-40 space-y-2 overflow-y-auto">
+            <template x-for="license in webexLicenses" :key="license.id">
+              <label class="flex items-start gap-2 text-sm">
+                <input type="checkbox" :value="license.id" x-model="createForm.license_ids" class="mt-1">
+                <span><span x-text="license.name || license.displayName || license.id"></span><span class="ml-2 text-xs text-gray-500" x-text="license.id"></span></span>
+              </label>
+            </template>
+            <p x-show="webexLicenses.length===0" class="text-xs text-gray-500">No licenses available; confirm licenses_read authorization.</p>
+          </div>
+        </div>
+        <div class="rounded border border-gray-200 p-3">
+          <label class="flex items-center gap-2 text-sm font-medium text-gray-800">
+            <input type="checkbox" x-model="createForm.provision_wxcc" @change="if(createForm.provision_wxcc) createForm.assign_licenses=true">
+            Provision as a WxCC Agent after license assignment
+          </label>
+          <div x-show="createForm.provision_wxcc" class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label class="block text-sm text-gray-700">Site
+              <select x-model="createForm.site_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"><option value="">Select site</option><template x-for="site in wxccSites" :key="site.id"><option :value="site.id" x-text="site.name || site.id"></option></template></select>
+            </label>
+            <label class="block text-sm text-gray-700">Skill Profile
+              <select x-model="createForm.skill_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"><option value="">Select skill profile</option><template x-for="profile in wxccSkillProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+            </label>
+            <label class="block text-sm text-gray-700">Desktop / Agent Profile
+              <select x-model="createForm.agent_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"><option value="">Select desktop profile</option><template x-for="profile in wxccAgentProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+            </label>
+            <label class="block text-sm text-gray-700">Multimedia Profile
+              <select x-model="createForm.multimedia_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"><option value="">Select multimedia profile</option><template x-for="profile in wxccMultimediaProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+            </label>
+            <label class="block text-sm text-gray-700 sm:col-span-2">Teams
+              <select multiple x-model="createForm.team_ids" class="mt-1 min-h-24 w-full rounded-md border border-gray-300 px-3 py-2"><template x-for="team in wxccTeams" :key="team.id"><option :value="team.id" x-text="team.name || team.id"></option></template></select>
+            </label>
+          </div>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" x-show="pendingWxccProvision" @click="checkWxccSync()" :disabled="operationBusy" class="rounded-md border border-amber-300 px-4 py-2 text-sm text-amber-800 disabled:opacity-50">Check WxCC Sync</button>
+          <button type="button" @click="createOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
+          <button type="submit" :disabled="operationBusy" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Processing…' : 'Create / Provision'"></button>
+        </div>
+      </form>
+    </section>
+  </div>
+  <div x-cloak x-show="editOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="editOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="edit-webex-title" class="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="edit-webex-title" class="text-lg font-semibold text-gray-900">Edit Webex User</h3>
+        <button type="button" @click="editOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <form class="mt-4 space-y-4" @submit.prevent="saveWebexUser()">
+        <label class="block text-sm font-medium text-gray-700">First name
+          <input required x-model.trim="editForm.first_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Last name
+          <input x-model.trim="editForm.last_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Display name
+          <input x-model.trim="editForm.display_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Title
+          <input x-model.trim="editForm.title" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="editOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
+          <button type="submit" :disabled="operationBusy || operationUnknown" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Saving…' : 'Save Changes'"></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+    Webex identity create/edit/status, license assignment, and WxCC agent provisioning are available when the required scopes are authorized. CRM user mutations remain unavailable because the current CRM backend supports inventory only. Partial or uncertain license outcomes require remote verification before retry.
+  </div>
+</section>
+"#;
+    layout("CRM Manager", content)
 }

@@ -16,9 +16,12 @@ pub(crate) fn layout(title: &str, main_content: &str) -> String {
             --primary: #059669; /* emerald-600 */
             --primary-hover: #047857; /* emerald-700 */
         }}
+        [x-cloak] {{ display: none !important; }}
     </style>
 </head>
-<body class="h-full flex flex-col md:flex-row overflow-hidden text-gray-900">
+<body x-data="runnerShell()" x-init="init()" @runner-toast.window="showToast($event.detail)" @keydown.escape.window="mobileMenuOpen = false"
+  class="h-full flex flex-col md:flex-row overflow-hidden text-gray-900">
+    <div x-cloak x-show="toastVisible" x-transition @click="toastVisible = false" role="status" x-text="toastMessage" class="fixed right-4 top-4 z-50 max-w-sm cursor-pointer rounded border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 shadow-lg"></div>
     {sidebar}
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden md:pl-64">
         {top_nav}
@@ -33,6 +36,8 @@ pub(crate) fn layout(title: &str, main_content: &str) -> String {
     <script src="/assets/js/notifications.js?v={v}"></script>
     <script src="/assets/js/validation.js?v={v}"></script>
     <script src="/assets/js/forms.js?v={v}"></script>
+    <script defer src="/assets/js/crm-manager.js?v={v}"></script>
+    <script defer src="/assets/js/alpine.min.js?v={v}"></script>
 </body>
 </html>"#,
         title = escape_html(title),
@@ -59,17 +64,18 @@ fn sidebar() -> String {
                 {nav_tasks}
                 {nav_status}
                 {nav_wh}
+                {nav_crm_manager}
             </nav>
         </div>
     </div>
 </div>
 <!-- Mobile Sidebar Overlay & Menu (controlled via JS) -->
-<div id="mobile-menu" class="fixed inset-0 z-40 hidden md:hidden">
-    <div class="fixed inset-0 bg-gray-600 bg-opacity-75" aria-hidden="true"></div>
-    <div class="fixed inset-y-0 left-0 flex flex-col w-64 bg-gray-900 text-white z-50 transform -translate-x-full transition-transform" id="mobile-sidebar">
+<div id="mobile-menu" x-cloak x-show="mobileMenuOpen" x-transition.opacity class="fixed inset-0 z-40 md:hidden">
+    <div class="fixed inset-0 bg-gray-600 bg-opacity-75" aria-hidden="true" @click="mobileMenuOpen = false"></div>
+    <div class="fixed inset-y-0 left-0 flex flex-col w-64 bg-gray-900 text-white z-50 transform transition-transform" id="mobile-sidebar" :class="mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'">
         <div class="flex items-center justify-between px-4 pt-5 pb-2">
             <span class="text-2xl font-bold tracking-tight">Runner</span>
-            <button id="close-sidebar-btn" class="text-gray-300 hover:text-white">
+            <button id="close-sidebar-btn" type="button" @click="mobileMenuOpen = false" class="text-gray-300 hover:text-white">
                 {icon_x}
             </button>
         </div>
@@ -79,6 +85,7 @@ fn sidebar() -> String {
             {nav_tasks}
             {nav_status}
             {nav_wh}
+            {nav_crm_manager}
         </nav>
     </div>
 </div>
@@ -109,6 +116,11 @@ fn sidebar() -> String {
             "Working Hours",
             &crate::runner::gui::icons::icon_clock("w-5 h-5 mr-3 flex-shrink-0")
         ),
+        nav_crm_manager = sidebar_link(
+            "/crm-manager",
+            "CRM Manager",
+            &icon_dashboard("w-5 h-5 mr-3 flex-shrink-0")
+        ),
     )
 }
 
@@ -128,7 +140,7 @@ fn top_nav() -> String {
     format!(
         r#"
     <div class="sticky top-0 z-10 flex-shrink-0 flex h-16 bg-white border-b border-gray-200">
-        <button type="button" id="open-sidebar-btn" class="px-4 border-r border-gray-200 text-gray-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500 md:hidden">
+        <button type="button" id="open-sidebar-btn" @click="mobileMenuOpen = true" class="px-4 border-r border-gray-200 text-gray-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500 md:hidden">
             <span class="sr-only">Open sidebar</span>
             {icon_menu}
         </button>

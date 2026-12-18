@@ -94,3 +94,33 @@ wxcc_handler.exe [--config PATH] data collect [--output PATH]
 - `data collect` collects Webex Contact Center configuration data and exports CSV.
 - Manual `auth authorize-url` and `auth exchange-code` commands are not exposed.
 - Runner provides a dedicated Login button for a registered `wxcc_handler.exe`; scheduled Runner tasks continue to use the manifest's non-interactive `data-collect` action.
+
+
+## WXCC Handler backend process mode
+
+The hidden `--process-request` switch accepts one versioned JSON request on stdin and emits one structured response on stdout. It preserves the existing `--manifest`, `--action`, and subcommand interfaces.
+
+Current allowlisted operations:
+
+- `wxcc-inventory`: reads WxCC Contact Center sites, teams, skill profiles, agent/desktop profiles, multimedia profiles, users, and queues. Requires the existing Contact Center read scope.
+- `webex-org-users-list`: reads all organization identities through Webex SCIM 2.0. Requires `identity:people_read` or `identity:people_rw` and suitable organization administrator permissions.
+- `webex-licenses-list`: reads the organization license catalog through `GET /v1/licenses`. Requires `spark-admin:licenses_read` and the appropriate administrator role.
+- `webex-locations-list`: reads `GET /v1/locations`; requires `spark-admin:locations_read`.
+- `webex-workspaces-list`: reads `GET /v1/workspaces`; requires `spark-admin:workspaces_read`.
+- `webex-places-list`: reads `GET /v1/places`; requires `spark-admin:places_read`.
+- `webex-user-create`: creates an organization identity through SCIM 2.0 after checking for an existing username. Requires `identity:people_rw`.
+- `webex-user-update`: partially updates SCIM first name, last name, display name, and title. Requires `identity:people_rw`.
+- `webex-user-status`: activates/deactivates a SCIM organization identity through the `active` attribute. Requires `identity:people_rw`.
+- `webex-user-licenses-assign`: assigns one or more existing license IDs to an existing user through `PATCH /v1/licenses/users`. Requires `spark-admin:people_write` and `spark-admin:licenses_read`; HTTP 206 is returned as partial success.
+- `wxcc-user-get`: retrieves the complete WxCC user resource by ID.
+- `wxcc-user-update`: reads and then PUTs the complete WxCC user resource with selected site/team/skill profile/desktop profile/multimedia profile and capability changes. Requires `cjp:config_write` (or `cjp:config`).
+
+The two inventories are intentionally separate. No CRM or Webex credentials are passed in process arguments.
+
+
+The SCIM identity operations accept operation-specific JSON object payloads through stdin and never accept credentials in the payload. A create retry checks the remote username first because SCIM create does not provide an idempotency key. SCIM create alone does not assign licenses or provision a WxCC agent; the separate license assignment and WxCC user update operations implement those subsequent steps.
+
+
+Webex license assignment uses `PATCH /v1/licenses/users` with `spark-admin:people_write`; the license catalog uses `GET /v1/licenses` with `spark-admin:licenses_read`. The process operation validates selected license IDs and returns HTTP 206 as partial success. Because the patch response may show previous license state, callers must read back the user before marking assignment verified.
+
+The Runner routes `GET /api/wxcc/users/{id}`, `POST /api/wxcc/users/update`, and `POST /api/webex/users/licenses` call these process operations. The license assignment result includes `verification_required`; after assignment, refresh Webex/WxCC inventory and inspect the user before treating provisioning as complete.

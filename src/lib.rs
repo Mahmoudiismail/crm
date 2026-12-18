@@ -10,5 +10,6 @@
 //! Application implementations live in their owning packages under apps/.
 
 pub mod manifest;
+pub mod process_contract;
 pub mod script_manager;
 pub mod utils;

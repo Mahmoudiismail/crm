@@ -32,6 +32,11 @@ pub async fn route_request(
         || route_path == "/working-hours/create"
         || route_path.starts_with("/working-hours/update/")
         || route_path.starts_with("/working-hours/delete/")
+        || route_path == "/api/webex/users/create"
+        || route_path == "/api/webex/users/update"
+        || route_path == "/api/webex/users/status"
+        || route_path == "/api/webex/users/licenses"
+        || route_path == "/api/wxcc/users/update"
         || route_path == "/apps/create"
         || route_path.starts_with("/apps/update/")
         || route_path.starts_with("/apps/delete/")
@@ -66,6 +71,9 @@ pub async fn route_request(
     if request.method == "POST" && route_path.starts_with("/groups/run/") {
         let group_id = route_path.trim_start_matches("/groups/run/");
         return handle_task_group_run(handle, group_id).await;
+    }
+    if request.method == "GET" && route_path == "/crm-manager" {
+        return Ok((200, "text/html; charset=utf-8", render_crm_manager_page()));
     }
     if request.method == "GET" && route_path == "/status" {
         return handle_status_api(handle).await;
@@ -156,6 +164,46 @@ pub async fn route_request(
         let app_id = route_path.trim_start_matches("/apps/wxcc/login/");
         return handle_wxcc_login(handle, app_id).await;
     }
+    if request.method == "GET" && route_path == "/api/crm/users" {
+        return handle_api_crm_users(handle).await;
+    }
+    if request.method == "GET" && route_path == "/api/wxcc/inventory" {
+        return handle_api_wxcc_inventory(handle).await;
+    }
+    if request.method == "GET" && route_path.starts_with("/api/wxcc/users/") {
+        let user_id = route_path.trim_start_matches("/api/wxcc/users/");
+        return handle_api_wxcc_user_get(handle, user_id).await;
+    }
+    if request.method == "POST" && route_path == "/api/wxcc/users/update" {
+        return handle_api_wxcc_user_update(handle, &request.body).await;
+    }
+    if request.method == "GET" && route_path == "/api/webex/users" {
+        return handle_api_webex_org_users(handle).await;
+    }
+    if request.method == "GET" && route_path == "/api/webex/licenses" {
+        return handle_api_webex_licenses(handle).await;
+    }
+    if request.method == "GET" && route_path == "/api/webex/locations" {
+        return handle_api_webex_locations(handle).await;
+    }
+    if request.method == "GET" && route_path == "/api/webex/workspaces" {
+        return handle_api_webex_workspaces(handle).await;
+    }
+    if request.method == "GET" && route_path == "/api/webex/places" {
+        return handle_api_webex_places(handle).await;
+    }
+    if request.method == "POST" && route_path == "/api/webex/users/create" {
+        return handle_api_webex_user_create(handle, &request.body).await;
+    }
+    if request.method == "POST" && route_path == "/api/webex/users/update" {
+        return handle_api_webex_user_update(handle, &request.body).await;
+    }
+    if request.method == "POST" && route_path == "/api/webex/users/status" {
+        return handle_api_webex_user_status(handle, &request.body).await;
+    }
+    if request.method == "POST" && route_path == "/api/webex/users/licenses" {
+        return handle_api_webex_user_licenses(handle, &request.body).await;
+    }
     if request.method == "GET" && route_path == "/api/apps/list" {
         return handle_api_apps_list(handle).await;
     }
@@ -166,6 +214,26 @@ pub async fn route_request(
     if request.method == "GET" && route_path == "/api/apps/manifest" {
         let app_id = query.get("app_id").map(|s| s.as_str()).unwrap_or("");
         return handle_api_apps_manifest(handle, app_id).await;
+    }
+    if request.method == "GET" && route_path == "/assets/js/alpine.min.js" {
+        return Ok((200, "application/javascript", {
+            let script_path = crm_tool::script_manager::ScriptManager::new().get_or_create_script(
+                "Runner",
+                "alpine.min.js",
+                include_str!("../assets/js/alpine.min.js"),
+            )?;
+            std::fs::read_to_string(&script_path)?
+        }));
+    }
+    if request.method == "GET" && route_path == "/assets/js/crm-manager.js" {
+        return Ok((200, "application/javascript", {
+            let script_path = crm_tool::script_manager::ScriptManager::new().get_or_create_script(
+                "Runner",
+                "crm-manager.js",
+                include_str!("../assets/js/crm-manager.js"),
+            )?;
+            std::fs::read_to_string(&script_path)?
+        }));
     }
     if request.method == "GET" && route_path == "/assets/js/common.js" {
         return Ok((200, "application/javascript", {

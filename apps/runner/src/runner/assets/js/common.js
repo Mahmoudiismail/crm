@@ -1,4 +1,74 @@
-// Common Utilities
+
+
+window.dashboardStatus = function () {
+    return {
+        previous: null,
+
+        init(initialStatus) {
+            try {
+                this.previous = this.snapshot(JSON.parse(initialStatus));
+            } catch (_) {
+                this.previous = null;
+            }
+            window.setInterval(() => this.refreshStatus(), 5000);
+        },
+
+        snapshot(value) {
+            return JSON.stringify([
+                value.running_tasks_count,
+                value.queued_tasks_count,
+                value.running_task_ids,
+                value.queued_task_ids,
+                value.waiting_for_app,
+                value.last_task_id,
+                value.last_run_at,
+            ]);
+        },
+
+        async refreshStatus() {
+            if (document.visibilityState !== "visible") return;
+            try {
+                const response = await fetch("/status", { cache: "no-store" });
+                if (!response.ok) return;
+                const current = await response.json();
+                const next = this.snapshot(current);
+                if (this.previous !== null && next !== this.previous) {
+                    window.location.reload();
+                    return;
+                }
+                this.previous = next;
+            } catch (_) {
+                // A temporary status request failure should not disrupt the dashboard.
+            }
+        },
+    };
+};
+
+window.runnerShell = function () {
+    return {
+        mobileMenuOpen: false,
+        toastMessage: "",
+        toastVisible: false,
+
+        init() {
+            const params = new URLSearchParams(window.location.search);
+            const toast = params.get("toast");
+            if (toast) {
+                this.showToast(toast);
+                const cleanUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+                window.history.replaceState({ path: cleanUrl }, "", cleanUrl);
+            }
+        },
+
+        showToast(message) {
+            this.toastMessage = String(message ?? "");
+            this.toastVisible = true;
+            window.setTimeout(() => { this.toastVisible = false; }, 4000);
+        },
+    };
+};
+
+// Shared, non-UI utility used by form scheduling helpers.
 function debounce(func, wait) {
     let timeout;
     return function executedFunction(...args) {
@@ -10,29 +80,3 @@ function debounce(func, wait) {
         timeout = setTimeout(later, wait);
     };
 }
-
-
-// UI Event Listeners
-document.addEventListener('DOMContentLoaded', function() {
-    const mobileMenu = document.getElementById('mobile-menu');
-    const openBtn = document.getElementById('open-sidebar-btn');
-    const closeBtn = document.getElementById('close-sidebar-btn');
-    const mobileSidebar = document.getElementById('mobile-sidebar');
-
-    if (openBtn && mobileMenu && closeBtn && mobileSidebar) {
-        openBtn.addEventListener('click', function() {
-            mobileMenu.classList.remove('hidden');
-            // Allow small delay for transition
-            setTimeout(() => {
-                mobileSidebar.classList.remove('-translate-x-full');
-            }, 10);
-        });
-
-        closeBtn.addEventListener('click', function() {
-            mobileSidebar.classList.add('-translate-x-full');
-            setTimeout(() => {
-                mobileMenu.classList.add('hidden');
-            }, 300); // match duration
-        });
-    }
-});

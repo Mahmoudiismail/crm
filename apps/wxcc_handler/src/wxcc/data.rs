@@ -69,11 +69,20 @@ impl ApiClient {
     fn endpoint(&self, path: &str) -> Result<String> {
         let path = path.trim_start_matches('/');
         let is_v2 = path.starts_with("v2/");
-        let is_skill_profile_get = path
-            .strip_prefix("skill-profile/")
-            .is_some_and(|id| !id.is_empty() && !id.contains('/'));
-        if !is_v2 && !is_skill_profile_get {
-            bail!("Only Webex Contact Center v2 APIs and Skill Profile Get-by-ID are allowed (got {path})");
+        let is_resource_get = [
+            "skill-profile/",
+            "agent-profile/",
+            "multimedia-profile/",
+            "user/",
+        ]
+        .iter()
+        .any(|prefix| {
+            path.strip_prefix(prefix).is_some_and(|id| {
+                !id.is_empty() && !id.contains('/') && !id.chars().any(char::is_control)
+            })
+        });
+        if !is_v2 && !is_resource_get {
+            bail!("Only documented Webex Contact Center v2 list and supported resource detail paths are allowed (got {path})");
         }
         Ok(format!(
             "{}/organization/{}/{}",
@@ -131,6 +140,41 @@ impl ApiClient {
         self.get_optional(path)
             .await?
             .with_context(|| format!("Webex API resource {path} was not found (HTTP 404)"))
+    }
+
+    async fn put(&self, path: &str, body: &Value) -> Result<Value> {
+        let mut retries = 0usize;
+        loop {
+            let response = self
+                .client
+                .put(self.endpoint(path)?)
+                .bearer_auth(&self.access_token)
+                .header(reqwest::header::ACCEPT, "application/json")
+                .json(body)
+                .send()
+                .await
+                .with_context(|| {
+                    format!("outcome_unknown: Webex update request failed for {path}")
+                })?;
+            if response.status().as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
+                let retry_after = response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok());
+                let delay = rate_limit_retry_delay(retry_after, retries);
+                tokio::time::sleep(delay).await;
+                retries += 1;
+                continue;
+            }
+            let response = response
+                .error_for_status()
+                .with_context(|| format!("Webex API rejected update for {path}"))?;
+            let value: Value = response
+                .json()
+                .await
+                .with_context(|| format!("Webex API returned invalid update JSON for {path}"))?;
+            return Ok(response_resource(value));
+        }
     }
 
     async fn list(&self, path: &str) -> Result<Vec<Value>> {
@@ -813,6 +857,909 @@ fn build_csv(
     ))
 }
 
+/// Return the complete Contact Center inventory as structured JSON for Runner.
+///
+/// This intentionally represents WxCC resources only; it is not the Webex organization
+/// directory. Organization-wide Webex identities and licensing use separate Admin APIs.
+pub async fn collect_inventory(config_path: &Path, mut config: WxccConfig) -> Result<Value> {
+    config.validate(true)?;
+    if !config
+        .scopes
+        .iter()
+        .any(|scope| scope == "cjp:config_read" || scope == "cjp:config")
+    {
+        bail!("Add cjp:config_read to scopes in wxcc_config.json and authorize again");
+    }
+    if config.org_id.trim().is_empty() {
+        bail!("org_id must be configured before Contact Center inventory");
+    }
+    if config.api_base_url.trim().is_empty() {
+        bail!("api_base_url must be configured before Contact Center inventory");
+    }
+    let now = Utc::now().timestamp();
+    if config
+        .access_token
+        .as_deref()
+        .unwrap_or_default()
+        .is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Contact Center access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let api = ApiClient::new(&config)?;
+    let (sites, teams, skill_profiles, users, queues, agent_profiles, multimedia_profiles) = tokio::try_join!(
+        api.list("v2/site"),
+        api.list("v2/team"),
+        api.list("v2/skill-profile"),
+        api.list("v2/user"),
+        api.list("v2/contact-service-queue"),
+        api.list("v2/agent-profile"),
+        api.list("v2/multimedia-profile"),
+    )?;
+    let counts = serde_json::json!({
+        "sites": sites.len(),
+        "teams": teams.len(),
+        "skill_profiles": skill_profiles.len(),
+        "users": users.len(),
+        "queues": queues.len(),
+        "agent_profiles": agent_profiles.len(),
+        "multimedia_profiles": multimedia_profiles.len(),
+    });
+    Ok(serde_json::json!({
+        "directory": "wxcc-contact-center",
+        "counts": counts,
+        "sites": sites,
+        "teams": teams,
+        "skill_profiles": skill_profiles,
+        "users": users,
+        "queues": queues,
+        "agent_profiles": agent_profiles,
+        "multimedia_profiles": multimedia_profiles,
+    }))
+}
+
+/// Fetch a complete WxCC user resource by ID. List APIs omit some relationship arrays.
+pub async fn get_wxcc_user(
+    config_path: &Path,
+    mut config: WxccConfig,
+    user_id: &str,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config
+        .scopes
+        .iter()
+        .any(|scope| scope == "cjp:config_read" || scope == "cjp:config")
+    {
+        bail!("Add cjp:config_read to wxcc_config.json and authorize again");
+    }
+    let user_id = user_id.trim();
+    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
+        bail!("A valid WxCC user ID is required");
+    }
+    if config.org_id.trim().is_empty() || config.api_base_url.trim().is_empty() {
+        bail!("org_id and api_base_url must be configured before WxCC user operations");
+    }
+    if config
+        .access_token
+        .as_deref()
+        .unwrap_or_default()
+        .is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Contact Center access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let api = ApiClient::new(&config)?;
+    api.get(&format!("user/{}", urlencoding::encode(user_id)))
+        .await
+}
+
+async fn ensure_wxcc_catalog_id(api: &ApiClient, resource: &str, id: &str) -> Result<()> {
+    let items = api.list(resource).await?;
+    if !items
+        .iter()
+        .any(|item| item.get("id").and_then(Value::as_str) == Some(id))
+    {
+        bail!("Selected ID is not present in the current {resource} catalog");
+    }
+    Ok(())
+}
+
+fn apply_wxcc_user_update(user: &mut Value, payload: &Value) -> Result<()> {
+    let allowed = [
+        "user_id",
+        "site_id",
+        "team_ids",
+        "skill_profile_id",
+        "agent_profile_id",
+        "multimedia_profile_id",
+        "contact_center_enabled",
+        "agent_capabilities_enabled",
+        "supervisor_capabilities_enabled",
+    ];
+    if let Some(key) = payload
+        .as_object()
+        .and_then(|object| object.keys().find(|key| !allowed.contains(&key.as_str())))
+    {
+        bail!("Unsupported WxCC user update field: {key}");
+    }
+    if payload.as_object().is_none_or(|object| object.len() <= 1) {
+        bail!("At least one WxCC user assignment field is required");
+    }
+
+    for (source, target) in [
+        ("site_id", "siteId"),
+        ("skill_profile_id", "skillProfileId"),
+        ("agent_profile_id", "agentProfileId"),
+        ("multimedia_profile_id", "multimediaProfileId"),
+    ] {
+        if let Some(value) = payload.get(source) {
+            let value = value
+                .as_str()
+                .context("WxCC profile and site IDs must be strings")?
+                .trim();
+            if value.is_empty() {
+                bail!("{source} cannot be empty");
+            }
+            user[target] = Value::String(value.to_string());
+        }
+    }
+
+    if let Some(value) = payload.get("team_ids") {
+        let ids = value
+            .as_array()
+            .context("team_ids must be an array")?
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::to_string)
+                    .context("Every team ID must be a string")
+            })
+            .collect::<Result<Vec<_>>>()?;
+        if ids.iter().any(|id| id.trim().is_empty()) {
+            bail!("team_ids cannot contain empty values");
+        }
+        user["teamIds"] = serde_json::json!(ids);
+    }
+
+    for (source, target) in [
+        ("contact_center_enabled", "contactCenterEnabled"),
+        ("agent_capabilities_enabled", "agentCapabilitiesEnabled"),
+        (
+            "supervisor_capabilities_enabled",
+            "supervisorCapabilitiesEnabled",
+        ),
+    ] {
+        if let Some(value) = payload.get(source) {
+            user[target] = Value::Bool(
+                value
+                    .as_bool()
+                    .context("WxCC capability fields must be booleans")?,
+            );
+        }
+    }
+
+    if user.get("contactCenterEnabled").and_then(Value::as_bool) == Some(true)
+        && user
+            .get("agentCapabilitiesEnabled")
+            .and_then(Value::as_bool)
+            != Some(true)
+        && user
+            .get("supervisorCapabilitiesEnabled")
+            .and_then(Value::as_bool)
+            != Some(true)
+    {
+        bail!("Enabling Contact Center requires agent_capabilities_enabled or supervisor_capabilities_enabled to be true");
+    }
+    Ok(())
+}
+
+/// Update WxCC assignments using the full resource returned by Get User by ID.
+pub async fn update_wxcc_user(
+    config_path: &Path,
+    mut config: WxccConfig,
+    payload: &Value,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config
+        .scopes
+        .iter()
+        .any(|scope| scope == "cjp:config_write" || scope == "cjp:config")
+    {
+        bail!("Add cjp:config_write to wxcc_config.json and authorize again");
+    }
+    let user_id = payload
+        .get("user_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
+        bail!("A valid WxCC user ID is required");
+    }
+    if config.org_id.trim().is_empty() || config.api_base_url.trim().is_empty() {
+        bail!("org_id and api_base_url must be configured before WxCC user operations");
+    }
+    if config
+        .access_token
+        .as_deref()
+        .unwrap_or_default()
+        .is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Contact Center access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let api = ApiClient::new(&config)?;
+    let encoded_user_id = urlencoding::encode(user_id);
+    for (field, resource) in [
+        ("site_id", "v2/site"),
+        ("skill_profile_id", "v2/skill-profile"),
+        ("agent_profile_id", "v2/agent-profile"),
+        ("multimedia_profile_id", "v2/multimedia-profile"),
+    ] {
+        if let Some(id) = payload.get(field).and_then(Value::as_str) {
+            ensure_wxcc_catalog_id(&api, resource, id.trim()).await?;
+        }
+    }
+    if let Some(team_ids) = payload.get("team_ids").and_then(Value::as_array) {
+        let teams = api.list("v2/team").await?;
+        for team_id in team_ids.iter().filter_map(Value::as_str) {
+            if !teams
+                .iter()
+                .any(|team| team.get("id").and_then(Value::as_str) == Some(team_id))
+            {
+                bail!("Selected team ID is not present in the current WxCC team catalog");
+            }
+        }
+    }
+    let mut user = api.get(&format!("user/{encoded_user_id}")).await?;
+    apply_wxcc_user_update(&mut user, payload)?;
+    let updated = api.put(&format!("user/{encoded_user_id}"), &user).await?;
+    Ok(serde_json::json!({
+        "updated": true,
+        "user_id": user_id,
+        "user": updated,
+    }))
+}
+
+pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig) -> Result<Value> {
+    config.validate(true)?;
+    if !config
+        .scopes
+        .iter()
+        .any(|scope| scope == "identity:people_read" || scope == "identity:people_rw")
+    {
+        bail!("Add identity:people_read or identity:people_rw to wxcc_config.json and authorize again");
+    }
+    if config.org_id.trim().is_empty() {
+        bail!("org_id must be configured before Webex organization user inventory");
+    }
+    let now = Utc::now().timestamp();
+    if config
+        .access_token
+        .as_deref()
+        .unwrap_or_default()
+        .is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config
+        .access_token
+        .as_deref()
+        .filter(|token| !token.is_empty())
+        .context("No Webex access token is available")?;
+    let org_id = urlencoding::encode(config.org_id.trim());
+    let base = format!("https://webexapis.com/identity/scim/{org_id}/v2/Users");
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .context("Failed to create Webex SCIM HTTP client")?;
+    let mut users = Vec::new();
+    let mut start_index = 1usize;
+    const PAGE_SIZE: usize = 100;
+    const MAX_PAGES: usize = 10_000;
+    for _ in 0..MAX_PAGES {
+        let response = client
+            .get(&base)
+            .query(&[("startIndex", start_index), ("count", PAGE_SIZE)])
+            .bearer_auth(token)
+            .header(reqwest::header::ACCEPT, "application/scim+json")
+            .send()
+            .await
+            .context("Webex SCIM user list request failed")?
+            .error_for_status()
+            .context("Webex SCIM user list request was rejected")?;
+        let page: Value = response
+            .json()
+            .await
+            .context("Webex SCIM returned invalid JSON")?;
+        let resources = page
+            .get("Resources")
+            .and_then(Value::as_array)
+            .context("Webex SCIM response did not contain a Resources array")?;
+        let count = resources.len();
+        users.extend(resources.iter().cloned());
+        let total_results = page.get("totalResults").and_then(Value::as_u64);
+        if count == 0
+            || count < PAGE_SIZE
+            || total_results.is_some_and(|total| users.len() as u64 >= total)
+        {
+            return Ok(serde_json::json!({
+                "directory": "webex-organization",
+                "count": users.len(),
+                "total_results": total_results,
+                "users": users
+            }));
+        }
+        start_index = start_index.saturating_add(count);
+    }
+    bail!("Webex SCIM pagination exceeded {MAX_PAGES} pages")
+}
+
+fn webex_scim_base(org_id: &str) -> String {
+    format!(
+        "https://webexapis.com/identity/scim/{}/v2/Users",
+        urlencoding::encode(org_id.trim())
+    )
+}
+
+async fn prepare_webex_scim(
+    config_path: &Path,
+    mut config: WxccConfig,
+    write: bool,
+) -> Result<(reqwest::Client, String, String)> {
+    config.validate(true)?;
+    let required_scope = if write {
+        "identity:people_rw"
+    } else {
+        "identity:people_read"
+    };
+    let has_read_write = config
+        .scopes
+        .iter()
+        .any(|scope| scope == "identity:people_rw");
+    let has_required = config.scopes.iter().any(|scope| scope == required_scope);
+    if !has_required && !(!write && has_read_write) {
+        bail!("Add {required_scope} to wxcc_config.json and authorize again");
+    }
+    if config.org_id.trim().is_empty() {
+        bail!("org_id must be configured before Webex SCIM operations");
+    }
+    let now = Utc::now().timestamp();
+    if config
+        .access_token
+        .as_deref()
+        .unwrap_or_default()
+        .is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config
+        .access_token
+        .as_deref()
+        .filter(|token| !token.is_empty())
+        .context("No Webex access token is available")?
+        .to_string();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .context("Failed to create Webex SCIM HTTP client")?;
+    Ok((client, webex_scim_base(&config.org_id), token))
+}
+
+fn split_webex_full_name(full_name: &str) -> Result<(String, String)> {
+    let words = full_name.split_whitespace().collect::<Vec<_>>();
+    if words.is_empty() {
+        bail!("full_name is required");
+    }
+    Ok((
+        words.iter().take(2).copied().collect::<Vec<_>>().join(" "),
+        words.iter().skip(2).copied().collect::<Vec<_>>().join(" "),
+    ))
+}
+
+pub async fn create_webex_org_user(
+    config_path: &Path,
+    config: WxccConfig,
+    payload: &Value,
+) -> Result<Value> {
+    let email = payload
+        .get("email")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    if email.is_empty() || !email.contains('@') || email.chars().any(char::is_whitespace) {
+        bail!("A valid email is required");
+    }
+    let full_name = payload
+        .get("full_name")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let (given_name, family_name) = split_webex_full_name(full_name)?;
+    let (client, base, token) = prepare_webex_scim(config_path, config, true).await?;
+
+    let filter_email = email.replace('\\', "\\\\").replace('"', "\\\"");
+    let existing_response = client
+        .get(&base)
+        .query(&[("filter", format!("userName eq \"{}\"", filter_email))])
+        .bearer_auth(&token)
+        .header(reqwest::header::ACCEPT, "application/scim+json")
+        .send()
+        .await
+        .context("Webex SCIM duplicate check failed")?
+        .error_for_status()
+        .context("Webex SCIM duplicate check was rejected")?;
+    let existing: Value = existing_response
+        .json()
+        .await
+        .context("Webex SCIM duplicate check returned invalid JSON")?;
+    if let Some(user) = existing
+        .get("Resources")
+        .and_then(Value::as_array)
+        .and_then(|users| {
+            users.iter().find(|user| {
+                user.get("userName")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| name.eq_ignore_ascii_case(email))
+            })
+        })
+    {
+        return Ok(serde_json::json!({"created": false, "already_exists": true, "user": user}));
+    }
+
+    let body = serde_json::json!({
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        "userName": email,
+        "name": {"givenName": given_name, "familyName": family_name},
+        "displayName": full_name.trim(),
+        "emails": [{"value": email, "type": "work", "primary": true}],
+        "active": true,
+    });
+    let response = client
+        .post(&base)
+        .bearer_auth(&token)
+        .header(reqwest::header::ACCEPT, "application/scim+json")
+        .header(reqwest::header::CONTENT_TYPE, "application/scim+json")
+        .json(&body)
+        .send()
+        .await
+        .context("outcome_unknown: Webex SCIM user creation request failed")?
+        .error_for_status()
+        .context("Webex SCIM rejected user creation")?;
+    let user: Value = response
+        .json()
+        .await
+        .context("Webex SCIM create response was invalid JSON")?;
+    Ok(serde_json::json!({"created": true, "already_exists": false, "user": user}))
+}
+
+pub async fn update_webex_org_user(
+    config_path: &Path,
+    config: WxccConfig,
+    payload: &Value,
+) -> Result<Value> {
+    let user_id = payload
+        .get("user_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
+        bail!("A valid SCIM user_id is required");
+    }
+    let mut operations = Vec::new();
+    for (key, path) in [
+        ("first_name", "name.givenName"),
+        ("last_name", "name.familyName"),
+        ("display_name", "displayName"),
+        ("title", "title"),
+    ] {
+        if let Some(value) = payload.get(key) {
+            let value = value
+                .as_str()
+                .context("SCIM update fields must be strings")?;
+            if value.trim().is_empty() {
+                bail!("{key} cannot be empty");
+            }
+            operations
+                .push(serde_json::json!({"op": "replace", "path": path, "value": value.trim()}));
+        }
+    }
+    if operations.is_empty() {
+        bail!("At least one supported Webex user field must be supplied");
+    }
+    let (client, base, token) = prepare_webex_scim(config_path, config, true).await?;
+    let endpoint = format!("{}/{}", base, urlencoding::encode(user_id));
+    let body = serde_json::json!({
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": operations,
+    });
+    let response = client
+        .patch(&endpoint)
+        .bearer_auth(&token)
+        .header(reqwest::header::ACCEPT, "application/scim+json")
+        .header(reqwest::header::CONTENT_TYPE, "application/scim+json")
+        .json(&body)
+        .send()
+        .await
+        .context("outcome_unknown: Webex SCIM user update request failed")?
+        .error_for_status()
+        .context("Webex SCIM rejected user update")?;
+    let user: Value = response
+        .json()
+        .await
+        .context("Webex SCIM update response was invalid JSON")?;
+    Ok(serde_json::json!({"updated": true, "user": user}))
+}
+
+pub async fn set_webex_org_user_status(
+    config_path: &Path,
+    config: WxccConfig,
+    payload: &Value,
+) -> Result<Value> {
+    let user_id = payload
+        .get("user_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    let active = payload
+        .get("active")
+        .and_then(Value::as_bool)
+        .context("active must be a boolean")?;
+    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
+        bail!("A valid SCIM user_id is required");
+    }
+    let (client, base, token) = prepare_webex_scim(config_path, config, true).await?;
+    let endpoint = format!("{}/{}", base, urlencoding::encode(user_id));
+    let body = serde_json::json!({
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "replace", "path": "active", "value": active}],
+    });
+    let response = client
+        .patch(&endpoint)
+        .bearer_auth(&token)
+        .header(reqwest::header::ACCEPT, "application/scim+json")
+        .header(reqwest::header::CONTENT_TYPE, "application/scim+json")
+        .json(&body)
+        .send()
+        .await
+        .context("outcome_unknown: Webex SCIM status request failed")?
+        .error_for_status()
+        .context("Webex SCIM rejected status change")?;
+    let user: Value = response
+        .json()
+        .await
+        .context("Webex SCIM status response was invalid JSON")?;
+    Ok(serde_json::json!({"updated": true, "active": active, "user": user}))
+}
+
+fn build_webex_license_assignment_payload(
+    email: &str,
+    org_id: &str,
+    license_ids: &[String],
+) -> Result<Value> {
+    let email = email.trim();
+    if email.is_empty() || !email.contains('@') || email.chars().any(char::is_whitespace) {
+        bail!("A valid email is required");
+    }
+    if license_ids.is_empty() {
+        bail!("At least one license ID is required");
+    }
+    let mut seen = std::collections::HashSet::new();
+    let licenses = license_ids
+        .iter()
+        .map(|id| {
+            let id = id.trim();
+            if id.is_empty() || !seen.insert(id.to_string()) {
+                bail!("License IDs must be non-empty and unique");
+            }
+            Ok(serde_json::json!({"id": id, "operation": "add"}))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut body = serde_json::json!({
+        "email": email,
+        "licenses": licenses,
+    });
+    if !org_id.trim().is_empty() {
+        body["orgId"] = Value::String(org_id.trim().to_string());
+    }
+    Ok(body)
+}
+
+/// Assign one or more existing Webex license IDs to an existing organization user.
+pub async fn assign_webex_user_licenses(
+    config_path: &Path,
+    mut config: WxccConfig,
+    payload: &Value,
+) -> Result<Value> {
+    config.validate(true)?;
+    for scope in ["spark-admin:people_write", "spark-admin:licenses_read"] {
+        if !config.scopes.iter().any(|configured| configured == scope) {
+            bail!("Add {scope} to wxcc_config.json and authorize again");
+        }
+    }
+    let email = payload
+        .get("email")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    let license_ids = payload
+        .get("license_ids")
+        .and_then(Value::as_array)
+        .context("license_ids must be an array")?
+        .iter()
+        .map(|value| {
+            value
+                .as_str()
+                .map(|id| id.trim().to_string())
+                .context("Every license ID must be a string")
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let body = build_webex_license_assignment_payload(email, "", &license_ids)?;
+
+    let now = Utc::now().timestamp();
+    if config
+        .access_token
+        .as_deref()
+        .unwrap_or_default()
+        .is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config
+        .access_token
+        .as_deref()
+        .filter(|token| !token.is_empty())
+        .context("No Webex access token is available")?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(90))
+        .build()
+        .context("Failed to create Webex Admin HTTP client")?;
+
+    // The configured org_id is the Contact Center/Common Identity UUID, not the
+    // base64 Webex Organization ID accepted by Admin API orgId query parameters.
+    // Let the authorized admin token determine its organization here.
+    let catalog_response = client
+        .get("https://webexapis.com/v1/licenses")
+        .bearer_auth(token)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send()
+        .await
+        .context("Webex license catalog request failed")?
+        .error_for_status()
+        .context("Webex license catalog request was rejected")?;
+    let catalog: Value = catalog_response
+        .json()
+        .await
+        .context("Webex license catalog returned invalid JSON")?;
+    let available = catalog
+        .get("items")
+        .and_then(Value::as_array)
+        .context("Webex license catalog did not contain an items array")?;
+    for license_id in &license_ids {
+        if !available
+            .iter()
+            .any(|item| item.get("id").and_then(Value::as_str) == Some(license_id))
+        {
+            bail!("License ID is not present in the organization's current license catalog");
+        }
+    }
+
+    let response = client
+        .patch("https://webexapis.com/v1/licenses/users")
+        .bearer_auth(token)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .json(&body)
+        .send()
+        .await
+        .context("outcome_unknown: Webex license assignment request failed")?;
+    let status = response.status();
+    if !status.is_success() {
+        let _ = response.bytes().await;
+        bail!(
+            "Webex rejected the license assignment request with HTTP {}",
+            status.as_u16()
+        );
+    }
+    let result: Value = response
+        .json()
+        .await
+        .context("Webex license assignment response was invalid JSON")?;
+    Ok(serde_json::json!({
+        "http_status": status.as_u16(),
+        "partial_success": status.as_u16() == 206,
+        "email": email,
+        "requested_license_ids": license_ids,
+        "verification_required": true,
+        "response": result,
+    }))
+}
+
+fn next_webex_page(link_header: &str) -> Option<String> {
+    link_header.split(',').find_map(|part| {
+        let (url, relation) = part.trim().split_once(';')?;
+        if !relation.contains("rel=\"next\"") {
+            return None;
+        }
+        let url = url.trim().strip_prefix('<')?.strip_suffix('>')?;
+        let parsed = reqwest::Url::parse(url).ok()?;
+        (parsed.scheme() == "https"
+            && parsed.host_str() == Some("webexapis.com")
+            && parsed.path().starts_with("/v1/"))
+        .then(|| parsed.to_string())
+    })
+}
+
+/// Read an organization-wide Webex Admin catalog using its documented read scope.
+async fn collect_webex_admin_catalog(
+    config_path: &Path,
+    mut config: WxccConfig,
+    resource: &str,
+    required_scope: &str,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config.scopes.iter().any(|scope| scope == required_scope) {
+        bail!("Add {required_scope} to wxcc_config.json and authorize again");
+    }
+    if config
+        .access_token
+        .as_deref()
+        .unwrap_or_default()
+        .is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config
+        .access_token
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .context("No Webex access token is available")?;
+    let mut next = Some(format!("https://webexapis.com/v1/{resource}?max=100"));
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .context("Failed to create Webex Admin HTTP client")?;
+    let mut items = Vec::new();
+    let mut pages = 0usize;
+    while let Some(url) = next.take() {
+        if pages >= MAX_PAGES {
+            bail!("Webex {resource} catalog exceeded the page limit");
+        }
+        let response = client
+            .get(&url)
+            .bearer_auth(token)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .context("Webex Admin catalog request failed")?
+            .error_for_status()
+            .context("Webex Admin catalog request was rejected")?;
+        let link = response
+            .headers()
+            .get(reqwest::header::LINK)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
+        let body: Value = response
+            .json()
+            .await
+            .context("Webex Admin catalog returned invalid JSON")?;
+        let page_items = body
+            .get("items")
+            .and_then(Value::as_array)
+            .context("Webex Admin catalog response did not contain an items array")?;
+        items.extend(page_items.iter().cloned());
+        next = link.as_deref().and_then(next_webex_page);
+        pages += 1;
+    }
+    Ok(serde_json::json!({
+        "resource": resource,
+        "count": items.len(),
+        "items": items,
+    }))
+}
+
+pub async fn collect_webex_locations(config_path: &Path, config: WxccConfig) -> Result<Value> {
+    collect_webex_admin_catalog(
+        config_path,
+        config,
+        "locations",
+        "spark-admin:locations_read",
+    )
+    .await
+}
+
+pub async fn collect_webex_workspaces(config_path: &Path, config: WxccConfig) -> Result<Value> {
+    collect_webex_admin_catalog(
+        config_path,
+        config,
+        "workspaces",
+        "spark-admin:workspaces_read",
+    )
+    .await
+}
+
+pub async fn collect_webex_places(config_path: &Path, config: WxccConfig) -> Result<Value> {
+    collect_webex_admin_catalog(config_path, config, "places", "spark-admin:places_read").await
+}
+
+pub async fn collect_webex_licenses(config_path: &Path, mut config: WxccConfig) -> Result<Value> {
+    config.validate(true)?;
+    if !config
+        .scopes
+        .iter()
+        .any(|scope| scope == "spark-admin:licenses_read")
+    {
+        bail!("Add spark-admin:licenses_read to wxcc_config.json and authorize again");
+    }
+    let now = Utc::now().timestamp();
+    if config
+        .access_token
+        .as_deref()
+        .unwrap_or_default()
+        .is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config
+        .access_token
+        .as_deref()
+        .filter(|token| !token.is_empty())
+        .context("No Webex access token is available")?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .context("Failed to create Webex Admin HTTP client")?;
+    // The Admin API infers the organization from the authorized admin token.
+    let response = client
+        .get("https://webexapis.com/v1/licenses")
+        .bearer_auth(token)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send()
+        .await
+        .context("Webex license inventory request failed")?
+        .error_for_status()
+        .context("Webex license inventory request was rejected")?;
+    let value: Value = response
+        .json()
+        .await
+        .context("Webex Licenses API returned invalid JSON")?;
+    let items = value
+        .get("items")
+        .and_then(Value::as_array)
+        .context("Webex Licenses API response did not contain an items array")?;
+    Ok(serde_json::json!({
+        "count": items.len(),
+        "licenses": items,
+    }))
+}
+
 pub async fn collect_to_csv(
     config_path: &Path,
     mut config: WxccConfig,
@@ -1209,6 +2156,28 @@ mod tests {
     }
 
     #[test]
+    fn supported_wxcc_user_and_profile_detail_paths_are_allowed() {
+        let api = ApiClient {
+            client: reqwest::Client::new(),
+            base_url: "https://api.wxcc-us1.cisco.com".into(),
+            org_id: "org-1".into(),
+            access_token: "token".into(),
+        };
+        for path in [
+            "user/user-1",
+            "agent-profile/agent-profile-1",
+            "multimedia-profile/multimedia-profile-1",
+            "skill-profile/skill-profile-1",
+            "v2/agent-profile",
+            "v2/multimedia-profile",
+        ] {
+            assert!(api.endpoint(path).is_ok(), "expected {path} to be allowed");
+        }
+        assert!(api.endpoint("user/user-1/extra").is_err());
+        assert!(api.endpoint("user/").is_err());
+    }
+
+    #[test]
     fn skill_profile_list_remains_v2_only() {
         let api = ApiClient {
             client: reqwest::Client::new(),
@@ -1315,5 +2284,155 @@ mod tests {
             date_value(&user, &["createdTime"]),
             "2023-11-14T22:13:20+00:00"
         );
+    }
+}
+
+#[cfg(test)]
+mod webex_scim_tests {
+    use super::*;
+
+    #[test]
+    fn webex_full_name_is_split_according_to_handler_policy() {
+        assert_eq!(
+            split_webex_full_name("Mahmoud Ibrahim Hassan").unwrap(),
+            ("Mahmoud Ibrahim".to_string(), "Hassan".to_string())
+        );
+        assert_eq!(
+            split_webex_full_name("Mahmoud Ibrahim").unwrap(),
+            ("Mahmoud Ibrahim".to_string(), String::new())
+        );
+        assert_eq!(
+            split_webex_full_name("Mahmoud").unwrap(),
+            ("Mahmoud".to_string(), String::new())
+        );
+    }
+
+    #[test]
+    fn webex_full_name_rejects_blank_input() {
+        assert!(split_webex_full_name("  \t ").is_err());
+    }
+
+    #[test]
+    fn webex_scim_base_uses_the_configured_organization_id() {
+        assert_eq!(
+            webex_scim_base("org-id-123"),
+            "https://webexapis.com/identity/scim/org-id-123/v2/Users"
+        );
+    }
+}
+
+#[cfg(test)]
+mod webex_license_assignment_tests {
+    use super::*;
+
+    #[test]
+    fn webex_license_assignment_payload_uses_ids_and_add_operations() {
+        let payload = build_webex_license_assignment_payload(
+            "agent@example.com",
+            "org-id",
+            &["license-a".to_string(), "license-b".to_string()],
+        )
+        .unwrap();
+        assert_eq!(payload["email"], "agent@example.com");
+        assert_eq!(payload["orgId"], "org-id");
+        assert_eq!(payload["licenses"][0]["id"], "license-a");
+        assert_eq!(payload["licenses"][0]["operation"], "add");
+        assert_eq!(payload["licenses"][1]["id"], "license-b");
+    }
+
+    #[test]
+    fn webex_license_assignment_payload_rejects_duplicates() {
+        assert!(build_webex_license_assignment_payload(
+            "agent@example.com",
+            "",
+            &["license-a".to_string(), "license-a".to_string()],
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn webex_license_assignment_payload_requires_email_and_license_ids() {
+        assert!(
+            build_webex_license_assignment_payload("", "", &["license-a".to_string()]).is_err()
+        );
+        assert!(build_webex_license_assignment_payload("agent@example.com", "", &[]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod wxcc_user_update_tests {
+    use super::*;
+
+    #[test]
+    fn webex_next_page_parser_accepts_only_official_https_host() {
+        assert_eq!(
+            next_webex_page("<https://webexapis.com/v1/locations?max=100&after=abc>; rel=\"next\""),
+            Some("https://webexapis.com/v1/locations?max=100&after=abc".to_string())
+        );
+        assert!(next_webex_page("<https://attacker.example/v1/locations>; rel=\"next\"").is_none());
+        assert!(next_webex_page("<http://webexapis.com/v1/locations>; rel=\"next\"").is_none());
+        assert!(next_webex_page("<https://webexapis.com/v1/locations>; rel=\"prev\"").is_none());
+    }
+
+    #[test]
+    fn wxcc_user_update_preserves_unselected_resource_fields() {
+        let mut user = serde_json::json!({
+            "id": "user-1",
+            "email": "agent@example.com",
+            "siteId": "old-site",
+            "teamIds": ["old-team"],
+            "agentCapabilitiesEnabled": true,
+            "customField": "keep-me"
+        });
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "site_id": "new-site"
+        });
+        apply_wxcc_user_update(&mut user, &payload).unwrap();
+        assert_eq!(user["siteId"], "new-site");
+        assert_eq!(user["teamIds"][0], "old-team");
+        assert_eq!(user["customField"], "keep-me");
+        assert_eq!(user["email"], "agent@example.com");
+    }
+
+    #[test]
+    fn wxcc_user_update_rejects_contact_center_without_capabilities() {
+        let mut user = serde_json::json!({
+            "contactCenterEnabled": false,
+            "agentCapabilitiesEnabled": false,
+            "supervisorCapabilitiesEnabled": false
+        });
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "contact_center_enabled": true
+        });
+        assert!(apply_wxcc_user_update(&mut user, &payload).is_err());
+    }
+
+    #[test]
+    fn wxcc_user_update_accepts_contact_center_with_agent_capability() {
+        let mut user = serde_json::json!({
+            "contactCenterEnabled": false,
+            "agentCapabilitiesEnabled": false,
+            "supervisorCapabilitiesEnabled": false
+        });
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "contact_center_enabled": true,
+            "agent_capabilities_enabled": true
+        });
+        apply_wxcc_user_update(&mut user, &payload).unwrap();
+        assert_eq!(user["contactCenterEnabled"], true);
+        assert_eq!(user["agentCapabilitiesEnabled"], true);
+    }
+
+    #[test]
+    fn wxcc_user_update_rejects_unknown_fields() {
+        let mut user = serde_json::json!({"id": "user-1"});
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "password": "not-allowed"
+        });
+        assert!(apply_wxcc_user_update(&mut user, &payload).is_err());
     }
 }
