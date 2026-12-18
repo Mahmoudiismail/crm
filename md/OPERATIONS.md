@@ -153,3 +153,11 @@ After clicking the MIS module, Yasweb waits up to 30 seconds for the expected MI
 ### Independent executable builds
 
 Build the complete suite with `cargo build --workspace --release`. To rebuild only one process executable, use `cargo build --release -p crm`, `-p tasker`, `-p yasweb`, `-p runner`, or `-p crm_updater`. Runner continues to launch registered workers as separate OS processes.
+
+## Identifying the build that produced a log
+
+New application log sessions start with a `LOG SESSION START` header containing `app_name`, `build_commit` (full Git SHA), `build_time_utc`, `build_profile`, `build_target`, `build_dirty`, `process_id`, `session_id`, and `log_start_utc`. Each tracing event repeats the application name, commit, and session ID so copied excerpts remain attributable. Existing log files are preserved; a new header is appended when a new process session begins.
+
+To inspect an executable without starting its normal workflow, run it with `--build-info`. It prints one JSON object containing the executable name and its embedded build metadata, then exits. Use `build_commit` to compare the log with the exact Git revision. A child executable's commit is independent of Runner's commit; Runner task logs record the target's probed commit separately when the target supports the first-party metadata probe.
+
+A dirty build is marked `true`; `false` means Git reported a clean worktree; `unavailable` means Git status could not be checked. A missing or malformed full commit SHA is a build error rather than a silent placeholder.
