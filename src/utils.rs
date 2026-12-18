@@ -288,10 +288,9 @@ where
         .try_init()
     {
         eprintln!(
-            "[app={} commit={} session={}] Warning: Failed to initialize logging: {}",
+            "[app={} commit={}] Warning: Failed to initialize logging: {}",
             app_name,
             BUILD_COMMIT_SHA,
-            process_session_id(),
             e
         );
     }
