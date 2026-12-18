@@ -937,6 +937,15 @@ pub async fn get_wxcc_user(
 }
 
 
+
+async fn ensure_wxcc_catalog_id(api: &ApiClient, resource: &str, id: &str) -> Result<()> {
+    let items = api.list(resource).await?;
+    if !items.iter().any(|item| item.get("id").and_then(Value::as_str) == Some(id)) {
+        bail!("Selected ID is not present in the current {resource} catalog");
+    }
+    Ok(())
+}
+
 fn apply_wxcc_user_update(user: &mut Value, payload: &Value) -> Result<()> {
     let allowed = [
         "user_id", "site_id", "team_ids", "skill_profile_id", "agent_profile_id",
@@ -1026,6 +1035,24 @@ pub async fn update_wxcc_user(
     }
     let api = ApiClient::new(&config)?;
     let encoded_user_id = urlencoding::encode(user_id);
+    for (field, resource) in [
+        ("site_id", "v2/site"),
+        ("skill_profile_id", "v2/skill-profile"),
+        ("agent_profile_id", "v2/agent-profile"),
+        ("multimedia_profile_id", "v2/multimedia-profile"),
+    ] {
+        if let Some(id) = payload.get(field).and_then(Value::as_str) {
+            ensure_wxcc_catalog_id(&api, resource, id.trim()).await?;
+        }
+    }
+    if let Some(team_ids) = payload.get("team_ids").and_then(Value::as_array) {
+        let teams = api.list("v2/team").await?;
+        for team_id in team_ids.iter().filter_map(Value::as_str) {
+            if !teams.iter().any(|team| team.get("id").and_then(Value::as_str) == Some(team_id)) {
+                bail!("Selected team ID is not present in the current WxCC team catalog");
+            }
+        }
+    }
     let mut user = api.get(&format!("user/{encoded_user_id}")).await?;
     apply_wxcc_user_update(&mut user, payload)?;
     let updated = api.put(&format!("user/{encoded_user_id}"), &user).await?;
