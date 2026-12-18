@@ -1439,32 +1439,29 @@
 
   const form = document.querySelector("form");
   if (form) {
-    form.addEventListener("input", schedulePreviewUpdate);
-    form.addEventListener("change", schedulePreviewUpdate);
-
-    // Initial preview trigger
-    schedulePreviewUpdate();
-
-    form.addEventListener("submit", function (e) {
+    window.schedulePreviewUpdate = schedulePreviewUpdate;
+    window.runnerFormSubmit = function (event) {
       if (schedulesHidden) schedulesHidden.value = buildSchedules();
-
       try {
-          const stepsHidden = document.getElementById("steps-hidden");
-          if (stepsHidden) {
-              const steps = serializeSteps("steps-container");
-              stepsHidden.value = JSON.stringify(steps);
-          }
-
-          const postRunStepsHidden = document.getElementById("post-run-steps-hidden");
-          if (postRunStepsHidden) {
-              const postRunSteps = serializeSteps("post-run-steps-container");
-              postRunStepsHidden.value = JSON.stringify(postRunSteps);
-          }
+        const stepsHidden = document.getElementById("steps-hidden");
+        if (stepsHidden) {
+          const steps = serializeSteps("steps-container");
+          stepsHidden.value = JSON.stringify(steps);
+        }
+        const postRunStepsHidden = document.getElementById("post-run-steps-hidden");
+        if (postRunStepsHidden) {
+          const postRunSteps = serializeSteps("post-run-steps-container");
+          postRunStepsHidden.value = JSON.stringify(postRunSteps);
+        }
+        return true;
       } catch (err) {
-          alert(err.message || "Please fill in all required arguments.");
-          e.preventDefault();
-          return false;
+        window.alert(err.message || "Please fill in all required arguments.");
+        if (event) event.preventDefault();
+        return false;
       }
-    });
+    };
+
+    // Initial preview trigger; subsequent changes are dispatched through Alpine.
+    schedulePreviewUpdate();
   }
 })();
