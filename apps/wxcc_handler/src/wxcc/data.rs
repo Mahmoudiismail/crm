@@ -921,9 +921,6 @@ pub async fn collect_inventory(config_path: &Path, mut config: WxccConfig) -> Re
     }))
 }
 
-/// List all Webex organization identities through the official SCIM 2.0 Users endpoint.
-/// This is deliberately separate from the WxCC Contact Center agent inventory.
-
 /// Fetch a complete WxCC user resource by ID. List APIs omit some relationship arrays.
 pub async fn get_wxcc_user(
     config_path: &Path,
@@ -1172,7 +1169,6 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
     let mut start_index = 1usize;
     const PAGE_SIZE: usize = 100;
     const MAX_PAGES: usize = 10_000;
-    let mut total_results = None;
     for _ in 0..MAX_PAGES {
         let response = client
             .get(&base)
@@ -1194,7 +1190,7 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
             .context("Webex SCIM response did not contain a Resources array")?;
         let count = resources.len();
         users.extend(resources.iter().cloned());
-        total_results = page.get("totalResults").and_then(Value::as_u64);
+        let total_results = page.get("totalResults").and_then(Value::as_u64);
         if count == 0
             || count < PAGE_SIZE
             || total_results.is_some_and(|total| users.len() as u64 >= total)
@@ -1210,8 +1206,6 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
     }
     bail!("Webex SCIM pagination exceeded {MAX_PAGES} pages")
 }
-
-/// Read the organization's Webex license catalog through the Admin Licenses API.
 
 fn webex_scim_base(org_id: &str) -> String {
     format!(
