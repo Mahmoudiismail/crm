@@ -48,7 +48,7 @@ pub async fn route_request(
                 "status": 500,
                 "outcome": "internal_error",
                 "duration_ms": elapsed_ms,
-                "error": error.to_string()
+                "error": "request handler failed"
             })).await;
         }
     }
@@ -90,9 +90,7 @@ async fn write_crm_manager_log(mut event: serde_json::Value) {
     match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&path).await {
         Ok(mut file) => {
             let header = crm_tool::utils::log_metadata_header("crm_manager");
-            if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, header.as_bytes()).await
-                .and_then(|_| async { Ok(()) }.await)
-            {
+            if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, header.as_bytes()).await {
                 tracing::error!(%error, "CRM Manager log: could not write metadata header");
                 return;
             }
