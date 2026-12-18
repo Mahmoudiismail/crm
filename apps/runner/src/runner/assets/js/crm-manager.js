@@ -7,10 +7,18 @@ window.crmManager = function () {
         crmUsers: [],
         webexUsers: [],
         wxccUsers: [],
+        wxccSites: [],
+        wxccTeams: [],
+        wxccSkillProfiles: [],
+        wxccAgentProfiles: [],
+        wxccMultimediaProfiles: [],
         webexLicenses: [],
         createOpen: false,
         editOpen: false,
         licenseOpen: false,
+        wxccEditOpen: false,
+        wxccEditLoading: false,
+        wxccEditForm: { user_id: "", site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "", contact_center_enabled: false, agent_capabilities_enabled: false, supervisor_capabilities_enabled: false },
         licenseUserEmail: "",
         selectedLicenseIds: [],
         operationBusy: false,
@@ -73,6 +81,11 @@ window.crmManager = function () {
             } else failures.push("Webex: " + results[1].reason.message);
             if (results[2].status === "fulfilled") {
                 this.wxccUsers = Array.isArray(results[2].value.users) ? results[2].value.users : [];
+                this.wxccSites = Array.isArray(results[2].value.sites) ? results[2].value.sites : [];
+                this.wxccTeams = Array.isArray(results[2].value.teams) ? results[2].value.teams : [];
+                this.wxccSkillProfiles = Array.isArray(results[2].value.skill_profiles) ? results[2].value.skill_profiles : [];
+                this.wxccAgentProfiles = Array.isArray(results[2].value.agent_profiles) ? results[2].value.agent_profiles : [];
+                this.wxccMultimediaProfiles = Array.isArray(results[2].value.multimedia_profiles) ? results[2].value.multimedia_profiles : [];
             } else failures.push("WxCC: " + results[2].reason.message);
             if (results[3].status === "fulfilled") {
                 this.webexLicenses = Array.isArray(results[3].value.licenses) ? results[3].value.licenses : [];
@@ -99,6 +112,46 @@ window.crmManager = function () {
         },
 
 
+
+
+        async openWxccEdit(user) {
+            this.operationError = "";
+            this.wxccEditLoading = true;
+            this.wxccEditOpen = true;
+            try {
+                const detail = await this.loadJson("/api/wxcc/users/" + encodeURIComponent(user.id || user.userId));
+                this.wxccEditForm = {
+                    user_id: detail.id || user.id || user.userId || "",
+                    site_id: detail.siteId || "",
+                    team_ids: Array.isArray(detail.teamIds) ? detail.teamIds : [],
+                    skill_profile_id: detail.skillProfileId || "",
+                    agent_profile_id: detail.agentProfileId || "",
+                    multimedia_profile_id: detail.multimediaProfileId || "",
+                    contact_center_enabled: detail.contactCenterEnabled === true,
+                    agent_capabilities_enabled: detail.agentCapabilitiesEnabled === true,
+                    supervisor_capabilities_enabled: detail.supervisorCapabilitiesEnabled === true,
+                };
+            } catch (error) {
+                this.operationError = error.message || "Could not load full WxCC user details";
+            } finally {
+                this.wxccEditLoading = false;
+            }
+        },
+
+        async saveWxccUser() {
+            this.operationBusy = true;
+            this.operationError = "";
+            const payload = { ...this.wxccEditForm };
+            try {
+                await this.sendMutation("/api/wxcc/users/update", payload);
+                await this.refresh();
+                this.wxccEditOpen = false;
+            } catch (error) {
+                this.operationError = error.message || "WxCC user update failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
 
         openLicenses(user) {
             this.operationError = "";
