@@ -774,7 +774,11 @@
           }
       }
 
-      typeSelect.addEventListener("change", updateContent);
+      typeSelect.setAttribute("@change", "window.updateRunnerActionContent($el)");
+      typeSelect.__updateContent = updateContent;
+      window.updateRunnerActionContent = function (element) {
+          if (element && typeof element.__updateContent === "function") element.__updateContent();
+      };
       updateContent();
   }
 
@@ -787,7 +791,7 @@
       const actions = step ? (step.actions || []) : [];
 
       stepDiv.innerHTML = `
-          <button type="button" class="remove-step absolute top-2 right-2 text-red-500 hover:text-red-700 font-bold px-2 py-1 bg-red-50 rounded">X</button>
+          <button type="button" @click="$el.closest('.step-block').remove()" class="remove-step absolute top-2 right-2 text-red-500 hover:text-red-700 font-bold px-2 py-1 bg-red-50 rounded">X</button>
           <div class="mb-4">
               <label class="block text-xs font-medium text-gray-700 mb-1">Step Name (Optional)</label>
               <input type="text" class="step-name block w-full rounded border border-gray-300 px-3 py-2 text-sm" value="${stepName.replace(/"/g, '&quot;')}" placeholder="My Step">
@@ -801,7 +805,7 @@
           </div>
 
           <div class="actions-container space-y-4"></div>
-          <button type="button" class="add-action-btn mt-3 rounded border border-gray-300 bg-gray-100 text-gray-800 px-3 py-1 text-xs font-semibold hover:bg-gray-200">+ Add Action</button>
+          <button type="button" @click="window.addRunnerAction($el)" class="add-action-btn mt-3 rounded border border-gray-300 bg-gray-100 text-gray-800 px-3 py-1 text-xs font-semibold hover:bg-gray-200">+ Add Action</button>
       `;
 
       container.appendChild(stepDiv);
@@ -811,15 +815,19 @@
       function renderAction(act) {
           const actionDiv = document.createElement("div");
           actionDiv.className = "action-block p-3 border border-purple-200 bg-purple-50 rounded relative";
-          actionDiv.innerHTML = `<button type="button" class="remove-action absolute top-2 right-2 text-red-500 hover:text-red-700 font-bold px-2 py-1 text-xs rounded">X</button><div class="action-editor"></div>`;
+          actionDiv.innerHTML = `<button type="button" @click="$el.closest('.action-block').remove()" class="remove-action absolute top-2 right-2 text-red-500 hover:text-red-700 font-bold px-2 py-1 text-xs rounded">X</button><div class="action-editor"></div>`;
           actionsContainer.appendChild(actionDiv);
-
-          actionDiv.querySelector(".remove-action").addEventListener("click", () => actionDiv.remove());
 
           const editorDiv = actionDiv.querySelector(".action-editor");
           const appIdBase = "app-" + Date.now() + Math.random().toString(36).substr(2, 5);
           renderActionEditor(act, editorDiv, appIdBase);
       }
+
+      stepDiv.__renderAction = renderAction;
+      window.addRunnerAction = function (button) {
+          const step = button.closest(".step-block");
+          if (step && typeof step.__renderAction === "function") step.__renderAction(null);
+      };
 
       if (actions.length === 0) {
           renderAction(null);
@@ -827,19 +835,11 @@
           actions.forEach(a => renderAction(a));
       }
 
-      stepDiv.querySelector(".add-action-btn").addEventListener("click", () => {
-          renderAction(null);
-      });
-
-      stepDiv.querySelector(".remove-step").addEventListener("click", () => {
-          stepDiv.remove();
-      });
   }
 
   function initSteps(containerId, hiddenId, isPostRun) {
       const container = document.getElementById(containerId);
       const hidden = document.getElementById(hiddenId);
-      const addBtn = document.getElementById(isPostRun ? "add-post-run-step-btn" : "add-step-btn");
 
       if (!container || !hidden) return;
 
@@ -852,9 +852,10 @@
 
       initialData.forEach((s, i) => addStepBlock(container, s, i, isPostRun));
 
-      addBtn.addEventListener("click", () => {
-          addStepBlock(container, null, container.children.length, isPostRun);
-      });
+      window.addRunnerStep = function (targetId, postRun) {
+          const target = document.getElementById(targetId);
+          if (target) addStepBlock(target, null, target.children.length, postRun);
+      };
   }
 
   function serializeSteps(containerId) {
