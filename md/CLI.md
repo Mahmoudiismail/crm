@@ -102,9 +102,12 @@ The hidden `--process-request` switch accepts one versioned JSON request on stdi
 
 Current allowlisted operations:
 
-- `wxcc-inventory`: reads WxCC Contact Center sites, teams, skill profiles, users, and queues. Requires the existing Contact Center read scope.
-- `webex-org-users-list`: reads all organization identities through Webex SCIM 2.0. Requires the explicit `Identity:SCIM` OAuth scope and suitable organization administrator permissions.
+- `wxcc-inventory`: reads WxCC Contact Center sites, teams, skill profiles, agent/desktop profiles, multimedia profiles, users, and queues. Requires the existing Contact Center read scope.
+- `webex-org-users-list`: reads all organization identities through Webex SCIM 2.0. Requires `identity:people_read` or `identity:people_rw` and suitable organization administrator permissions.
 - `webex-licenses-list`: reads the organization license catalog through `GET /v1/licenses`. Requires `spark-admin:licenses_read` and the appropriate administrator role.
+- `webex-locations-list`: reads `GET /v1/locations`; requires `spark-admin:locations_read`.
+- `webex-workspaces-list`: reads `GET /v1/workspaces`; requires `spark-admin:workspaces_read`.
+- `webex-places-list`: reads `GET /v1/places`; requires `spark-admin:places_read`.
 - `webex-user-create`: creates an organization identity through SCIM 2.0 after checking for an existing username. Requires `Identity:SCIM`.
 - `webex-user-update`: partially updates SCIM first name, last name, display name, and title. Requires `Identity:SCIM`.
 - `webex-user-status`: activates/deactivates a SCIM organization identity through the `active` attribute. Requires `Identity:SCIM`.
