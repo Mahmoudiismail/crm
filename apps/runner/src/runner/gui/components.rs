@@ -33,6 +33,7 @@ pub(crate) fn layout(title: &str, main_content: &str) -> String {
     <script src="/assets/js/notifications.js?v={v}"></script>
     <script src="/assets/js/validation.js?v={v}"></script>
     <script src="/assets/js/forms.js?v={v}"></script>
+    <script defer src="/assets/js/crm-manager.js?v={v}"></script>
 </body>
 </html>"#,
         title = escape_html(title),
@@ -114,7 +115,7 @@ fn sidebar() -> String {
         nav_crm_manager = sidebar_link(
             "/crm-manager",
             "CRM Manager",
-            &icon_users("w-5 h-5 mr-3 flex-shrink-0")
+            &icon_dashboard("w-5 h-5 mr-3 flex-shrink-0")
         ),
     )
 }
