@@ -835,19 +835,6 @@ pub(crate) fn render_redirect_to_dashboard(message: &str) -> String {
     )
 }
 
-pub(crate) fn render_toast(message: &str) -> String {
-    format!(
-        "<div id='runner-toast' class='fixed right-4 top-4 z-50 max-w-sm rounded border border-gray-200 bg-white px-4 py-3 shadow-lg flex items-start gap-3'>
-            <div class='flex-shrink-0'>
-                {}
-            </div>
-            <p class='text-sm font-medium text-gray-900'>{}</p>
-        </div>",
-        icon_code("w-5 h-5 text-emerald-500"),
-        escape_html(message)
-    )
-}
-
 pub(crate) fn render_error_page(title: &str, message: &str) -> String {
     layout(
         title,
