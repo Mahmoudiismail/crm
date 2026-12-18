@@ -188,3 +188,14 @@ Not yet implemented: Runner's stdin/stdout transport, response/output caps and t
 
 
 Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
+
+### Phase 3 progress — Webex licenses and WxCC assignment (December 18, 2026)
+
+- Added Webex license assignment through `PATCH /v1/licenses/users`, using the exact per-license `id` and `operation: add` payload. The backend validates selected license IDs against the organization's current catalog and requires `spark-admin:people_write` plus `spark-admin:licenses_read`.
+- HTTP 206 is treated as partial success, not a total failure. The response body is preserved and marked `verification_required` because Cisco documents that the assignment response may still show the user's previous licenses; readback is required.
+- Expanded WxCC inventory with v2 Agent/Desktop Profiles and Multimedia Profiles.
+- Added complete WxCC user detail reads and assignment updates. The update reads the existing user resource first and sends a full-resource PUT, preserving fields omitted by the UI. Supported assignments: Site, Teams, Skill Profile, Agent/Desktop Profile, Multimedia Profile, Contact Center enabled, Agent capabilities, Supervisor capabilities.
+- Added a guard that Contact Center cannot be enabled unless Agent or Supervisor capabilities are enabled in the same update.
+- Added Runner routes and CRM Manager controls for Webex license assignment and WxCC user assignments. The UI keeps failures visible and does not automatically retry uncertain writes.
+- CRM user create/update/status remains unavailable because the current CRM implementation only exposes a supported user inventory read path.
+- Still pending: Alpine conversion of all legacy Runner pages and forms (the runtime is now locally bundled and shared shell/toast navigation migrated), complete per-user multi-system operation tracking/partial success orchestration, additional verification tests, and CI.
