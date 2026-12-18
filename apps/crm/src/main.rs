@@ -484,3 +484,24 @@ mod manifest_status_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod process_mode_tests {
+    use super::*;
+
+    #[test]
+    fn hidden_process_request_flag_is_accepted_without_changing_report_cli() {
+        let options = CrmCliOptions::try_parse_from(["crm", "--process-request"]).unwrap();
+        assert!(options.process_request);
+        assert_eq!(options.report, vec!["tickets"]);
+    }
+
+    #[test]
+    fn process_request_flag_accepts_existing_config_path_option() {
+        let options =
+            CrmCliOptions::try_parse_from(["crm", "--process-request", "--config", "crm.json"])
+                .unwrap();
+        assert!(options.process_request);
+        assert_eq!(options.config.as_deref(), Some("crm.json"));
+    }
+}
