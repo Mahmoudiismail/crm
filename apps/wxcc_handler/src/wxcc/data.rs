@@ -1081,6 +1081,114 @@ pub async fn set_webex_org_user_status(
 }
 
 
+
+fn build_webex_license_assignment_payload(
+    email: &str,
+    org_id: &str,
+    license_ids: &[String],
+) -> Result<Value> {
+    let email = email.trim();
+    if email.is_empty() || !email.contains('@') || email.chars().any(char::is_whitespace) {
+        bail!("A valid email is required");
+    }
+    if license_ids.is_empty() {
+        bail!("At least one license ID is required");
+    }
+    let mut seen = std::collections::HashSet::new();
+    let licenses = license_ids.iter().map(|id| {
+        let id = id.trim();
+        if id.is_empty() || !seen.insert(id.to_string()) {
+            bail!("License IDs must be non-empty and unique");
+        }
+        Ok(serde_json::json!({"id": id, "operation": "add"}))
+    }).collect::<Result<Vec<_>>>()?;
+    let mut body = serde_json::json!({
+        "email": email,
+        "licenses": licenses,
+    });
+    if !org_id.trim().is_empty() {
+        body["orgId"] = Value::String(org_id.trim().to_string());
+    }
+    Ok(body)
+}
+
+/// Assign one or more existing Webex license IDs to an existing organization user.
+pub async fn assign_webex_user_licenses(
+    config_path: &Path,
+    mut config: WxccConfig,
+    payload: &Value,
+) -> Result<Value> {
+    config.validate(true)?;
+    for scope in ["spark-admin:people_write", "spark-admin:licenses_read"] {
+        if !config.scopes.iter().any(|configured| configured == scope) {
+            bail!("Add {scope} to wxcc_config.json and authorize again");
+        }
+    }
+    let email = payload.get("email").and_then(Value::as_str).unwrap_or_default().trim();
+    let license_ids = payload.get("license_ids").and_then(Value::as_array)
+        .context("license_ids must be an array")?
+        .iter().map(|value| value.as_str().map(str::to_string)
+            .context("Every license ID must be a string"))
+        .collect::<Result<Vec<_>>>()?;
+    let body = build_webex_license_assignment_payload(email, &config.org_id, &license_ids)?;
+
+    let now = Utc::now().timestamp();
+    if config.access_token.as_deref().unwrap_or_default().is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone()).await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config.access_token.as_deref().filter(|token| !token.is_empty())
+        .context("No Webex access token is available")?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(90))
+        .build().context("Failed to create Webex Admin HTTP client")?;
+
+    let mut license_request = client.get("https://webexapis.com/v1/licenses")
+        .bearer_auth(token);
+    if !config.org_id.trim().is_empty() {
+        license_request = license_request.query(&[("orgId", config.org_id.trim())]);
+    }
+    let catalog_response = license_request
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send().await.context("Webex license catalog request failed")?
+        .error_for_status().context("Webex license catalog request was rejected")?;
+    let catalog: Value = catalog_response.json().await
+        .context("Webex license catalog returned invalid JSON")?;
+    let available = catalog.get("items").and_then(Value::as_array)
+        .context("Webex license catalog did not contain an items array")?;
+    for license_id in &license_ids {
+        if !available.iter().any(|item| item.get("id").and_then(Value::as_str) == Some(license_id)) {
+            bail!("License ID is not present in the organization's current license catalog");
+        }
+    }
+
+    let response = client.patch("https://webexapis.com/v1/licenses/users")
+        .bearer_auth(token)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .json(&body)
+        .send().await.context("Webex license assignment request failed")?;
+    let status = response.status();
+    if !status.is_success() {
+        let _ = response.bytes().await;
+        bail!("Webex rejected the license assignment request with HTTP {}", status.as_u16());
+    }
+    let result: Value = response.json().await
+        .context("Webex license assignment response was invalid JSON")?;
+    Ok(serde_json::json!({
+        "http_status": status.as_u16(),
+        "partial_success": status.as_u16() == 206,
+        "email": email,
+        "requested_license_ids": license_ids,
+        "verification_required": true,
+        "response": result,
+    }))
+}
+
+
 pub async fn collect_webex_licenses(
     config_path: &Path,
     mut config: WxccConfig,
@@ -1105,8 +1213,12 @@ pub async fn collect_webex_licenses(
         .timeout(std::time::Duration::from_secs(60))
         .build()
         .context("Failed to create Webex Admin HTTP client")?;
-    let response = client.get("https://webexapis.com/v1/licenses")
-        .bearer_auth(token)
+    let mut license_request = client.get("https://webexapis.com/v1/licenses")
+        .bearer_auth(token);
+    if !config.org_id.trim().is_empty() {
+        license_request = license_request.query(&[("orgId", config.org_id.trim())]);
+    }
+    let response = license_request
         .header(reqwest::header::ACCEPT, "application/json")
         .send().await
         .context("Webex license inventory request failed")?
@@ -1659,5 +1771,39 @@ mod webex_scim_tests {
             webex_scim_base("org-id-123"),
             "https://webexapis.com/identity/scim/org-id-123/v2/Users"
         );
+    }
+}
+
+
+#[cfg(test)]
+mod webex_license_assignment_tests {
+    use super::*;
+
+    #[test]
+    fn webex_license_assignment_payload_uses_ids_and_add_operations() {
+        let payload = build_webex_license_assignment_payload(
+            "agent@example.com",
+            "org-id",
+            &["license-a".to_string(), "license-b".to_string()],
+        ).unwrap();
+        assert_eq!(payload["email"], "agent@example.com");
+        assert_eq!(payload["orgId"], "org-id");
+        assert_eq!(payload["licenses"][0]["id"], "license-a");
+        assert_eq!(payload["licenses"][0]["operation"], "add");
+        assert_eq!(payload["licenses"][1]["id"], "license-b");
+    }
+
+    #[test]
+    fn webex_license_assignment_payload_rejects_duplicates() {
+        assert!(build_webex_license_assignment_payload(
+            "agent@example.com", "",
+            &["license-a".to_string(), "license-a".to_string()],
+        ).is_err());
+    }
+
+    #[test]
+    fn webex_license_assignment_payload_requires_email_and_license_ids() {
+        assert!(build_webex_license_assignment_payload("", "", &["license-a".to_string()]).is_err());
+        assert!(build_webex_license_assignment_payload("agent@example.com", "", &[]).is_err());
     }
 }
