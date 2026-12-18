@@ -94,3 +94,15 @@ wxcc_handler.exe [--config PATH] data collect [--output PATH]
 - `data collect` collects Webex Contact Center configuration data and exports CSV.
 - Manual `auth authorize-url` and `auth exchange-code` commands are not exposed.
 - Runner provides a dedicated Login button for a registered `wxcc_handler.exe`; scheduled Runner tasks continue to use the manifest's non-interactive `data-collect` action.
+
+
+## WXCC Handler backend process mode
+
+The hidden `--process-request` switch accepts one versioned JSON request on stdin and emits one structured response on stdout. It preserves the existing `--manifest`, `--action`, and subcommand interfaces.
+
+Current allowlisted operations:
+
+- `wxcc-inventory`: reads WxCC Contact Center sites, teams, skill profiles, users, and queues. Requires the existing Contact Center read scope.
+- `webex-org-users-list`: reads all organization identities through Webex SCIM 2.0. Requires the explicit `Identity:SCIM` OAuth scope and suitable organization administrator permissions.
+
+The two inventories are intentionally separate. No CRM or Webex credentials are passed in process arguments.
