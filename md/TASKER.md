@@ -259,3 +259,7 @@ At startup, Tasker calls `tasker_app::tasker::script_manager::install_builtin_sc
 ### Outlook recipient handling
 
 The Outlook script does not call `Recipients.ResolveAll()` and does not run custom recipient pre-validation. `CRM Open Sohail` creates a ReplyAll message and saves it as a Draft; it does not send or schedule that message. Each Outlook operation logs its execution stages through the Tasker log without logging full recipient addresses or message content.
+
+## Log build provenance
+
+The Tasker application log (`task_csv_analysis.log`) starts each process session with a metadata header identifying the application as `tasker`, its full Git build commit, UTC build timestamp, profile, target, dirty state, process ID, and session ID. Each tracing line repeats the application, commit, and session identifiers. Runner-created task logs separately identify Runner as the log producer and retain Tasker as the target executable.
