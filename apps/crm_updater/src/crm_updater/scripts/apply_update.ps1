@@ -78,6 +78,19 @@ try {
         if (-not (Test-Path -LiteralPath $Item.source_path -PathType Leaf)) {
             throw "Required update source file is missing: $($Item.source_path)"
         }
+        if (Test-Path -LiteralPath $Item.destination_path -PathType Leaf) {
+            try {
+                $CurrentBuildOutput = & $Item.destination_path --build-info 2>&1
+                if ($LASTEXITCODE -eq 0) {
+                    $CurrentBuildInfo = ($CurrentBuildOutput -join [Environment]::NewLine) | ConvertFrom-Json
+                    Write-Log "Current executable '$($Item.destination_path)' embeds commit '$($CurrentBuildInfo.build_commit)'."
+                } else {
+                    Write-Log "Current executable '$($Item.destination_path)' does not expose build metadata (pre-metadata build or unsupported executable)."
+                }
+            } catch {
+                Write-Log "Current executable build metadata probe failed for '$($Item.destination_path)': $_"
+            }
+        }
         $SourceBuildOutput = & $Item.source_path --build-info 2>&1
         if ($LASTEXITCODE -ne 0) {
             throw "Cannot read embedded build metadata from update source: $($Item.source_path)"
