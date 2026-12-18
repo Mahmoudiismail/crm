@@ -1394,6 +1394,7 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.status || user.agentStatus || '—'"></td>
               <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='webex'">
                 <button type="button" @click="openEdit(user)" class="mr-2 text-emerald-700 hover:underline">Edit</button>
+                <button type="button" @click="openLicenses(user)" class="mr-2 text-indigo-700 hover:underline">Licenses</button>
                 <button type="button" @click="setUserStatus(user, user.active === false)" :disabled="operationBusy" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.active === false ? 'Activate' : 'Deactivate'"></button>
               </td>
             </tr>
@@ -1405,6 +1406,36 @@ pub(crate) fn render_crm_manager_page() -> String {
     <div class="mt-3 text-xs text-gray-500" x-show="loading">Loading inventory…</div>
   </div>
 
+
+
+  <div x-cloak x-show="licenseOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="licenseOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="webex-license-title" class="w-full max-w-xl rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="webex-license-title" class="text-lg font-semibold text-gray-900">Assign Webex Licenses</h3>
+        <button type="button" @click="licenseOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <p class="mt-2 text-sm text-gray-600">User: <span class="font-medium" x-text="licenseUserEmail"></span></p>
+      <p class="mt-1 text-xs text-gray-500">Select license IDs from the current organization catalog. The API may return partial success (HTTP 206); verify the user's assigned licenses after the request.</p>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <div class="mt-4 max-h-72 space-y-2 overflow-y-auto rounded border border-gray-200 p-3">
+        <template x-for="license in webexLicenses" :key="license.id">
+          <label class="flex items-start gap-3 text-sm">
+            <input type="checkbox" :value="license.id" x-model="selectedLicenseIds" class="mt-1 rounded border-gray-300">
+            <span class="min-w-0">
+              <span class="block font-medium text-gray-800" x-text="license.name || license.displayName || license.id"></span>
+              <span class="block break-all text-xs text-gray-500" x-text="license.id"></span>
+              <span class="block text-xs text-gray-500" x-show="license.totalUnits !== undefined" x-text="'Available: ' + Math.max(0, Number(license.totalUnits || 0) - Number(license.consumedUnits || 0))"></span>
+            </span>
+          </label>
+        </template>
+        <p x-show="webexLicenses.length===0" class="text-sm text-gray-500">No licenses found. Confirm licenses_read authorization.</p>
+      </div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" @click="licenseOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
+        <button type="button" @click="assignWebexLicenses()" :disabled="operationBusy || selectedLicenseIds.length===0" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Assigning…' : 'Assign Selected'"></button>
+      </div>
+    </section>
+  </div>
 
   <div x-cloak x-show="createOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="createOpen=false">
     <section role="dialog" aria-modal="true" aria-labelledby="create-webex-title" class="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl">
