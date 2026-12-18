@@ -202,7 +202,8 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
                     request.request_id,
                     "operation_failed",
                     "Webex license assignment failed; refresh the user and license state before retrying",
-                ),
+                    )
+                },
             }
         }
 
@@ -215,10 +216,13 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
             }.await;
             match result {
                 Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
-                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id, "operation_failed",
+                Err(error) => {
+                    let unknown = error.to_string().contains("outcome_unknown");
+                    crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, if unknown { "outcome_unknown" } else { "operation_failed" },
                     "Webex organization user creation failed; check remote state before retrying"
-                ),
+                    )
+                },
             }
         }
         "webex-user-update" => {
@@ -230,9 +234,12 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
             }.await;
             match result {
                 Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
-                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id, "operation_failed", "Webex organization user update failed"
-                ),
+                Err(error) => {
+                    let unknown = error.to_string().contains("outcome_unknown");
+                    crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, if unknown { "outcome_unknown" } else { "operation_failed" }, "Webex organization user update failed"
+                    )
+                },
             }
         }
         "webex-user-status" => {
@@ -244,9 +251,12 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
             }.await;
             match result {
                 Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
-                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id, "operation_failed", "Webex organization user status update failed"
-                ),
+                Err(error) => {
+                    let unknown = error.to_string().contains("outcome_unknown");
+                    crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, if unknown { "outcome_unknown" } else { "operation_failed" }, "Webex organization user status update failed"
+                    )
+                },
             }
         }
 
