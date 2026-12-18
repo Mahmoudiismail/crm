@@ -16,7 +16,7 @@ use tracing::{error, info};
 pub(crate) fn render_dashboard(
     cfg: &RunnerConfig,
     status: &crate::runner::engine::RunnerStatus,
-    toast: Option<&str>,
+    _toast: Option<&str>,
 ) -> String {
     let mut rows = String::new();
     if cfg.tasks.is_empty() {
@@ -26,8 +26,6 @@ pub(crate) fn render_dashboard(
             rows.push_str(&render_task_row(task, status));
         }
     }
-
-    let toast_html = toast.map(render_toast).unwrap_or_default();
 
     let header = page_header(
         "Dashboard",
@@ -80,8 +78,8 @@ pub(crate) fn render_dashboard(
     layout(
         "Dashboard",
         &format!(
-            "{}{}{}{}{}",
-            toast_html, header, stats_grid, card_html, status_watcher
+            "{}{}{}{}",
+            header, stats_grid, card_html, status_watcher
         ),
     )
 }
