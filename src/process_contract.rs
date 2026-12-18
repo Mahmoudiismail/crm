@@ -31,7 +31,10 @@ impl ProcessRequest {
         if self.protocol_version != PROCESS_PROTOCOL_VERSION {
             return Err(ProtocolError::new(
                 "unsupported_protocol_version",
-                format!("Unsupported process protocol version: {}", self.protocol_version),
+                format!(
+                    "Unsupported process protocol version: {}",
+                    self.protocol_version
+                ),
             ));
         }
         if self.request_id.trim().is_empty()
@@ -45,15 +48,9 @@ impl ProcessRequest {
         }
         if self.operation.trim().is_empty()
             || self.operation.len() > MAX_OPERATION_BYTES
-            || !self
-                .operation
-                .bytes()
-                .all(|byte| {
-                    byte.is_ascii_lowercase()
-                        || byte.is_ascii_digit()
-                        || byte == b'-'
-                        || byte == b'_'
-                })
+            || !self.operation.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
+            })
         {
             return Err(ProtocolError::new(
                 "invalid_operation",
@@ -129,7 +126,8 @@ impl ProcessResponse {
             ));
         }
         if (self.ok && (self.error.is_some() || self.data.is_none()))
-            || (!self.ok && (self.error.is_none() || self.data.is_some())) {
+            || (!self.ok && (self.error.is_none() || self.data.is_some()))
+        {
             return Err(ProtocolError::new(
                 "invalid_response",
                 "Child process response must contain either data on success or an error on failure",
@@ -176,7 +174,10 @@ pub fn read_request<R: Read>(reader: R) -> Result<ProcessRequest, ProtocolError>
         ));
     }
     let request: ProcessRequest = serde_json::from_slice(&bytes).map_err(|_| {
-        ProtocolError::new("malformed_json", "Process request was not one valid JSON object")
+        ProtocolError::new(
+            "malformed_json",
+            "Process request was not one valid JSON object",
+        )
     })?;
     request.validate()?;
     Ok(request)
@@ -188,11 +189,14 @@ pub fn write_response<W: Write>(
     response: &ProcessResponse,
 ) -> Result<(), ProtocolError> {
     serde_json::to_writer(&mut writer, response).map_err(|_| {
-        ProtocolError::new("response_write_failed", "Could not serialize process response")
+        ProtocolError::new(
+            "response_write_failed",
+            "Could not serialize process response",
+        )
     })?;
-    writer
-        .write_all(b"\n")
-        .map_err(|_| ProtocolError::new("response_write_failed", "Could not finish process response"))
+    writer.write_all(b"\n").map_err(|_| {
+        ProtocolError::new("response_write_failed", "Could not finish process response")
+    })
 }
 
 #[cfg(test)]
@@ -245,7 +249,10 @@ mod tests {
     fn rejects_unsupported_version_and_invalid_operation() {
         let mut request: ProcessRequest = serde_json::from_slice(&request_json()).unwrap();
         request.protocol_version = PROCESS_PROTOCOL_VERSION + 1;
-        assert_eq!(request.validate().unwrap_err().code, "unsupported_protocol_version");
+        assert_eq!(
+            request.validate().unwrap_err().code,
+            "unsupported_protocol_version"
+        );
         request.protocol_version = PROCESS_PROTOCOL_VERSION;
         request.operation = "Users List".into();
         assert_eq!(request.validate().unwrap_err().code, "invalid_operation");
@@ -281,7 +288,10 @@ mod tests {
                 message: "bad".into(),
             }),
         };
-        assert_eq!(invalid.validate("req-123").unwrap_err().code, "invalid_response");
+        assert_eq!(
+            invalid.validate("req-123").unwrap_err().code,
+            "invalid_response"
+        );
     }
 
     #[test]

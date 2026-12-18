@@ -147,20 +147,27 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
     let request = crm_tool::process_contract::read_request(std::io::stdin().lock())
         .context("Invalid WXCC process request")?;
     let response = match request.operation.as_str() {
-
         "wxcc-user-get" => {
             let result = async {
-                let user_id = request.payload.get("user_id").and_then(serde_json::Value::as_str)
+                let user_id = request
+                    .payload
+                    .get("user_id")
+                    .and_then(serde_json::Value::as_str)
                     .context("user_id is required")?;
                 let exe_dir = executable_dir()?;
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::get_wxcc_user(&config_path, config, user_id).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(user) => crm_tool::process_contract::ProcessResponse::success(request.request_id, user),
+                Ok(user) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, user)
+                }
                 Err(_) => crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id, "operation_failed", "WxCC user details could not be retrieved"
+                    request.request_id,
+                    "operation_failed",
+                    "WxCC user details could not be retrieved",
                 ),
             }
         }
@@ -170,14 +177,21 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::update_wxcc_user(&config_path, config, &request.payload).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(user) => crm_tool::process_contract::ProcessResponse::success(request.request_id, user),
+                Ok(user) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, user)
+                }
                 Err(error) => {
                     let unknown = error.to_string().contains("outcome_unknown");
                     crm_tool::process_contract::ProcessResponse::failure(
                         request.request_id,
-                        if unknown { "outcome_unknown" } else { "operation_failed" },
+                        if unknown {
+                            "outcome_unknown"
+                        } else {
+                            "operation_failed"
+                        },
                         if unknown {
                             "WxCC update request may have reached the service; refresh the user before retrying"
                         } else {
@@ -188,21 +202,27 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
             }
         }
 
-
         "webex-user-licenses-assign" => {
             let result = async {
                 let exe_dir = executable_dir()?;
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::assign_webex_user_licenses(&config_path, config, &request.payload).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Ok(data) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, data)
+                }
                 Err(error) => {
                     let unknown = error.to_string().contains("outcome_unknown");
                     crm_tool::process_contract::ProcessResponse::failure(
                         request.request_id,
-                        if unknown { "outcome_unknown" } else { "operation_failed" },
+                        if unknown {
+                            "outcome_unknown"
+                        } else {
+                            "operation_failed"
+                        },
                         if unknown {
                             "Webex license assignment may have reached the service; read the user and license state before retrying"
                         } else {
@@ -219,16 +239,19 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::create_webex_org_user(&config_path, config, &request.payload).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Ok(data) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, data)
+                }
                 Err(error) => {
                     let unknown = error.to_string().contains("outcome_unknown");
                     crm_tool::process_contract::ProcessResponse::failure(
                     request.request_id, if unknown { "outcome_unknown" } else { "operation_failed" },
                     "Webex organization user creation failed; check remote state before retrying"
                     )
-                },
+                }
             }
         }
         "webex-user-update" => {
@@ -237,15 +260,24 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::update_webex_org_user(&config_path, config, &request.payload).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Ok(data) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, data)
+                }
                 Err(error) => {
                     let unknown = error.to_string().contains("outcome_unknown");
                     crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id, if unknown { "outcome_unknown" } else { "operation_failed" }, "Webex organization user update failed"
+                        request.request_id,
+                        if unknown {
+                            "outcome_unknown"
+                        } else {
+                            "operation_failed"
+                        },
+                        "Webex organization user update failed",
                     )
-                },
+                }
             }
         }
         "webex-user-status" => {
@@ -254,88 +286,132 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::set_webex_org_user_status(&config_path, config, &request.payload).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Ok(data) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, data)
+                }
                 Err(error) => {
                     let unknown = error.to_string().contains("outcome_unknown");
                     crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id, if unknown { "outcome_unknown" } else { "operation_failed" }, "Webex organization user status update failed"
+                        request.request_id,
+                        if unknown {
+                            "outcome_unknown"
+                        } else {
+                            "operation_failed"
+                        },
+                        "Webex organization user status update failed",
                     )
-                },
+                }
             }
         }
 
         "webex-locations-list"
-            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
         {
             let result = async {
                 let exe_dir = executable_dir()?;
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::collect_webex_locations(&config_path, config).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Ok(data) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, data)
+                }
                 Err(_) => crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id, "operation_failed", "Webex locations inventory could not be collected"
+                    request.request_id,
+                    "operation_failed",
+                    "Webex locations inventory could not be collected",
                 ),
             }
         }
         "webex-locations-list" => crm_tool::process_contract::ProcessResponse::failure(
-            request.request_id, "invalid_payload", "webex-locations-list does not accept payload fields"
+            request.request_id,
+            "invalid_payload",
+            "webex-locations-list does not accept payload fields",
         ),
         "webex-workspaces-list"
-            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
         {
             let result = async {
                 let exe_dir = executable_dir()?;
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::collect_webex_workspaces(&config_path, config).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Ok(data) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, data)
+                }
                 Err(_) => crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id, "operation_failed", "Webex workspaces inventory could not be collected"
+                    request.request_id,
+                    "operation_failed",
+                    "Webex workspaces inventory could not be collected",
                 ),
             }
         }
         "webex-workspaces-list" => crm_tool::process_contract::ProcessResponse::failure(
-            request.request_id, "invalid_payload", "webex-workspaces-list does not accept payload fields"
+            request.request_id,
+            "invalid_payload",
+            "webex-workspaces-list does not accept payload fields",
         ),
         "webex-places-list"
-            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
         {
             let result = async {
                 let exe_dir = executable_dir()?;
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::collect_webex_places(&config_path, config).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Ok(data) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, data)
+                }
                 Err(_) => crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id, "operation_failed", "Webex places inventory could not be collected"
+                    request.request_id,
+                    "operation_failed",
+                    "Webex places inventory could not be collected",
                 ),
             }
         }
         "webex-places-list" => crm_tool::process_contract::ProcessResponse::failure(
-            request.request_id, "invalid_payload", "webex-places-list does not accept payload fields"
+            request.request_id,
+            "invalid_payload",
+            "webex-places-list does not accept payload fields",
         ),
 
         "webex-licenses-list"
-            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
         {
             let result = async {
                 let exe_dir = executable_dir()?;
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::collect_webex_licenses(&config_path, config).await
-            }.await;
+            }
+            .await;
             match result {
                 Ok(licenses) => crm_tool::process_contract::ProcessResponse::success(
-                    request.request_id, licenses
+                    request.request_id,
+                    licenses,
                 ),
                 Err(_) => crm_tool::process_contract::ProcessResponse::failure(
                     request.request_id,
@@ -350,20 +426,23 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
             "webex-licenses-list does not accept payload fields",
         ),
 
-
         "webex-org-users-list"
-            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
         {
             let result = async {
                 let exe_dir = executable_dir()?;
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::collect_webex_org_users(&config_path, config).await
-            }.await;
+            }
+            .await;
             match result {
-                Ok(users) => crm_tool::process_contract::ProcessResponse::success(
-                    request.request_id, users
-                ),
+                Ok(users) => {
+                    crm_tool::process_contract::ProcessResponse::success(request.request_id, users)
+                }
                 Err(_) => crm_tool::process_contract::ProcessResponse::failure(
                     request.request_id,
                     "operation_failed",
@@ -377,17 +456,22 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
             "webex-org-users-list does not accept payload fields",
         ),
         "wxcc-inventory"
-            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
         {
             let result = async {
                 let exe_dir = executable_dir()?;
                 let config_path = resolve_config_path(config_arg, &exe_dir);
                 let config = WxccConfig::load(&config_path.to_string_lossy())?;
                 data::collect_inventory(&config_path, config).await
-            }.await;
+            }
+            .await;
             match result {
                 Ok(inventory) => crm_tool::process_contract::ProcessResponse::success(
-                    request.request_id, inventory
+                    request.request_id,
+                    inventory,
                 ),
                 Err(_) => crm_tool::process_contract::ProcessResponse::failure(
                     request.request_id,
@@ -510,7 +594,6 @@ mod tests {
     use super::*;
     use clap::CommandFactory;
 
-
     #[test]
     fn hidden_process_request_flag_preserves_existing_cli() {
         let cli = Cli::try_parse_from(["wxcc_handler", "--process-request"]).unwrap();
@@ -521,9 +604,9 @@ mod tests {
 
     #[test]
     fn process_request_flag_accepts_registered_config_path() {
-        let cli = Cli::try_parse_from([
-            "wxcc_handler", "--process-request", "--config", "wxcc.json"
-        ]).unwrap();
+        let cli =
+            Cli::try_parse_from(["wxcc_handler", "--process-request", "--config", "wxcc.json"])
+                .unwrap();
         assert!(cli.process_request);
         assert_eq!(cli.config.as_deref(), Some(Path::new("wxcc.json")));
     }

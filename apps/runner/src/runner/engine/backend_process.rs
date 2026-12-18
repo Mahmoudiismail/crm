@@ -4,9 +4,7 @@
 //! transport reserves stdout for one versioned JSON response and never exposes child diagnostics.
 
 use anyhow::{Context, Result};
-use crm_tool::process_contract::{
-    ProcessRequest, ProcessResponse, MAX_REQUEST_BYTES,
-};
+use crm_tool::process_contract::{ProcessRequest, ProcessResponse, MAX_REQUEST_BYTES};
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
@@ -53,7 +51,11 @@ pub async fn run_backend_process(
         .map_err(|error| BackendProcessError::new(error.code, error.message, false))?;
 
     let request_bytes = serde_json::to_vec(request).map_err(|_| {
-        BackendProcessError::new("request_serialization_failed", "Could not serialize backend request", false)
+        BackendProcessError::new(
+            "request_serialization_failed",
+            "Could not serialize backend request",
+            false,
+        )
     })?;
     if request_bytes.len() > MAX_REQUEST_BYTES {
         return Err(BackendProcessError::new(
@@ -75,17 +77,33 @@ pub async fn run_backend_process(
         .kill_on_drop(true);
 
     let mut child = command.spawn().map_err(|_| {
-        BackendProcessError::new("process_spawn_failed", "Could not start backend process", false)
+        BackendProcessError::new(
+            "process_spawn_failed",
+            "Could not start backend process",
+            false,
+        )
     })?;
 
     let stdin = child.stdin.take().ok_or_else(|| {
-        BackendProcessError::new("process_stdin_unavailable", "Backend stdin was unavailable", false)
+        BackendProcessError::new(
+            "process_stdin_unavailable",
+            "Backend stdin was unavailable",
+            false,
+        )
     })?;
     let stdout = child.stdout.take().ok_or_else(|| {
-        BackendProcessError::new("process_stdout_unavailable", "Backend stdout was unavailable", false)
+        BackendProcessError::new(
+            "process_stdout_unavailable",
+            "Backend stdout was unavailable",
+            false,
+        )
     })?;
     let stderr = child.stderr.take().ok_or_else(|| {
-        BackendProcessError::new("process_stderr_unavailable", "Backend stderr was unavailable", false)
+        BackendProcessError::new(
+            "process_stderr_unavailable",
+            "Backend stderr was unavailable",
+            false,
+        )
     })?;
 
     let exchange = async {
@@ -137,16 +155,13 @@ pub async fn run_backend_process(
             true,
         )
     })?;
-    response.validate(&request.request_id).map_err(|error| {
-        BackendProcessError::new(error.code, error.message, true)
-    })?;
+    response
+        .validate(&request.request_id)
+        .map_err(|error| BackendProcessError::new(error.code, error.message, true))?;
     Ok(response)
 }
 
-async fn read_capped<R: AsyncRead + Unpin>(
-    mut reader: R,
-    limit: usize,
-) -> Result<(Vec<u8>, bool)> {
+async fn read_capped<R: AsyncRead + Unpin>(mut reader: R, limit: usize) -> Result<(Vec<u8>, bool)> {
     let mut captured = Vec::with_capacity(limit.min(8192));
     let mut buffer = [0u8; 8192];
     let mut overflow = false;
@@ -166,8 +181,8 @@ async fn read_capped<R: AsyncRead + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use crm_tool::process_contract::PROCESS_PROTOCOL_VERSION;
+    use serde_json::json;
 
     fn request() -> ProcessRequest {
         ProcessRequest {
@@ -182,10 +197,7 @@ mod tests {
     fn request_is_validated_before_process_spawn() {
         let mut invalid = request();
         invalid.operation = "not allowed".to_string();
-        assert_eq!(
-            invalid.validate().unwrap_err().code,
-            "invalid_operation"
-        );
+        assert_eq!(invalid.validate().unwrap_err().code, "invalid_operation");
     }
 
     #[test]

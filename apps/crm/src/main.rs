@@ -47,7 +47,6 @@ async fn main() -> Result<()> {
     run_crm_startup(options).await
 }
 
-
 async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
     let request = read_request(std::io::stdin().lock())?;
     let response = match request.operation.as_str() {
@@ -71,7 +70,7 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                     )
                 }
             }
-        },
+        }
         "crm-users-list" => ProcessResponse::failure(
             request.request_id,
             "invalid_payload",
@@ -93,7 +92,9 @@ async fn fetch_crm_users(config_arg: Option<&str>) -> Result<Vec<serde_json::Val
     let config_path_str = config_path.to_string_lossy();
     let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
         .context("Failed to load CRM configuration")?;
-    config.validate().context("CRM configuration validation failed")?;
+    config
+        .validate()
+        .context("CRM configuration validation failed")?;
     if !config.gui {
         anyhow::bail!("CRM GUI API mode must be enabled to list users");
     }
