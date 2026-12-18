@@ -78,3 +78,13 @@ Each executable package can be built independently with `cargo build --release -
 The shared `crm_tool::process_contract` module defines the version-1 JSON envelope used by explicit backend process operations. Requests are supplied over stdin and responses are emitted as one JSON document on stdout; diagnostics belong on stderr or application log files. The shared types enforce protocol version, request ID, operation identifier, object payload, bounded request size, response correlation, and mutually exclusive success/error response shapes. Runner's dedicated backend transport writes requests to stdin, drains stdout/stderr concurrently with independent caps, enforces a timeout, validates the response envelope, and can pass a registered app's config path through a separate `--config` argument.
 
 CRM exposes the initial read-only `crm-users-list` operation through its hidden process mode. Runner exposes that inventory through `GET /api/crm/users`, locating the CRM executable and config from `registered_apps`. CRM credentials remain inside CRM; Runner only coordinates the process and returns the structured result. WXCC Handler process integration and the CRM Manager UI remain pending. Existing CRM report CLI and manifest behavior remain unchanged.
+
+
+### CRM Manager backend process integrations
+
+- Runner invokes CRM and WXCC Handler through the versioned stdin/stdout process contract. It does not own either system's credentials or API clients.
+- CRM currently exposes the read-only `crm-users-list` operation through `crm.exe --process-request`.
+- WXCC Handler currently exposes `wxcc-inventory` for Contact Center sites, teams, skill profiles, users, and queues, and `webex-org-users-list` for the separate organization-wide SCIM directory.
+- The SCIM operation requires the exact `Identity:SCIM` scope to be configured and authorized in WXCC Handler. Existing scopes are not silently changed; users must explicitly update OAuth configuration and authorize again when required.
+- Runner routes: `GET /api/crm/users`, `GET /api/wxcc/inventory`, and `GET /api/webex/users`. All three resolve the registered owning executable and its config path.
+- CRM user mutations, Webex license assignment, and WxCC user provisioning/status mutations remain unavailable until their exact API contracts, OAuth scopes, tenant permissions, and safe retry behavior are implemented and tested. The UI must not imply these operations are supported.
