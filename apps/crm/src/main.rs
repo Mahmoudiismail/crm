@@ -4,7 +4,8 @@ use crm_app::crm;
 use crm_tool::manifest::{AppArg, AppManifest, ArgType};
 use crm_tool::utils::{executable_dir, parse_log_level, setup_logging_with_levels};
 
-use tracing::info;\nuse crm_tool::process_contract::{read_request, write_response, ProcessResponse};
+use tracing::info;
+use crm_tool::process_contract::{read_request, write_response, ProcessResponse};
 
 #[derive(Parser)]
 #[command(name = "crm", about = "CRM One-Shot Fetcher")]
@@ -27,6 +28,8 @@ struct CrmCliOptions {
     branch: Option<String>,
     #[arg(long, hide = true)]
     manifest: bool,
+    #[arg(long, hide = true)]
+    process_request: bool,
 }
 
 use anyhow::Context;
