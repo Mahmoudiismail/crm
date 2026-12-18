@@ -46,6 +46,7 @@ pub async fn run_backend_process(
     executable: &Path,
     request: &ProcessRequest,
     timeout: Duration,
+    config_path: Option<&Path>,
 ) -> std::result::Result<ProcessResponse, BackendProcessError> {
     request
         .validate()
@@ -63,8 +64,11 @@ pub async fn run_backend_process(
     }
 
     let mut command = tokio::process::Command::new(executable);
+    command.arg("--process-request");
+    if let Some(config_path) = config_path {
+        command.arg("--config").arg(config_path);
+    }
     command
-        .arg("--process-request")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
