@@ -174,3 +174,14 @@ Not yet implemented: Runner's stdin/stdout transport, response/output caps and t
 - CRM remains read-only at this point. Existing repository evidence confirms the current CRM GUI user fetcher is a read path; no supported CRM user mutation contract has been established.
 - Webex license inventory/assignment and WxCC mutations are still pending exact endpoint/scope verification and implementation. Do not expose these as working UI actions.
 - GitHub Actions remain deferred per the user's instruction. No local Cargo tests or Clippy checks were run in this session.
+
+
+### Phase 3 progress — Webex SCIM user lifecycle
+
+- Added `webex-user-create`, `webex-user-update`, and `webex-user-status` allowlisted operations inside `wxcc_handler`.
+- Create validates email and full name, applies the documented project name split rule, checks for an existing SCIM username, and returns a no-change duplicate result rather than modifying an existing user.
+- Update permits only first name, last name, display name, and title. Status changes only the SCIM `active` attribute. Both use SCIM PATCH rather than replacing the full resource.
+- All operations require the explicit `Identity:SCIM` scope and reuse WXCC Handler token refresh/config ownership. Runner receives no Webex token and passes only structured operation payloads over stdin.
+- Added Runner POST routes `/api/webex/users/create`, `/api/webex/users/update`, and `/api/webex/users/status`. Backend timeout/transport failures preserve `outcome_unknown`; Runner does not automatically retry mutations.
+- Added unit tests for SCIM organization URL construction and the project-specific full-name split.
+- Not implemented yet: Webex license assignment, WxCC agent provisioning and site/team/profile assignment, CRM mutations, Alpine runtime bundling and full Runner migration, full CRM Manager operation UI, and CI.
