@@ -118,7 +118,9 @@ Primary CSV columns: `site_id`, `site_name`, `queue_id`, `queue_name`, `queue_ty
 - Webex SCIM process operations support organization user creation, partial updates to first name, last name, display name, and title, plus activate/deactivate through the SCIM active attribute. They require the explicit Identity:SCIM scope and organization administrator permissions.
 - SCIM create checks for an existing userName first and returns an explicit already-exists result without modifying that account. A retry after an uncertain create outcome must first inspect remote state.
 - SCIM user creation does not automatically provision a WxCC agent or assign a Site, Team, Desktop Profile, Multimedia Profile, or Skill Profile. Those Contact Center assignment steps remain pending exact API contract verification.
-- Webex license assignment, WxCC provisioning/status mutations, Analyzer, and CRM user mutations are not yet implemented.
+- Webex license assignment is implemented through the Admin Licenses API with explicit `spark-admin:people_write` and `spark-admin:licenses_read` scopes. The backend validates selected IDs against the organization catalog and returns HTTP 206 partial-success details without treating it as a total failure.
+- WxCC user detail and assignment updates are implemented through Get User by ID and full-resource PUT. Supported fields include Site, Teams, Skill Profile, Desktop/Agent Profile, Multimedia Profile, Contact Center enabled, Agent capabilities, and Supervisor capabilities. The update reads the full resource first to preserve omitted fields.
+- A Webex user with a Contact Center license appears in the WxCC user list after synchronization (allow roughly 30 seconds); assignment updates are a separate operation. CRM user mutations and Analyzer remain unimplemented.
 
 
 ## API version and OAuth scope rules
@@ -141,3 +143,11 @@ These operations require the exact `Identity:SCIM` scope. They do not assign Web
 
 
 Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
+
+### WxCC user assignments
+
+- `wxcc-user-get` reads the complete Contact Center user resource by ID. This is required because list responses omit some relationship arrays.
+- `wxcc-user-update` retrieves the current user, changes only supported assignment fields, then sends the full resource with PUT to `/organization/{orgId}/user/{id}`. Supported fields: `siteId`, `teamIds`, `skillProfileId`, `agentProfileId`, `multimediaProfileId`, `contactCenterEnabled`, `agentCapabilitiesEnabled`, and `supervisorCapabilitiesEnabled`.
+- Enabling Contact Center requires at least one of agent or supervisor capabilities enabled in the same resource.
+- List catalogs include `v2/agent-profile` (Desktop Profile), `v2/multimedia-profile`, and `v2/skill-profile`.
+- User create is not a WxCC create endpoint: create the Webex organization identity, assign the Contact Center license, wait for synchronization, then configure the resulting WxCC user. Never mark provisioning complete before each step is verified.
