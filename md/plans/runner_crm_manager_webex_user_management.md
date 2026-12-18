@@ -105,3 +105,19 @@ Add a dedicated backend process mode to each owning executable rather than chang
 
 - The current source inspection confirms CRM's GUI fetcher and WXCC's existing API client, but does not yet establish authoritative endpoint/payload/scope support for CRM user mutations, Webex People/licensing, or WxCC provisioning. Those operations remain gated on inspecting the exact existing request builders and official API contracts; no unsupported endpoint will be invented.
 - The contract above is the proposed Phase 1 implementation target. It is not yet implemented, and no backend or UI behavior has been changed by this audit.
+
+### Additional backend capability findings
+
+- CRM's current GUI user export is a read path: it requests the `users` resource and `task/ticket/agent-profile`, paginates with offset/limit, refreshes Cognito authentication on HTTP 401, and merges users with agent profiles before CSV export. This is reusable evidence for CRM user listing, but it is not evidence of CRM create/update/activate/deactivate support.
+- CRM's current GUI fetcher also contains authenticated `/branches` and task status dropdown reads. These are report-form metadata endpoints, not user-management mutation contracts.
+- WXCC Handler currently collects organization-scoped `v2/site`, `v2/team`, `v2/skill-profile`, `v2/user`, and `v2/contact-service-queue` resources, and enriches selected user/queue/team relationships through detail endpoints. This establishes existing WxCC data collection coverage, not Webex Control Hub People or license assignment support.
+- Existing WXCC API client is read-only in the inspected implementation (`GET` list/detail helpers). No generic mutation method or People/licensing client was found in the inspected modules.
+- Consequently, the first safe backend increment is read-only user inventory through the owning processes, while mutation endpoints remain blocked until exact official API paths, payloads, OAuth scopes, and tenant permissions are confirmed.
+
+### Shared protocol module status
+
+- Added `src/process_contract.rs` and exported it from `src/lib.rs`.
+- Added request/response structs, strict request parsing, a 2 MiB request limit, request ID and operation validation, response correlation/shape validation, and compact response serialization.
+- Added unit tests for valid requests, malformed/multiple JSON documents, oversized input, unsupported versions, invalid operation names, response correlation/shape, and output serialization.
+- Updated `md/ARCHITECTURE.md` to describe the shared protocol primitives and explicitly state that executable integrations are not yet active.
+- Verification is pending: the repository's GitHub Actions must compile and run these tests. No local Cargo test or Clippy run was performed.
