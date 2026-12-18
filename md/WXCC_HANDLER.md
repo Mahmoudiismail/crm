@@ -110,6 +110,31 @@ Primary CSV columns: `site_id`, `site_name`, `queue_id`, `queue_name`, `queue_ty
 - A failure in one step must not roll back successful earlier steps, prevent later steps for that user, or stop subsequent users. Preserve the original error details.
 - Do not assume SCIM / Control Hub creation automatically completes WxCC provisioning or assignment; verify supported synchronization and assignment APIs first.
 
+## Granted OAuth scope coverage
+
+The current integration scope set shown in the deployment configuration is supported as follows:
+
+| Granted scope | Handler operation / behavior |
+| --- | --- |
+| `cjp:config_read` | WxCC inventory, user detail, and collection of Sites, Teams, Users, Queues, Skill Profiles, Agent/Desktop Profiles, and Multimedia Profiles. |
+| `cjp:config_write` | WxCC user assignment updates, including Site, Team, Skill Profile, Agent Profile, Multimedia Profile, and Contact Center capability flags. |
+| `identity:people_read` | Read all Webex organization users through SCIM 2.0. |
+| `identity:people_rw` | Create, update, activate, and deactivate Webex organization users through SCIM 2.0; also permits SCIM reads. |
+| `spark-admin:people_read` | Organization people read permission retained for the supported Webex Admin user/license workflows. |
+| `spark-admin:people_write` | Required for Webex user license assignment through the Licenses API; paired with `spark-admin:licenses_read` to validate selected license IDs. |
+| `spark-admin:licenses_read` | Read the organization license catalog and validate license IDs before assignment. |
+| `spark-admin:locations_read` | Read the current Webex Locations catalog through `GET /v1/locations`. |
+| `spark-admin:workspaces_read` | Read the organization Workspaces catalog through `GET /v1/workspaces`. |
+| `spark-admin:places_read` | Read the organization Places catalog through `GET /v1/places`. |
+| `spark-admin:workspace_locations_read` | Legacy read permission; the Workspace Locations API is deprecated. The handler uses the supported Locations API and `spark-admin:locations_read` instead. |
+| `spark:kms` | Present in the OAuth grant but not used by CRM Manager or the current WxCC provisioning workflows; no KMS operation is exposed. |
+
+The Webex Admin catalog process operations are `webex-locations-list`, `webex-workspaces-list`, and `webex-places-list`. Runner exposes them at `GET /api/webex/locations`, `GET /api/webex/workspaces`, and `GET /api/webex/places`. Each request is executed by `wxcc_handler`; Runner does not call Webex APIs directly.
+
+The SCIM implementation checks the actual granted scopes `identity:people_read` and `identity:people_rw`. It does not require the separate `Identity:SCIM` scope, which is not present in the current screenshot. Write operations require `identity:people_rw`; read operations accept `identity:people_read` or `identity:people_rw`.
+
+Only read operations are exposed for Locations, Workspaces, and Places because the current grant does not include their corresponding write scopes. No create/update/delete operation is enabled for those resources. Workspace Locations is deprecated by Cisco (decommissioned November 30, 2024); use Locations and `locationId` instead.
+
 ## Status
 
 - Phase 1 implements the process package, local config initialization/validation, OAuth URL generation, authorization-code exchange, refresh-token handling, and token status.
