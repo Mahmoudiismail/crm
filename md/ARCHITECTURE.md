@@ -89,3 +89,6 @@ CRM exposes the initial read-only `crm-users-list` operation through its hidden 
 - Runner routes: `GET /api/crm/users`, `GET /api/wxcc/inventory`, `GET /api/webex/users`, and `GET /api/webex/licenses`. All four resolve the registered owning executable and its config path.
 - Webex license catalog reads use `GET /v1/licenses` and require `spark-admin:licenses_read` plus the appropriate organization administrator permission.
 - Webex SCIM identity create/update/activate/deactivate are implemented behind explicit `Identity:SCIM` authorization. Webex license assignment and WxCC agent provisioning/site/team/profile assignment/status mutations remain unavailable until their exact API contracts, OAuth scopes, tenant permissions, and safe retry behavior are implemented and tested. CRM user mutations also remain unavailable; current CRM API evidence supports inventory only. The UI must not imply unsupported operations are available.
+
+
+Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
