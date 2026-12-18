@@ -10,6 +10,9 @@ window.crmManager = function () {
         webexLicenses: [],
         createOpen: false,
         editOpen: false,
+        licenseOpen: false,
+        licenseUserEmail: "",
+        selectedLicenseIds: [],
         operationBusy: false,
         operationError: "",
         createForm: { full_name: "", email: "" },
@@ -95,6 +98,34 @@ window.crmManager = function () {
             return "";
         },
 
+
+
+        openLicenses(user) {
+            this.operationError = "";
+            this.licenseUserEmail = this.userEmail(user);
+            this.selectedLicenseIds = [];
+            this.licenseOpen = true;
+        },
+
+        async assignWebexLicenses() {
+            this.operationBusy = true;
+            this.operationError = "";
+            try {
+                const result = await this.sendMutation("/api/webex/users/licenses", {
+                    email: this.licenseUserEmail,
+                    license_ids: this.selectedLicenseIds,
+                });
+                await this.refresh();
+                this.error = result.partial_success
+                    ? "Webex license assignment partially succeeded (HTTP 206). Review the response and verify the user's licenses."
+                    : "Webex license assignment request accepted. Verify the user's licenses in the refreshed user record.";
+                this.licenseOpen = false;
+            } catch (error) {
+                this.operationError = error.message || "Webex license assignment failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
 
         openCreate() {
             this.operationError = "";
