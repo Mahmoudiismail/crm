@@ -185,3 +185,6 @@ Not yet implemented: Runner's stdin/stdout transport, response/output caps and t
 - Added Runner POST routes `/api/webex/users/create`, `/api/webex/users/update`, and `/api/webex/users/status`. Backend timeout/transport failures preserve `outcome_unknown`; Runner does not automatically retry mutations.
 - Added unit tests for SCIM organization URL construction and the project-specific full-name split.
 - Not implemented yet: Webex license assignment, WxCC agent provisioning and site/team/profile assignment, CRM mutations, Alpine runtime bundling and full Runner migration, full CRM Manager operation UI, and CI.
+
+
+Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
