@@ -458,9 +458,9 @@ pub(crate) fn schedule_editor_html(
         "<div class='space-y-3'>\
             <div class='flex items-center justify-between'>\
                 <span class='text-sm font-semibold text-gray-800'>Schedules</span>\
-                <button type='button' id='add-schedule-row' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add schedule</button>\
+                <button type='button' id='add-schedule-row' @click="window.addRunnerScheduleRow()" class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add schedule</button>\
             </div>\
-            <div id='schedule-rows' class='space-y-3' data-profiles='{}'>{}</div>\
+            <div id='schedule-rows' class='space-y-3' data-profiles='{}' @click="window.handleRunnerScheduleClick($event)" @change="window.handleRunnerScheduleChange($event)">{}</div>\
             <input type='hidden' id='schedules-hidden' name='schedules' value=''>\
             <p class='text-xs text-gray-500'>Select one or more schedules. Supports: Interval, Once, Daily at specific times, Weekly on day, or Monthly on day.</p>\
         </div>",
@@ -674,7 +674,7 @@ pub(crate) fn schedule_row_html(
     }
 
     format!(
-        "<div class=\'flex flex-col gap-3 p-4 border border-gray-200 rounded-md bg-white'>\
+        "<div class=\'schedule-row flex flex-col gap-3 p-4 border border-gray-200 rounded-md bg-white'>\
             <div class='flex flex-wrap items-end gap-3 w-full'>\
                 <div class='w-full sm:w-auto flex-1'>\
                     <label class='block text-xs font-medium text-gray-700 mb-1'>Type</label>\
