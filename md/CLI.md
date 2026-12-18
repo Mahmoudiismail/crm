@@ -115,9 +115,9 @@ Current allowlisted operations:
 The two inventories are intentionally separate. No CRM or Webex credentials are passed in process arguments.
 
 
-The user lifecycle operations accept operation-specific JSON object payloads through stdin. They never accept credentials in the payload. A create retry must inspect the remote user first because SCIM create does not provide an idempotency key. These operations do not provision a WxCC agent or assign Webex licenses.
+The SCIM identity operations accept operation-specific JSON object payloads through stdin and never accept credentials in the payload. A create retry checks the remote username first because SCIM create does not provide an idempotency key. SCIM create alone does not assign licenses or provision a WxCC agent; the separate license assignment and WxCC user update operations implement those subsequent steps.
 
 
-Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
+Webex license assignment uses `PATCH /v1/licenses/users` with `spark-admin:people_write`; the license catalog uses `GET /v1/licenses` with `spark-admin:licenses_read`. The process operation validates selected license IDs and returns HTTP 206 as partial success. Because the patch response may show previous license state, callers must read back the user before marking assignment verified.
 
 The Runner routes `GET /api/wxcc/users/{id}`, `POST /api/wxcc/users/update`, and `POST /api/webex/users/licenses` call these process operations. The license assignment result includes `verification_required`; after assignment, refresh Webex/WxCC inventory and inspect the user before treating provisioning as complete.
