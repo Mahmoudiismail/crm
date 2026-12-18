@@ -577,7 +577,9 @@ mod tests {
         let host_metadata: serde_json::Value = serde_json::from_str(&args[4].1).unwrap();
         assert_eq!(host_metadata["app_name"], "crm_updater");
         assert_eq!(host_metadata["process_id"], 99999);
-        assert!(host_metadata["build_commit"].as_str().is_some_and(|sha| sha.len() == 40 || sha.len() == 64));
+        assert!(host_metadata["build_commit"]
+            .as_str()
+            .is_some_and(|sha| sha.len() == 40 || sha.len() == 64));
 
         let json_val: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&args[3].1).unwrap()).unwrap();
