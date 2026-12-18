@@ -35,7 +35,7 @@
 
 ## Phase 3 — Webex/WXCC backend
 
-1. Extend `wxcc_handler` with Webex organization People listing/create/update, license assignment, and status operations where supported by documented APIs.
+1. Extend `wxcc_handler` with organization-wide Webex identity listing and user lifecycle operations using the official SCIM 2.0 Users API as the preferred interface. Use the legacy People API only for a documented capability that SCIM does not provide and only after explicit compatibility review. Implement license assignment through the documented Licenses API where supported.
 2. Add retrieval of Sites, Teams, Desktop Profiles, Multimedia Profiles, and Skill Profiles, and agent provisioning/update/status operations where supported.
 3. Keep OAuth, refresh, scopes, API calls, and local JSON config entirely inside WXCC Handler.
 4. Do not assume every profile or status action is supported: verify endpoints, payloads, scopes, and tenant/API capability first; clearly report unsupported operations.
@@ -121,3 +121,12 @@ Add a dedicated backend process mode to each owning executable rather than chang
 - Added unit tests for valid requests, malformed/multiple JSON documents, oversized input, unsupported versions, invalid operation names, response correlation/shape, and output serialization.
 - Updated `md/ARCHITECTURE.md` to describe the shared protocol primitives and explicitly state that executable integrations are not yet active.
 - Verification is pending: the repository's GitHub Actions must compile and run these tests. No local Cargo test or Clippy run was performed.
+
+### Official Webex API verification (December 2026)
+
+- Cisco's current Webex Admin documentation explicitly recommends SCIM 2.0 for user/group management, provisioning, and maintenance instead of the legacy People API. The Webex backend design is therefore updated to prefer SCIM 2.0 rather than assuming People API is the primary CRUD interface. The official SCIM Users reference is linked from the People API documentation.
+- The legacy People API documentation states that listing all organization users requires `spark-admin:people_read`; legacy create/update/remove requires `spark-admin:people_write` and `spark-admin:people_read`. These scopes are not interchangeable with the Contact Center scopes.
+- Webex Admin documentation identifies `spark-admin:licenses_read` for organization license inventory and describes license assignment to users. SCIM-created users should be licensed using the Licenses API; the current documentation recommends its PATCH method for bulk license operations.
+- Administrative scopes require an authorizing user with the corresponding organization administrator role; adding a scope does not elevate the user's role.
+- The current WXCC Handler config stores an explicit scope list, so the exact scopes needed by SCIM, license inventory/assignment, and Contact Center provisioning must be verified and surfaced in configuration guidance before the OAuth integration is changed. Do not silently broaden scopes or assume the existing token has them.
+- Webex documentation also warns that Directory Connector-synchronized accounts have restrictions on create/delete and user attribute updates through the legacy People API. The final operation behavior must account for directory-synchronized tenants and report unsupported mutations rather than retrying blindly.
