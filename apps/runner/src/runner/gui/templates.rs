@@ -1409,7 +1409,8 @@ pub(crate) fn render_crm_manager_page() -> String {
                 <button type="button" @click="setUserStatus(user, user.active === false)" :disabled="operationBusy" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.active === false ? 'Activate' : 'Deactivate'"></button>
               </td>
               <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='wxcc'">
-                <button type="button" @click="openWxccEdit(user)" :disabled="wxccEditLoading" class="text-emerald-700 hover:underline disabled:opacity-50">Edit Assignments</button>
+                <button type="button" @click="openWxccEdit(user)" :disabled="wxccEditLoading" class="mr-2 text-emerald-700 hover:underline disabled:opacity-50">Edit</button>
+                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Deactivate' : 'Activate'"></button>
               </td>
             </tr>
           </template>
