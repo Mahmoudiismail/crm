@@ -42,6 +42,7 @@ try {
     Write-Log "script_name = apply_update.ps1"
     Write-Log "script_process_id = $ScriptProcessId"
     Write-Log "script_session_id = $ScriptSessionId"
+    Write-Log "log_start_utc = $([DateTime]::UtcNow.ToString('o'))"
     Write-Log "============================================================"
     Write-Log "Detached update process started."
     Write-Log "Downloads directory resolved to: $DownloadsDir"
