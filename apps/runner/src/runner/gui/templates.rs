@@ -389,7 +389,7 @@ pub(crate) fn render_task_form(
         "<div class='max-w-4xl mx-auto space-y-5'>\
             <div><a class='text-sm font-semibold text-emerald-700' href='/'>Back to dashboard</a><h1 class='text-3xl font-bold text-gray-900 mt-3'>{title}</h1></div>\
             {error_html}\
-            <form class='bg-white border border-gray-200 rounded shadow-sm p-5 space-y-5' method='post' action='{action}'>\
+            <form class='bg-white border border-gray-200 rounded shadow-sm p-5 space-y-5' method='post' action='{action}' @input="window.schedulePreviewUpdate()" @change="window.schedulePreviewUpdate()" @submit.prevent="if (window.runnerFormSubmit($event)) $el.submit()">\
                 <div class='grid md:grid-cols-2 gap-4'>\
                     {id_field}\
                     {name_field}\
