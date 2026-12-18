@@ -813,6 +813,60 @@ fn build_csv(
     ))
 }
 
+
+/// Return the complete Contact Center inventory as structured JSON for Runner.
+///
+/// This intentionally represents WxCC resources only; it is not the Webex organization
+/// directory. Organization-wide Webex identities and licensing use separate Admin APIs.
+pub async fn collect_inventory(
+    config_path: &Path,
+    mut config: WxccConfig,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config.scopes.iter().any(|scope| scope == "cjp:config_read" || scope == "cjp:config") {
+        bail!("Add cjp:config_read to scopes in wxcc_config.json and authorize again");
+    }
+    if config.org_id.trim().is_empty() {
+        bail!("org_id must be configured before Contact Center inventory");
+    }
+    if config.api_base_url.trim().is_empty() {
+        bail!("api_base_url must be configured before Contact Center inventory");
+    }
+    let now = Utc::now().timestamp();
+    if config.access_token.as_deref().unwrap_or_default().is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Contact Center access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let api = ApiClient::new(&config)?;
+    let (sites, teams, skill_profiles, users, queues) = tokio::try_join!(
+        api.list("v2/site"),
+        api.list("v2/team"),
+        api.list("v2/skill-profile"),
+        api.list("v2/user"),
+        api.list("v2/contact-service-queue"),
+    )?;
+    let counts = serde_json::json!({
+        "sites": sites.len(),
+        "teams": teams.len(),
+        "skill_profiles": skill_profiles.len(),
+        "users": users.len(),
+        "queues": queues.len(),
+    });
+    Ok(serde_json::json!({
+        "directory": "wxcc-contact-center",
+        "counts": counts,
+        "sites": sites,
+        "teams": teams,
+        "skill_profiles": skill_profiles,
+        "users": users,
+        "queues": queues,
+    }))
+}
+
 pub async fn collect_to_csv(
     config_path: &Path,
     mut config: WxccConfig,
