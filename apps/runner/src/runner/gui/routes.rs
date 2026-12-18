@@ -162,6 +162,9 @@ pub async fn route_request(
     if request.method == "GET" && route_path == "/api/wxcc/inventory" {
         return handle_api_wxcc_inventory(handle).await;
     }
+    if request.method == "GET" && route_path == "/api/webex/users" {
+        return handle_api_webex_org_users(handle).await;
+    }
     if request.method == "GET" && route_path == "/api/apps/list" {
         return handle_api_apps_list(handle).await;
     }
