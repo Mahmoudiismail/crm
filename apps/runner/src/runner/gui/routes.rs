@@ -83,7 +83,7 @@ pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
         return;
     }
     let path = log_dir.join("crm_manager.log");
-    let file_is_new = !path.exists();
+    let file_is_new = !tokio::fs::try_exists(&path).await.unwrap_or(false);
 
     if let Some(object) = event.as_object_mut() {
         object.insert("timestamp_utc".to_string(), serde_json::Value::String(chrono::Utc::now().to_rfc3339()));
