@@ -97,7 +97,10 @@ async fn fetch_crm_users(config_arg: Option<&str>) -> Result<Vec<serde_json::Val
     config.save(&config_path_str)?;
 
     let shared_config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
-    crm_app::crm::gui_fetcher::list_crm_users(shared_config, &client).await
+    let users = crm_app::crm::gui_fetcher::list_crm_users(shared_config.clone(), &client).await?;
+    let refreshed_config = shared_config.lock().await;
+    refreshed_config.save(&config_path_str)?;
+    Ok(users)
 }
 
 async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
