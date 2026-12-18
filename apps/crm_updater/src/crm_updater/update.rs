@@ -562,6 +562,9 @@ mod tests {
 
         assert!(script_content.contains("param("));
         assert!(script_content.contains("[string]$ReplacementMapPath"));
+        assert!(script_content.contains("[string]$HostMetadataJson"));
+        assert!(script_content.contains("--build-info"));
+        assert!(script_content.contains("expected_build_commit"));
         assert!(script_content.contains("ConvertFrom-Json"));
 
         assert_eq!(args.len(), 5);
