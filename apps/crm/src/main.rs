@@ -51,20 +51,20 @@ async fn main() -> Result<()> {
 async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
     let request = read_request(std::io::stdin().lock())?;
     let response = match request.operation.as_str() {
-        "crm-users-list" if request.payload.as_object().is_some_and(serde_json::Map::is_empty) => {
+        "crm-users-list" if request.payload.as_object().is_some_and(|payload| payload.is_empty()) => {
             match fetch_crm_users(config_arg).await {
-            Ok(users) => ProcessResponse::success(
-                request.request_id,
-                serde_json::json!({"count": users.len(), "users": users}),
-            ),
-            Err(error) => {
-                tracing::error!("CRM user inventory operation failed: {:#}", error);
-                ProcessResponse::failure(
+                Ok(users) => ProcessResponse::success(
                     request.request_id,
-                    "operation_failed",
-                    "CRM user inventory operation failed",
-                )
-            }
+                    serde_json::json!({"count": users.len(), "users": users}),
+                ),
+                Err(error) => {
+                    tracing::error!("CRM user inventory operation failed: {:#}", error);
+                    ProcessResponse::failure(
+                        request.request_id,
+                        "operation_failed",
+                        "CRM user inventory operation failed",
+                    )
+                }
             }
         },
         "crm-users-list" => ProcessResponse::failure(
