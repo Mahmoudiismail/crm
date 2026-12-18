@@ -33,3 +33,8 @@ The manual `auth-authorize-url` and `auth-exchange-code` actions remain availabl
 - `data-collect`
 
 V1 stores client secret and tokens in the local JSON config. Protect that file with Windows account and filesystem permissions, and never commit a populated config.
+
+
+## Runner backend integration
+
+Runner invokes `wxcc_handler.exe --process-request` for Contact Center and Webex operations. The handler owns OAuth, token refresh, Webex SCIM, Admin Licenses, and Contact Center APIs. Supported operations include organization identity list/create/update/status, license catalog/assignment, Contact Center inventory, and WxCC user detail/assignment update. License assignment uses `spark-admin:people_write`; catalog read uses `spark-admin:licenses_read`; WxCC config updates use `cjp:config_write`. The Runner CRM Manager orchestrates the sequence but does not store or receive Webex tokens.
