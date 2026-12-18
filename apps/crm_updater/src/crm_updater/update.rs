@@ -353,6 +353,19 @@ fn generate_update_script(
         .get_or_create_script("CRM Updater", "apply_update.ps1", UPDATE_SCRIPT_TEMPLATE)
         .context("Failed to prepare detached updater script through ScriptManager")?;
 
+    let host_build = crm_tool::utils::build_metadata();
+    let host_metadata = serde_json::json!({
+        "app_name": "crm_updater",
+        "build_commit": host_build.commit_sha,
+        "build_time_utc": host_build.build_time_utc,
+        "build_profile": host_build.profile,
+        "build_target": host_build.target,
+        "build_dirty": host_build.dirty,
+        "process_id": parent_pid,
+        "session_id": crm_tool::utils::process_session_id(),
+    });
+    let host_metadata_json = serde_json::to_string(&host_metadata)?;
+
     let args = vec![
         ("-LogPath".to_string(), log_path),
         ("-DownloadsDir".to_string(), downloads_dir_str),
@@ -371,6 +384,7 @@ fn generate_update_script(
         "-ReplacementMapPath".to_string(),
         path_buf.to_string_lossy().to_string(),
     ));
+    final_args.push(("-HostMetadataJson".to_string(), host_metadata_json));
     Ok((script_path, final_args))
 }
 
@@ -548,14 +562,24 @@ mod tests {
 
         assert!(script_content.contains("param("));
         assert!(script_content.contains("[string]$ReplacementMapPath"));
+        assert!(script_content.contains("[string]$HostMetadataJson"));
+        assert!(script_content.contains("--build-info"));
+        assert!(script_content.contains("expected_build_commit"));
         assert!(script_content.contains("ConvertFrom-Json"));
 
-        assert_eq!(args.len(), 4);
+        assert_eq!(args.len(), 5);
         assert_eq!(args[0].0, "-LogPath");
         assert_eq!(args[1].0, "-DownloadsDir");
         assert_eq!(args[2].0, "-ParentPid");
         assert_eq!(args[2].1, "99999");
         assert_eq!(args[3].0, "-ReplacementMapPath");
+        assert_eq!(args[4].0, "-HostMetadataJson");
+        let host_metadata: serde_json::Value = serde_json::from_str(&args[4].1).unwrap();
+        assert_eq!(host_metadata["app_name"], "crm_updater");
+        assert_eq!(host_metadata["process_id"], 99999);
+        assert!(host_metadata["build_commit"]
+            .as_str()
+            .is_some_and(|sha| sha.len() == 40 || sha.len() == 64));
 
         let json_val: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&args[3].1).unwrap()).unwrap();

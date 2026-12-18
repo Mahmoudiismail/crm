@@ -3,7 +3,9 @@ param(
     [string]$LogPath,
     [string]$DownloadsDir,
     [int]$ParentPid,
-    [string]$ReplacementMapPath
+    [string]$ReplacementMapPath,
+    [Parameter(Mandatory = $true)]
+    [string]$HostMetadataJson
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,7 +20,30 @@ function Write-Log {
     }
 }
 
+$HostMetadata = $HostMetadataJson | ConvertFrom-Json
+if ([string]::IsNullOrWhiteSpace($HostMetadata.build_commit) -or
+    $HostMetadata.build_commit -notmatch '^(?i:[0-9a-f]{40}|[0-9a-f]{64})$') {
+    throw "Detached updater did not receive a valid full host build commit."
+}
+$ScriptSessionId = [Guid]::NewGuid().ToString('N')
+$ScriptProcessId = $PID
+
 try {
+    Write-Log "============================================================"
+    Write-Log "LOG SESSION START"
+    Write-Log "app_name = crm_updater"
+    Write-Log "build_commit = $($HostMetadata.build_commit)"
+    Write-Log "build_time_utc = $($HostMetadata.build_time_utc)"
+    Write-Log "build_profile = $($HostMetadata.build_profile)"
+    Write-Log "build_target = $($HostMetadata.build_target)"
+    Write-Log "build_dirty = $($HostMetadata.build_dirty)"
+    Write-Log "parent_process_id = $($HostMetadata.process_id)"
+    Write-Log "parent_session_id = $($HostMetadata.session_id)"
+    Write-Log "script_name = apply_update.ps1"
+    Write-Log "script_process_id = $ScriptProcessId"
+    Write-Log "script_session_id = $ScriptSessionId"
+    Write-Log "log_start_utc = $([DateTime]::UtcNow.ToString('o'))"
+    Write-Log "============================================================"
     Write-Log "Detached update process started."
     Write-Log "Downloads directory resolved to: $DownloadsDir"
     Write-Log "Waiting for original updater process (PID: $ParentPid) to exit..."
@@ -54,6 +79,34 @@ try {
         if (-not (Test-Path -LiteralPath $Item.source_path -PathType Leaf)) {
             throw "Required update source file is missing: $($Item.source_path)"
         }
+        if (Test-Path -LiteralPath $Item.destination_path -PathType Leaf) {
+            try {
+                $CurrentBuildOutput = & $Item.destination_path --build-info 2>&1
+                if ($LASTEXITCODE -eq 0) {
+                    $CurrentBuildInfo = ($CurrentBuildOutput -join [Environment]::NewLine) | ConvertFrom-Json
+                    Write-Log "Current executable '$($Item.destination_path)' embeds commit '$($CurrentBuildInfo.build_commit)'."
+                } else {
+                    Write-Log "Current executable '$($Item.destination_path)' does not expose build metadata (pre-metadata build or unsupported executable)."
+                }
+            } catch {
+                Write-Log "Current executable build metadata probe failed for '$($Item.destination_path)': $_"
+            }
+        }
+        $SourceBuildOutput = & $Item.source_path --build-info 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "Cannot read embedded build metadata from update source: $($Item.source_path)"
+        }
+        try {
+            $SourceBuildInfo = ($SourceBuildOutput -join [Environment]::NewLine) | ConvertFrom-Json
+        } catch {
+            throw "Update source returned invalid build metadata: $($Item.source_path)"
+        }
+        if ([string]::IsNullOrWhiteSpace($SourceBuildInfo.build_commit) -or
+            $SourceBuildInfo.build_commit -notmatch '^(?i:[0-9a-f]{40}|[0-9a-f]{64})$') {
+            throw "Update source returned an invalid full build commit: $($Item.source_path)"
+        }
+        $Item | Add-Member -NotePropertyName expected_build_commit -NotePropertyValue $SourceBuildInfo.build_commit -Force
+        Write-Log "Update source '$($Item.source_path)' embeds commit $($SourceBuildInfo.build_commit)."
         $DestinationDirectory = Split-Path -Parent -LiteralPath $Item.destination_path
         if ([string]::IsNullOrWhiteSpace($DestinationDirectory) -or
             -not (Test-Path -LiteralPath $DestinationDirectory -PathType Container)) {
@@ -178,6 +231,19 @@ try {
                 if ($SrcHash -ne $DestinationHash) {
                     throw "Destination verification failed for '$DstPath'"
                 }
+                $InstalledBuildOutput = & $DstPath --build-info 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Installed executable did not return embedded build metadata: '$DstPath'"
+                }
+                try {
+                    $InstalledBuildInfo = ($InstalledBuildOutput -join [Environment]::NewLine) | ConvertFrom-Json
+                } catch {
+                    throw "Installed executable returned invalid build metadata: '$DstPath'"
+                }
+                if ($InstalledBuildInfo.build_commit -ne $Item.expected_build_commit) {
+                    throw "Installed build commit mismatch for '$DstPath': expected $($Item.expected_build_commit), received $($InstalledBuildInfo.build_commit)"
+                }
+                Write-Log "Verified installed build commit '$($InstalledBuildInfo.build_commit)' for '$DstPath'."
                 Write-Log "Successfully replaced '$DstPath' and verified SHA-256 hash."
             } catch {
                 if ($BackupCreated -and (Test-Path -LiteralPath $BackupPath -PathType Leaf)) {

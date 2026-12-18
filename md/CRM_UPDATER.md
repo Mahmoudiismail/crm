@@ -98,3 +98,7 @@ At startup, `crm_updater` calls `crm_updater_app::crm_updater::install_builtin_s
 ## Outlook Recipient Resolution
 
 Tasker no longer runs a custom `Recipients.ResolveAll()` preflight gate before sending Outlook messages. Removing that gate avoids the application rejecting a message solely because its custom recipient-resolution check failed. Outlook can still reject a message at send time if recipient information is invalid or unavailable.
+
+## Log build provenance and update verification
+
+The CRM Updater log starts with the shared application metadata header. The detached `apply_update.ps1` log records the parent updater's full build commit and session ID, plus its own script name, PowerShell PID, and independent script session ID. Before replacing applications, the script queries each staged first-party executable with `--build-info` and records its expected embedded commit. After replacement it queries the installed executable and requires the embedded commit to match the staged executable before reporting replacement verification as successful. This check is separate from the existing SHA-256 file-copy verification.

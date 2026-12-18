@@ -252,3 +252,7 @@ The header offset is intentional: Tasker's OPD extraction reads `range.rows().nt
 ### Invocation temporary-download cleanup
 
 Each Yasweb report invocation creates a uniquely named `yasweb_downloads_tmp_*` directory that includes its unique run ID. An invocation-scoped cleanup guard removes only that directory when the report succeeds, fails, or is cancelled. Successful finalization may remove it earlier after moving all report files; the guard treats that already-removed directory as a normal no-op. It must never sweep shared temporary directories or another concurrent invocation's downloads. Chrome profiles, logs, diagnostics, and configured persistent output directories are outside this cleanup scope.
+
+## Log build provenance
+
+Each Yasweb process writes a session metadata header to `yasweb.log`, including the full embedded Git commit and a unique process session ID. Trace lines repeat the app, commit, and session identity. The standalone `Yasweb-Diagnostics.ps1` console capture begins with the target executable's probed build metadata and a separate diagnostics-script session ID; the copied `yasweb.log` segment retains the Rust application's own session header. This distinguishes the diagnostic host script from the Yasweb executable.

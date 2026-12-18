@@ -354,6 +354,9 @@ fn get_manifest() -> AppManifest {
 }
 
 fn main() -> Result<()> {
+    if crm_tool::utils::print_build_info_if_requested("tasker") {
+        return Ok(());
+    }
     if let InterceptResult::ExitSuccessfully = intercept_manifest(get_manifest()) {
         return Ok(());
     }

@@ -35,6 +35,9 @@ use anyhow::Context;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    if crm_tool::utils::print_build_info_if_requested("crm") {
+        return Ok(());
+    }
     let options = CrmCliOptions::parse();
     if options.process_request {
         return run_process_request(options.config.as_deref()).await;
