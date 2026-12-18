@@ -225,9 +225,9 @@ Webex license authorization note: Cisco's current Licenses API reference require
 - Migrated shared navigation and toast state, dashboard status polling, task schedule row add/remove/change, step and action add/remove, action type switching, app selection, dynamic manifest inputs, dependency evaluation, mapped date arguments, multilist controls, task preview updates, and form serialization/submit validation to Alpine directives and Alpine-managed functions.
 - Removed direct DOM addEventListener bindings from the Runner-owned common, API, notification, validation, and task form scripts.
 - Removed inline onclick/onchange/onsubmit HTML event attributes from Runner templates. Confirmations and submit behavior now use Alpine directives.
-- Added a CRM Manager read-only Webex organization resource panel for Locations, Workspaces, and Places, backed by the newly exposed Runner routes.
+- Added a CRM Manager read-only Webex organization resource panel for Locations, Workspaces, and Places, backed by the newly exposed Runner routes. The catalog panel refreshes independently alongside CRM users, Webex identities/licenses, and WxCC inventory.
 - Clarified in the UI that CRM user management remains read-only until a supported CRM write API contract is verified.
-- Ran JavaScript parser checks against all seven Runner JavaScript assets (common, api, notifications, validation, forms, crm-manager, Alpine runtime); all parsed successfully. This is a syntax check only, not a browser integration test or Rust compilation.
+- Added Node tests that guard the Alpine migration, reject legacy inline event attributes/direct DOM listeners, and verify every locally referenced JavaScript asset has a Runner route. Ran JavaScript parser checks against all seven Runner JavaScript assets (common, api, notifications, validation, forms, crm-manager, Alpine runtime); all parsed successfully. These checks are not a browser integration test or Rust compilation.
 
 ### Remaining release verification
 
