@@ -138,3 +138,6 @@ The backend process allowlist includes:
 - `webex-user-status`: updates SCIM `active` to true or false.
 
 These operations require the exact `Identity:SCIM` scope. They do not assign Webex licenses or provision a Contact Center agent. A successful SCIM create is only an organization identity; do not mark the WxCC step complete until the separate Contact Center provisioning and assignment APIs have succeeded.
+
+
+Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
