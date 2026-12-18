@@ -290,6 +290,45 @@ where
     Ok(guard)
 }
 
+/// Resolves the absolute path to the directory containing the currently running executable.
+pub fn executable_dir() -> Result<PathBuf> {
+    let exe_path = std::env::current_exe().context("Failed to get current executable path")?;
+    let parent = exe_path
+        .parent()
+        .context("Executable path has no parent directory")?;
+    Ok(parent.to_path_buf())
+}
+
+/// Resolve relative paths against the running executable's directory.
+pub fn resolve_relative_to_exe_dir(path: &str) -> PathBuf {
+    let path = PathBuf::from(path);
+    if path.is_absolute() {
+        return path;
+    }
+    match executable_dir() {
+        Ok(exe_dir) => exe_dir.join(path),
+        Err(_) => path,
+    }
+}
+
+/// Prints machine-readable embedded build metadata and returns true for the dedicated probe flag.
+pub fn print_build_info_if_requested(app_name: &str) -> bool {
+    if !std::env::args().skip(1).any(|argument| argument == "--build-info") {
+        return false;
+    }
+    let build = build_metadata();
+    let value = serde_json::json!({
+        "app_name": app_name,
+        "build_commit": build.commit_sha,
+        "build_time_utc": build.build_time_utc,
+        "build_profile": build.profile,
+        "build_target": build.target,
+        "build_dirty": build.dirty,
+    });
+    println!("{value}");
+    true
+}
+
 #[allow(dead_code)]
 pub(crate) fn setup_logging(app_name: &str) -> Result<tracing_appender::non_blocking::WorkerGuard> {
     setup_logging_with_levels(
