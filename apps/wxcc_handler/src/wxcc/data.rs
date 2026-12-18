@@ -1625,3 +1625,38 @@ mod tests {
         );
     }
 }
+
+
+#[cfg(test)]
+mod webex_scim_tests {
+    use super::*;
+
+    #[test]
+    fn webex_full_name_is_split_according_to_handler_policy() {
+        assert_eq!(
+            split_webex_full_name("Mahmoud Ibrahim Hassan").unwrap(),
+            ("Mahmoud Ibrahim".to_string(), "Hassan".to_string())
+        );
+        assert_eq!(
+            split_webex_full_name("Mahmoud Ibrahim").unwrap(),
+            ("Mahmoud Ibrahim".to_string(), String::new())
+        );
+        assert_eq!(
+            split_webex_full_name("Mahmoud").unwrap(),
+            ("Mahmoud".to_string(), String::new())
+        );
+    }
+
+    #[test]
+    fn webex_full_name_rejects_blank_input() {
+        assert!(split_webex_full_name("  \t ").is_err());
+    }
+
+    #[test]
+    fn webex_scim_base_uses_the_configured_organization_id() {
+        assert_eq!(
+            webex_scim_base("org-id-123"),
+            "https://webexapis.com/identity/scim/org-id-123/v2/Users"
+        );
+    }
+}
