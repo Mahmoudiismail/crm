@@ -483,6 +483,31 @@ window.crmManager = function () {
             }
         },
 
+
+        async setWxccUserStatus(user, enabled) {
+            const userId = user.id || user.userId;
+            if (!userId) return;
+            const label = enabled ? "activate Contact Center for" : "deactivate Contact Center for";
+            if (!window.confirm("Are you sure you want to " + label + " " + this.userEmail(user) + "?")) return;
+            this.operationBusy = true;
+            this.error = "";
+            try {
+                const detail = await this.loadJson("/api/wxcc/users/" + encodeURIComponent(userId));
+                const payload = { user_id: userId, contact_center_enabled: enabled };
+                if (enabled &&
+                    detail.agentCapabilitiesEnabled !== true &&
+                    detail.supervisorCapabilitiesEnabled !== true) {
+                    payload.agent_capabilities_enabled = true;
+                }
+                await this.sendMutation("/api/wxcc/users/update", payload);
+                await this.refresh();
+            } catch (error) {
+                this.error = error.message || "WxCC Contact Center status update failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
         async setUserStatus(user, active) {
             const label = active ? "activate" : "deactivate";
             if (!window.confirm("Are you sure you want to " + label + " " + this.userEmail(user) + "?")) return;
