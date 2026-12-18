@@ -498,7 +498,9 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    if crm_tool::utils::print_build_info_if_requested("wxcc_handler") { return Ok(()); }
+    if crm_tool::utils::print_build_info_if_requested("wxcc_handler") {
+        return Ok(());
+    }
     if let InterceptResult::ExitSuccessfully = intercept_manifest(get_manifest()) {
         return Ok(());
     }
