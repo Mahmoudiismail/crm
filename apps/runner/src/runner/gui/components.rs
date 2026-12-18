@@ -18,7 +18,30 @@ pub(crate) fn layout(title: &str, main_content: &str) -> String {
         }}
     </style>
 </head>
-<body class="h-full flex flex-col md:flex-row overflow-hidden text-gray-900">
+<body x-data="{
+    mobileMenuOpen: false,
+    toastMessage: '',
+    toastVisible: false,
+    init() {
+        const params = new URLSearchParams(window.location.search);
+        const toast = params.get('toast');
+        if (toast) {
+            this.showToast(toast);
+            const cleanUrl = window.location.protocol + '//' + window.location.host + window.location.pathname;
+            window.history.replaceState({path: cleanUrl}, '', cleanUrl);
+        }
+    },
+    showToast(message) {
+        this.toastMessage = String(message ?? '');
+        this.toastVisible = true;
+        window.setTimeout(() => { this.toastVisible = false; }, 4000);
+    }
+  }"
+  x-init="init()"
+  @runner-toast.window="showToast($event.detail)"
+  @keydown.escape.window="mobileMenuOpen = false"
+  class="h-full flex flex-col md:flex-row overflow-hidden text-gray-900">
+    <div x-cloak x-show="toastVisible" x-transition @click="toastVisible = false" role="status" x-text="toastMessage" class="fixed right-4 top-4 z-50 max-w-sm cursor-pointer rounded border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 shadow-lg"></div>
     {sidebar}
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden md:pl-64">
         {top_nav}
@@ -67,12 +90,12 @@ fn sidebar() -> String {
     </div>
 </div>
 <!-- Mobile Sidebar Overlay & Menu (controlled via JS) -->
-<div id="mobile-menu" class="fixed inset-0 z-40 hidden md:hidden">
-    <div class="fixed inset-0 bg-gray-600 bg-opacity-75" aria-hidden="true"></div>
+<div id="mobile-menu" x-show="mobileMenuOpen" x-transition.opacity class="fixed inset-0 z-40 md:hidden">
+    <div class="fixed inset-0 bg-gray-600 bg-opacity-75" aria-hidden="true" @click="mobileMenuOpen = false"></div>
     <div class="fixed inset-y-0 left-0 flex flex-col w-64 bg-gray-900 text-white z-50 transform -translate-x-full transition-transform" id="mobile-sidebar">
         <div class="flex items-center justify-between px-4 pt-5 pb-2">
             <span class="text-2xl font-bold tracking-tight">Runner</span>
-            <button id="close-sidebar-btn" class="text-gray-300 hover:text-white">
+            <button id="close-sidebar-btn" type="button" @click="mobileMenuOpen = false" class="text-gray-300 hover:text-white">
                 {icon_x}
             </button>
         </div>
@@ -137,7 +160,7 @@ fn top_nav() -> String {
     format!(
         r#"
     <div class="sticky top-0 z-10 flex-shrink-0 flex h-16 bg-white border-b border-gray-200">
-        <button type="button" id="open-sidebar-btn" class="px-4 border-r border-gray-200 text-gray-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500 md:hidden">
+        <button type="button" id="open-sidebar-btn" @click="mobileMenuOpen = true" class="px-4 border-r border-gray-200 text-gray-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500 md:hidden">
             <span class="sr-only">Open sidebar</span>
             {icon_menu}
         </button>
