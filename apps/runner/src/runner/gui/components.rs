@@ -59,6 +59,7 @@ fn sidebar() -> String {
                 {nav_tasks}
                 {nav_status}
                 {nav_wh}
+                {nav_crm_manager}
             </nav>
         </div>
     </div>
@@ -79,6 +80,7 @@ fn sidebar() -> String {
             {nav_tasks}
             {nav_status}
             {nav_wh}
+            {nav_crm_manager}
         </nav>
     </div>
 </div>
@@ -108,6 +110,11 @@ fn sidebar() -> String {
             "/working-hours",
             "Working Hours",
             &crate::runner::gui::icons::icon_clock("w-5 h-5 mr-3 flex-shrink-0")
+        ),
+        nav_crm_manager = sidebar_link(
+            "/crm-manager",
+            "CRM Manager",
+            &icon_users("w-5 h-5 mr-3 flex-shrink-0")
         ),
     )
 }
