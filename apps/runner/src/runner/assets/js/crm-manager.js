@@ -24,7 +24,9 @@ window.crmManager = function () {
         licenseResultText: "",
         operationBusy: false,
         operationError: "",
-        createForm: { full_name: "", email: "" },
+        createForm: { full_name: "", email: "", assign_licenses: false, license_ids: [], provision_wxcc: false, site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "" },
+        operationSteps: [],
+        pendingWxccProvision: null,
         editForm: { user_id: "", first_name: "", last_name: "", display_name: "", title: "" },
         filters: { crm: "", webex: "", wxcc: "" },
 
@@ -191,9 +193,66 @@ window.crmManager = function () {
             }
         },
 
+
+        addOperationStep(label, status) {
+            const index = this.operationSteps.findIndex((step) => step.label === label);
+            const item = { label, status };
+            if (index >= 0) this.operationSteps.splice(index, 1, item);
+            else this.operationSteps.push(item);
+        },
+
+        async applyWxccProvision(payload) {
+            const inventory = await this.loadJson("/api/wxcc/inventory");
+            const target = (inventory.users || []).find((user) =>
+                this.userEmail(user).toLowerCase() === payload.email.toLowerCase()
+            );
+            if (!target) return false;
+            const userId = target.id || target.userId;
+            if (!userId) throw new Error("WxCC returned a user without an ID");
+            const detail = await this.loadJson("/api/wxcc/users/" + encodeURIComponent(userId));
+            await this.sendMutation("/api/wxcc/users/update", {
+                user_id: userId,
+                site_id: payload.site_id,
+                team_ids: payload.team_ids || [],
+                skill_profile_id: payload.skill_profile_id,
+                agent_profile_id: payload.agent_profile_id,
+                multimedia_profile_id: payload.multimedia_profile_id,
+                contact_center_enabled: true,
+                agent_capabilities_enabled: true,
+                supervisor_capabilities_enabled: detail.supervisorCapabilitiesEnabled === true,
+            });
+            return true;
+        },
+
+        async checkWxccSync() {
+            if (!this.pendingWxccProvision) return;
+            this.operationBusy = true;
+            this.operationError = "";
+            try {
+                const complete = await this.applyWxccProvision(this.pendingWxccProvision);
+                if (complete) {
+                    this.addOperationStep("WxCC agent provisioning", "success");
+                    this.pendingWxccProvision = null;
+                    await this.refresh();
+                    this.operationError = "";
+                    this.createOpen = false;
+                } else {
+                    this.addOperationStep("WxCC agent provisioning", "pending");
+                    this.operationError = "The Contact Center user has not appeared yet. License synchronization can take about 30 seconds; check again later.";
+                }
+            } catch (error) {
+                this.operationError = error.message || "WxCC provisioning could not be completed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
         openCreate() {
             this.operationError = "";
-            this.createForm = { full_name: "", email: "" };
+            this.createForm = { full_name: "", email: "", assign_licenses: false, license_ids: [], provision_wxcc: false, site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "" };
+            this.operationSteps = [];
+            this.pendingWxccProvision = null;
+            this.licenseResultText = "";
             this.createOpen = true;
         },
 
@@ -224,24 +283,79 @@ window.crmManager = function () {
             return body.data || {};
         },
 
+
         async createWebexUser() {
             this.operationBusy = true;
             this.operationError = "";
+            this.operationSteps = [];
+            this.licenseResultText = "";
             try {
-                const result = await this.sendMutation("/api/webex/users/create", this.createForm);
-                if (result.already_exists) {
-                    this.error = "Skipped: this email already exists. No changes were made.";
-                } else {
-                    this.error = "";
+                const created = await this.sendMutation("/api/webex/users/create", {
+                    full_name: this.createForm.full_name,
+                    email: this.createForm.email,
+                });
+                this.addOperationStep(
+                    "Webex organization identity",
+                    created.already_exists ? "skipped (already exists)" : "success"
+                );
+
+                if (this.createForm.assign_licenses || this.createForm.provision_wxcc) {
+                    if (!this.createForm.license_ids.length) {
+                        throw new Error("Select at least one license before assigning licenses or provisioning WxCC.");
+                    }
+                    const licenseResult = await this.sendMutation("/api/webex/users/licenses", {
+                        email: this.createForm.email,
+                        license_ids: this.createForm.license_ids,
+                    });
+                    this.licenseResultText = JSON.stringify(licenseResult.response || {}, null, 2);
+                    this.addOperationStep(
+                        "Webex license assignment",
+                        licenseResult.partial_success ? "partial (HTTP 206)" : "success"
+                    );
+                    if (licenseResult.partial_success) {
+                        this.operationError = "License assignment partially succeeded. Review the response and verify the user's licenses before continuing.";
+                        await this.refresh();
+                        return;
+                    }
                 }
+
+                if (this.createForm.provision_wxcc) {
+                    if (!this.createForm.site_id || !this.createForm.agent_profile_id ||
+                        !this.createForm.multimedia_profile_id || !this.createForm.skill_profile_id) {
+                        throw new Error("Select Site, Skill Profile, Desktop Profile, and Multimedia Profile for WxCC provisioning.");
+                    }
+                    this.pendingWxccProvision = {
+                        email: this.createForm.email,
+                        site_id: this.createForm.site_id,
+                        team_ids: this.createForm.team_ids,
+                        skill_profile_id: this.createForm.skill_profile_id,
+                        agent_profile_id: this.createForm.agent_profile_id,
+                        multimedia_profile_id: this.createForm.multimedia_profile_id,
+                    };
+                    let provisioned = false;
+                    for (let attempt = 0; attempt < 3 && !provisioned; attempt += 1) {
+                        if (attempt > 0) await new Promise((resolve) => window.setTimeout(resolve, 10000));
+                        provisioned = await this.applyWxccProvision(this.pendingWxccProvision);
+                    }
+                    if (!provisioned) {
+                        this.addOperationStep("WxCC agent provisioning", "pending");
+                        this.operationError = "Webex identity and license steps completed, but WxCC synchronization is still pending. Check again after the user appears in Contact Center.";
+                        await this.refresh();
+                        return;
+                    }
+                    this.addOperationStep("WxCC agent provisioning", "success");
+                    this.pendingWxccProvision = null;
+                }
+
                 await this.refresh();
                 this.createOpen = false;
             } catch (error) {
-                this.operationError = error.message || "Webex user creation failed";
+                this.operationError = error.message || "User provisioning workflow failed";
             } finally {
                 this.operationBusy = false;
             }
         },
+
 
         async saveWebexUser() {
             this.operationBusy = true;
