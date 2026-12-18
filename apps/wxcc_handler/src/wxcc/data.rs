@@ -1281,7 +1281,7 @@ pub async fn assign_webex_user_licenses(
         .iter().map(|value| value.as_str().map(str::to_string)
             .context("Every license ID must be a string"))
         .collect::<Result<Vec<_>>>()?;
-    let body = build_webex_license_assignment_payload(email, &config.org_id, &license_ids)?;
+    let body = build_webex_license_assignment_payload(email, "", &license_ids)?;
 
     let now = Utc::now().timestamp();
     if config.access_token.as_deref().unwrap_or_default().is_empty()
@@ -1297,12 +1297,11 @@ pub async fn assign_webex_user_licenses(
         .timeout(std::time::Duration::from_secs(90))
         .build().context("Failed to create Webex Admin HTTP client")?;
 
-    let mut license_request = client.get("https://webexapis.com/v1/licenses")
-        .bearer_auth(token);
-    if !config.org_id.trim().is_empty() {
-        license_request = license_request.query(&[("orgId", config.org_id.trim())]);
-    }
-    let catalog_response = license_request
+    // The configured org_id is the Contact Center/Common Identity UUID, not the
+    // base64 Webex Organization ID accepted by Admin API orgId query parameters.
+    // Let the authorized admin token determine its organization here.
+    let catalog_response = client.get("https://webexapis.com/v1/licenses")
+        .bearer_auth(token)
         .header(reqwest::header::ACCEPT, "application/json")
         .send().await.context("Webex license catalog request failed")?
         .error_for_status().context("Webex license catalog request was rejected")?;
@@ -1364,12 +1363,9 @@ pub async fn collect_webex_licenses(
         .timeout(std::time::Duration::from_secs(60))
         .build()
         .context("Failed to create Webex Admin HTTP client")?;
-    let mut license_request = client.get("https://webexapis.com/v1/licenses")
-        .bearer_auth(token);
-    if !config.org_id.trim().is_empty() {
-        license_request = license_request.query(&[("orgId", config.org_id.trim())]);
-    }
-    let response = license_request
+    // The Admin API infers the organization from the authorized admin token.
+    let response = client.get("https://webexapis.com/v1/licenses")
+        .bearer_auth(token)
         .header(reqwest::header::ACCEPT, "application/json")
         .send().await
         .context("Webex license inventory request failed")?
