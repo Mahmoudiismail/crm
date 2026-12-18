@@ -151,13 +151,11 @@ window.crmManager = function () {
         async saveWebexUser() {
             this.operationBusy = true;
             this.operationError = "";
-            const payload = {
-                user_id: this.editForm.user_id,
-                first_name: this.editForm.first_name,
-                last_name: this.editForm.last_name,
-                display_name: this.editForm.display_name,
-                title: this.editForm.title,
-            };
+            const payload = { user_id: this.editForm.user_id };
+            for (const key of ["first_name", "last_name", "display_name", "title"]) {
+                const value = String(this.editForm[key] || "").trim();
+                if (value) payload[key] = value;
+            }
             try {
                 await this.sendMutation("/api/webex/users/update", payload);
                 await this.refresh();
