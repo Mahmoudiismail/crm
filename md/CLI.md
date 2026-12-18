@@ -108,6 +108,9 @@ Current allowlisted operations:
 - `webex-user-create`: creates an organization identity through SCIM 2.0 after checking for an existing username. Requires `Identity:SCIM`.
 - `webex-user-update`: partially updates SCIM first name, last name, display name, and title. Requires `Identity:SCIM`.
 - `webex-user-status`: activates/deactivates a SCIM organization identity through the `active` attribute. Requires `Identity:SCIM`.
+- `webex-user-licenses-assign`: assigns one or more existing license IDs to an existing user through `PATCH /v1/licenses/users`. Requires `spark-admin:people_write` and `spark-admin:licenses_read`; HTTP 206 is returned as partial success.
+- `wxcc-user-get`: retrieves the complete WxCC user resource by ID.
+- `wxcc-user-update`: reads and then PUTs the complete WxCC user resource with selected site/team/skill profile/desktop profile/multimedia profile and capability changes. Requires `cjp:config_write` (or `cjp:config`).
 
 The two inventories are intentionally separate. No CRM or Webex credentials are passed in process arguments.
 
@@ -116,3 +119,5 @@ The user lifecycle operations accept operation-specific JSON object payloads thr
 
 
 Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
+
+The Runner routes `GET /api/wxcc/users/{id}`, `POST /api/wxcc/users/update`, and `POST /api/webex/users/licenses` call these process operations. The license assignment result includes `verification_required`; after assignment, refresh Webex/WxCC inventory and inspect the user before treating provisioning as complete.
