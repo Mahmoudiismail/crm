@@ -63,6 +63,11 @@ fn is_crm_manager_route(path: &str) -> bool {
 }
 
 pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
+    static LOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    static SESSION_HEADER_WRITTEN: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
+    let _guard = LOG_LOCK.lock().await;
     let Ok(directory) = crm_tool::utils::executable_dir() else {
         tracing::error!("CRM Manager log: could not resolve executable directory");
         return;
@@ -73,6 +78,8 @@ pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
         return;
     }
     let path = log_dir.join("crm_manager.log");
+    let file_is_new = !path.exists();
+
     if let Some(object) = event.as_object_mut() {
         object.insert("timestamp_utc".to_string(), serde_json::Value::String(chrono::Utc::now().to_rfc3339()));
         object.insert("app_name".to_string(), serde_json::Value::String("crm_manager".to_string()));
@@ -80,35 +87,32 @@ pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
         object.insert("session_id".to_string(), serde_json::Value::String(crm_tool::utils::process_session_id().to_string()));
         object.insert("process_id".to_string(), serde_json::json!(std::process::id()));
     }
-    let line = match serde_json::to_vec(&event) {
-        Ok(mut bytes) => { bytes.push(b'\\n'); bytes }
+    let mut line = match serde_json::to_vec(&event) {
+        Ok(bytes) => bytes,
         Err(error) => {
             tracing::error!(%error, "CRM Manager log: could not serialize event");
             return;
         }
     };
-    match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&path).await {
-        Ok(mut file) => {
-            let header = crm_tool::utils::log_metadata_header("crm_manager");
-            if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, header.as_bytes()).await {
-                tracing::error!(%error, "CRM Manager log: could not write metadata header");
-                return;
-            }
-            if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, &line).await {
-                tracing::error!(%error, "CRM Manager log: could not write first event");
-            }
+    line.push(b'\\n');
+
+    let mut file = match tokio::fs::OpenOptions::new().create(true).append(true).open(&path).await {
+        Ok(file) => file,
+        Err(error) => {
+            tracing::error!(%error, "CRM Manager log: could not open file");
+            return;
         }
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            match tokio::fs::OpenOptions::new().append(true).open(&path).await {
-                Ok(mut file) => {
-                    if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, &line).await {
-                        tracing::error!(%error, "CRM Manager log: append failed");
-                    }
-                }
-                Err(error) => tracing::error!(%error, "CRM Manager log: could not open file"),
-            }
+    };
+    if file_is_new || !SESSION_HEADER_WRITTEN.load(std::sync::atomic::Ordering::Acquire) {
+        let header = crm_tool::utils::log_metadata_header("crm_manager");
+        if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, header.as_bytes()).await {
+            tracing::error!(%error, "CRM Manager log: could not write metadata header");
+            return;
         }
-        Err(error) => tracing::error!(%error, "CRM Manager log: could not create file"),
+        SESSION_HEADER_WRITTEN.store(true, std::sync::atomic::Ordering::Release);
+    }
+    if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, &line).await {
+        tracing::error!(%error, "CRM Manager log: append failed");
     }
 }
 
