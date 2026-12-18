@@ -1328,6 +1328,39 @@ pub(crate) fn render_crm_manager_page() -> String {
     <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">WxCC agents</div><div class="mt-1 text-2xl font-semibold" x-text="wxccUsers.length"></div></div>
   </div>
 
+  <section class="rounded-lg border border-gray-200 bg-white p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="font-semibold text-gray-900">Webex organization resources</h3>
+        <p class="mt-1 text-xs text-gray-500">Read-only catalogs loaded using the currently granted administrator scopes.</p>
+      </div>
+      <span class="text-xs text-gray-500">Locations, Workspaces and Places</span>
+    </div>
+    <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div class="rounded-md border border-gray-100 p-3">
+        <div class="flex items-center justify-between"><h4 class="text-sm font-semibold">Locations</h4><span class="text-xs text-gray-500" x-text="webexLocations.length"></span></div>
+        <ul class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-gray-600">
+          <template x-for="item in webexLocations" :key="item.id"><li class="flex justify-between gap-2"><span class="truncate" x-text="item.name || item.displayName || item.id"></span><span class="shrink-0 text-gray-400" x-text="item.id"></span></li></template>
+          <li x-show="!loading && webexLocations.length===0" class="text-gray-400">No locations returned.</li>
+        </ul>
+      </div>
+      <div class="rounded-md border border-gray-100 p-3">
+        <div class="flex items-center justify-between"><h4 class="text-sm font-semibold">Workspaces</h4><span class="text-xs text-gray-500" x-text="webexWorkspaces.length"></span></div>
+        <ul class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-gray-600">
+          <template x-for="item in webexWorkspaces" :key="item.id"><li class="flex justify-between gap-2"><span class="truncate" x-text="item.displayName || item.name || item.id"></span><span class="shrink-0 text-gray-400" x-text="item.id"></span></li></template>
+          <li x-show="!loading && webexWorkspaces.length===0" class="text-gray-400">No workspaces returned.</li>
+        </ul>
+      </div>
+      <div class="rounded-md border border-gray-100 p-3">
+        <div class="flex items-center justify-between"><h4 class="text-sm font-semibold">Places</h4><span class="text-xs text-gray-500" x-text="webexPlaces.length"></span></div>
+        <ul class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-gray-600">
+          <template x-for="item in webexPlaces" :key="item.id"><li class="flex justify-between gap-2"><span class="truncate" x-text="item.displayName || item.name || item.id"></span><span class="shrink-0 text-gray-400" x-text="item.id"></span></li></template>
+          <li x-show="!loading && webexPlaces.length===0" class="text-gray-400">No places returned.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <div class="flex flex-wrap gap-2 border-b border-gray-200">
     <button @click="activeTab='crm';selectedUserIds=[]" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">CRM Users <span class="ml-1 text-xs" x-text="'('+crmUsers.length+')'"></span></button>
     <button @click="activeTab='webex';selectedUserIds=[]" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">Webex Organization Users <span class="ml-1 text-xs" x-text="'('+webexUsers.length+')'"></span></button>
