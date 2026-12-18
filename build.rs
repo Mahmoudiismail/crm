@@ -34,11 +34,15 @@ fn main() {
             )
         });
 
-    let dirty = Command::new("git")
+    let dirty = match Command::new("git")
         .args(["status", "--porcelain", "--untracked-files=normal"])
         .output()
-        .map(|output| output.status.success() && !output.stdout.is_empty())
-        .unwrap_or(false);
+    {
+        Ok(output) if output.status.success() => {
+            if output.stdout.is_empty() { "false" } else { "true" }
+        }
+        _ => "unavailable",
+    };
 
     let build_time = chrono::Utc::now();
     println!("cargo:rustc-env=GIT_COMMIT_SHA={commit_sha}");
@@ -47,11 +51,11 @@ fn main() {
     println!("cargo:rustc-env=BUILD_TIME={}", build_time.format("%d%m%Y%H%M%S"));
     println!(
         "cargo:rustc-env=BUILD_PROFILE={}",
-        std::env::var("PROFILE").unwrap_or_else(|_| "unknown-profile".to_string())
+        std::env::var("PROFILE").expect("Cargo did not provide PROFILE to build.rs")
     );
     println!(
         "cargo:rustc-env=BUILD_TARGET={}",
-        std::env::var("TARGET").unwrap_or_else(|_| "unknown-target".to_string())
+        std::env::var("TARGET").expect("Cargo did not provide TARGET to build.rs")
     );
     println!("cargo:rustc-env=BUILD_DIRTY={dirty}");
 }
