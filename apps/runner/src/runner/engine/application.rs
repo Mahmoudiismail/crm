@@ -422,18 +422,31 @@ pub async fn run_external_app(
                     Ok(metadata) => {
                         let target_name = metadata
                             .get("app_name")
-                            .and_then(serde_json::Value::as_str)
-                            .unwrap_or("unreported");
+                            .and_then(serde_json::Value::as_str);
                         let target_commit = metadata
                             .get("build_commit")
-                            .and_then(serde_json::Value::as_str)
-                            .unwrap_or("unreported");
-                        logger
-                            .log(&format!(
-                                "TARGET BUILD METADATA: app_name={} build_commit={}",
-                                target_name, target_commit
-                            ))
-                            .await;
+                            .and_then(serde_json::Value::as_str);
+                        match (target_name, target_commit) {
+                            (Some(name), Some(commit))
+                                if matches!(commit.len(), 40 | 64)
+                                    && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
+                            {
+                                logger
+                                    .log(&format!(
+                                        "TARGET BUILD METADATA: app_name={} build_commit={}",
+                                        name, commit
+                                    ))
+                                    .await;
+                            }
+                            _ => {
+                                logger
+                                    .log(&format!(
+                                        "TARGET BUILD METADATA probe returned incomplete or invalid metadata for '{}'",
+                                        app.name
+                                    ))
+                                    .await;
+                            }
+                        }
                     }
                     Err(error) => {
                         logger
