@@ -56,13 +56,21 @@ pub fn process_session_id() -> &'static str {
             .unwrap_or_else(|_| std::time::Duration::ZERO)
             .as_nanos();
         let sequence = SESSION_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        format!("{:032x}-{:08x}-{:016x}", timestamp, std::process::id(), sequence)
+        format!(
+            "{:032x}-{:08x}-{:016x}",
+            timestamp,
+            std::process::id(),
+            sequence
+        )
     })
 }
 
 pub fn log_session_metadata(app_name: &str) -> LogSessionMetadata {
     LogSessionMetadata {
-        app_name: match app_name { "task_csv_analysis" => "tasker".to_string(), other => other.to_string() },
+        app_name: match app_name {
+            "task_csv_analysis" => "tasker".to_string(),
+            other => other.to_string(),
+        },
         build: build_metadata(),
         process_id: std::process::id(),
         session_id: process_session_id().to_string(),
