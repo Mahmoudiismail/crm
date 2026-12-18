@@ -389,7 +389,7 @@ pub(crate) fn render_task_form(
         "<div class='max-w-4xl mx-auto space-y-5'>\
             <div><a class='text-sm font-semibold text-emerald-700' href='/'>Back to dashboard</a><h1 class='text-3xl font-bold text-gray-900 mt-3'>{title}</h1></div>\
             {error_html}\
-            <form class='bg-white border border-gray-200 rounded shadow-sm p-5 space-y-5' method='post' action='{action}' @input="window.schedulePreviewUpdate()" @change="window.schedulePreviewUpdate()" @submit.prevent="if (window.runnerFormSubmit($event)) $el.submit()">\
+            <form class='bg-white border border-gray-200 rounded shadow-sm p-5 space-y-5' method='post' action='{action}' @input='window.schedulePreviewUpdate()' @change='window.schedulePreviewUpdate()' @submit.prevent='if (window.runnerFormSubmit($event)) $el.submit()'>\
                 <div class='grid md:grid-cols-2 gap-4'>\
                     {id_field}\
                     {name_field}\
@@ -408,7 +408,7 @@ pub(crate) fn render_task_form(
                 <div class='mb-4'>\
                     <div class='flex items-center justify-between mb-2'>\
                         <h3 class='text-lg font-semibold text-gray-800'>Steps</h3>\
-                        <button type='button' id='add-step-btn' @click="window.addRunnerStep('steps-container', false)" class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add step</button>\
+                        <button type='button' id='add-step-btn' @click='window.addRunnerStep(`steps-container`, false)' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add step</button>\
                     </div>\
                     <div id='steps-container' class='space-y-4'></div>\
                     <input type='hidden' id='steps-hidden' name='steps' value='{steps_val}'>\
@@ -416,7 +416,7 @@ pub(crate) fn render_task_form(
                 <div class='mb-4 p-4 border border-gray-200 bg-gray-50 rounded'>\
                     <div class='flex items-center justify-between mb-2'>\
                         <h3 class='text-lg font-semibold text-gray-800'>Post Run Steps</h3>\
-                        <button type='button' id='add-post-run-step-btn' @click="window.addRunnerStep('post-run-steps-container', true)" class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add post run step</button>\
+                        <button type='button' id='add-post-run-step-btn' @click='window.addRunnerStep(`post-run-steps-container`, true)' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add post run step</button>\
                     </div>\
                     <p class='text-xs text-gray-500 mb-4'>These steps execute only if the main pipeline succeeds.</p>\
                     <div id='post-run-steps-container' class='space-y-4'></div>\
@@ -458,9 +458,9 @@ pub(crate) fn schedule_editor_html(
         "<div class='space-y-3'>\
             <div class='flex items-center justify-between'>\
                 <span class='text-sm font-semibold text-gray-800'>Schedules</span>\
-                <button type='button' id='add-schedule-row' @click="window.addRunnerScheduleRow()" class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add schedule</button>\
+                <button type='button' id='add-schedule-row' @click='window.addRunnerScheduleRow()' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add schedule</button>\
             </div>\
-            <div id='schedule-rows' class='space-y-3' data-profiles='{}' @click="window.handleRunnerScheduleClick($event)" @change="window.handleRunnerScheduleChange($event)">{}</div>\
+            <div id='schedule-rows' class='space-y-3' data-profiles='{}' @click='window.handleRunnerScheduleClick($event)' @change='window.handleRunnerScheduleChange($event)'>{}</div>\
             <input type='hidden' id='schedules-hidden' name='schedules' value=''>\
             <p class='text-xs text-gray-500'>Select one or more schedules. Supports: Interval, Once, Daily at specific times, Weekly on day, or Monthly on day.</p>\
         </div>",
