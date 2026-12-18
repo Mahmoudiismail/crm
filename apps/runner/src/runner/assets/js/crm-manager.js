@@ -21,6 +21,7 @@ window.crmManager = function () {
         wxccEditForm: { user_id: "", site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "", contact_center_enabled: false, agent_capabilities_enabled: false, supervisor_capabilities_enabled: false },
         licenseUserEmail: "",
         selectedLicenseIds: [],
+        licenseResultText: "",
         operationBusy: false,
         operationError: "",
         createForm: { full_name: "", email: "" },
@@ -165,6 +166,7 @@ window.crmManager = function () {
             this.operationError = "";
             this.licenseUserEmail = this.userEmail(user);
             this.selectedLicenseIds = [];
+            this.licenseResultText = "";
             this.licenseOpen = true;
         },
 
@@ -177,10 +179,11 @@ window.crmManager = function () {
                     license_ids: this.selectedLicenseIds,
                 });
                 await this.refresh();
+                this.licenseResultText = JSON.stringify(result.response || {}, null, 2);
                 this.error = result.partial_success
                     ? "Webex license assignment partially succeeded (HTTP 206). Review the response and verify the user's licenses."
                     : "Webex license assignment request accepted. Verify the user's licenses in the refreshed user record.";
-                this.licenseOpen = false;
+                this.licenseOpen = Boolean(result.partial_success);
             } catch (error) {
                 this.operationError = error.message || "Webex license assignment failed";
             } finally {
