@@ -633,7 +633,8 @@
               contentDiv.setAttribute("@input", "window.handleRunnerAppInput($event.target)");
               window.handleRunnerAppInput = function (element) {
                   const container = element?.closest(".action-content");
-                  if (!container) return;
+                  if (!container || element.closest(".app-dynamic-inputs") ||
+                      element.matches(".app-start-date-arg, .app-end-date-arg")) return;
                   if (element.matches(".app-start-date-mode")) {
                       const fixed = container.querySelector(".app-start-date-fixed");
                       const dynamic = container.querySelector(".app-start-date-dyn");
