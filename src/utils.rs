@@ -289,9 +289,7 @@ where
     {
         eprintln!(
             "[app={} commit={}] Warning: Failed to initialize logging: {}",
-            app_name,
-            BUILD_COMMIT_SHA,
-            e
+            app_name, BUILD_COMMIT_SHA, e
         );
     }
     Ok(guard)
