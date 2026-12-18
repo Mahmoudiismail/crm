@@ -1081,6 +1081,90 @@ pub(crate) async fn handle_apps_delete(
     }
 }
 
+fn is_crm_backend_app(app: &RegisteredApp) -> bool {
+    let executable_name = std::path::Path::new(&app.executable_path)
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or_default();
+    app.id.eq_ignore_ascii_case("crm")
+        || app.name.eq_ignore_ascii_case("CRM One-Shot Fetcher")
+        || executable_name.eq_ignore_ascii_case("crm")
+        || executable_name.eq_ignore_ascii_case("crm.exe")
+}
+
+pub(crate) async fn handle_api_crm_users(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    let cfg = load_runner_config(handle).await?;
+    let Some(app) = cfg.registered_apps.iter().find(|app| is_crm_backend_app(app)) else {
+        return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "crm_backend_not_registered", "message": "Register crm.exe in Runner Applications first."}
+        }).to_string()));
+    };
+    if app.executable_path.trim().is_empty() {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "crm_executable_missing", "message": "The registered CRM executable path is empty."}
+        }).to_string()));
+    }
+
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let config_path = if app.config_path.trim().is_empty() {
+        None
+    } else {
+        Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
+    };
+    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(1);
+    let request_id = format!(
+        "runner-crm-{}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
+        REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    let request = crm_tool::process_contract::ProcessRequest {
+        protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
+        request_id,
+        operation: "crm-users-list".to_string(),
+        payload: serde_json::json!({}),
+    };
+
+    let response = match crate::runner::engine::backend_process::run_backend_process(
+        &executable,
+        &request,
+        std::time::Duration::from_secs(180),
+        config_path.as_deref(),
+    ).await {
+        Ok(response) => response,
+        Err(error) => {
+            let status = if error.code == "backend_timeout" { 504 } else { 502 };
+            return Ok((status, "application/json", serde_json::json!({
+                "success": false,
+                "outcome_unknown": error.outcome_unknown,
+                "error": {"code": error.code, "message": error.message}
+            }).to_string()));
+        }
+    };
+
+    if !response.ok {
+        let error = response.error.unwrap();
+        return Ok((502, "application/json", serde_json::json!({
+            "success": false,
+            "outcome_unknown": false,
+            "error": {"code": error.code, "message": error.message}
+        }).to_string()));
+    }
+
+    let data = response.data.unwrap_or_else(|| serde_json::json!({}));
+    Ok((200, "application/json", serde_json::json!({
+        "success": true,
+        "data": data
+    }).to_string()))
+}
+
 pub(crate) async fn handle_api_apps_list(
     handle: &RunnerHandle,
 ) -> Result<(u16, &'static str, String)> {
