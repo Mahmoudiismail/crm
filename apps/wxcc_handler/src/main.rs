@@ -147,6 +147,32 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
     let request = crm_tool::process_contract::read_request(std::io::stdin().lock())
         .context("Invalid WXCC process request")?;
     let response = match request.operation.as_str() {
+        "webex-licenses-list"
+            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+        {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::collect_webex_licenses(&config_path, config).await
+            }.await;
+            match result {
+                Ok(licenses) => crm_tool::process_contract::ProcessResponse::success(
+                    request.request_id, licenses
+                ),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id,
+                    "operation_failed",
+                    "Webex organization license inventory could not be collected",
+                ),
+            }
+        }
+        "webex-licenses-list" => crm_tool::process_contract::ProcessResponse::failure(
+            request.request_id,
+            "invalid_payload",
+            "webex-licenses-list does not accept payload fields",
+        ),
+
 
         "webex-org-users-list"
             if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
