@@ -135,7 +135,7 @@ pub(crate) fn render_task_groups_page(cfg: &RunnerConfig) -> String {
                     <td class='px-4 py-3 whitespace-nowrap text-sm'>
                         <a class='text-blue-600 hover:text-blue-800 mr-3' href='/groups/preview/{}'>Preview</a>
                         <form class='inline' method='POST' action='/groups/run/{}'><button class='text-emerald-600 hover:text-emerald-800 mr-3' type='submit'>Run</button></form>
-                        <form class='inline' method='POST' action='/groups/delete/{}' onsubmit='return confirm(\"Delete this group?\")'><button class='text-red-600 hover:text-red-800' type='submit'>Delete</button></form>
+                        <form class='inline' method='POST' action='/groups/delete/{}' @submit.prevent="if (window.confirm('Delete this group?')) $el.submit()"><button class='text-red-600 hover:text-red-800' type='submit'>Delete</button></form>
                     </td>
                 </tr>",
                 escape_html(&group.name), escape_html(&group.id),
@@ -1050,7 +1050,7 @@ pub(crate) fn render_apps_page(apps: &[crate::runner::config::RegisteredApp]) ->
                     <td class='px-6 py-4 whitespace-nowrap text-xs font-mono text-gray-500'>{}</td>
                     <td class='px-6 py-4 whitespace-nowrap text-sm font-medium'>
                         <a href='/apps/edit/{}' class='text-emerald-600 hover:text-emerald-900 mr-4 inline-flex items-center'>{} Edit</a>
-                        <a href='/apps/delete/{}' class='text-red-600 hover:text-red-900 inline-flex items-center'>{} Delete</a>
+                        <form method='POST' action='/apps/delete/{}' class='inline' @submit.prevent="if (window.confirm('Delete this app?')) $el.submit()"><button type='submit' class='text-red-600 hover:text-red-900 inline-flex items-center'>{} Delete</button></form>
                         {}
                     </td>
                 </tr>",
