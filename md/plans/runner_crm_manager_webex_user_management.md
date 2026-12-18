@@ -130,3 +130,16 @@ Add a dedicated backend process mode to each owning executable rather than chang
 - Administrative scopes require an authorizing user with the corresponding organization administrator role; adding a scope does not elevate the user's role.
 - The current WXCC Handler config stores an explicit scope list, so the exact scopes needed by SCIM, license inventory/assignment, and Contact Center provisioning must be verified and surfaced in configuration guidance before the OAuth integration is changed. Do not silently broaden scopes or assume the existing token has them.
 - Webex documentation also warns that Directory Connector-synchronized accounts have restrictions on create/delete and user attribute updates through the legacy People API. The final operation behavior must account for directory-synchronized tenants and report unsupported mutations rather than retrying blindly.
+
+### Phase 2 progress — CRM read-only inventory slice
+
+Implemented on the existing feature branch:
+
+- Added public `gui_fetcher::list_crm_users`, reusing the current paginated CRM `users` and `task/ticket/agent-profile` endpoints, Cognito token refresh behavior, and user/profile merge logic.
+- Refactored the existing GUI Users report path to call the same helper, avoiding two implementations of the same inventory query.
+- Added hidden `crm.exe --process-request` mode. It reads the shared version-1 request envelope from stdin and emits one structured response to stdout.
+- Added the allowlisted `crm-users-list` operation. It loads the configured CRM settings, requires GUI API mode, authenticates through the existing Cognito implementation, persists authentication refreshes, and returns the merged user inventory plus count.
+- The operation currently accepts an empty payload only. Unknown operations and non-empty payloads return stable structured errors. Runtime failures return a safe generic message; no credentials or raw API response bodies are included in the response.
+- Existing report CLI and `--manifest` paths are preserved.
+
+Not yet implemented: Runner's stdin/stdout transport, response/output caps and timeout enforcement; CRM create/update/status mutations; WXCC/Webex process mode; UI; CI verification. No tests have been run for these commits yet. CRM user inventory implementation remains source-level only until GitHub Actions compiles and executes the test suite.
