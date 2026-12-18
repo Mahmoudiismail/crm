@@ -872,18 +872,22 @@
       `;
 
     const selectEl = document.getElementById(`${idPrefix}-select`);
-    selectEl.addEventListener("change", function () {
-      if (idHidden) {
-          idHidden.value = this.value;
-      }
-      if (this.value) {
-        if (argsHidden) argsHidden.value = "{}"; // Reset args when app changes
-        loadAppManifest(this.value, dynamicInputs, argsHidden, idPrefix);
+    selectEl.setAttribute("@change", "window.handleRunnerAppSelection($el)");
+    selectEl.__handleSelection = function () {
+      if (idHidden) idHidden.value = selectEl.value;
+      if (selectEl.value) {
+        if (argsHidden) argsHidden.value = "{}";
+        loadAppManifest(selectEl.value, dynamicInputs, argsHidden, idPrefix);
       } else {
         if (dynamicInputs) dynamicInputs.innerHTML = "";
         if (argsHidden) argsHidden.value = "{}";
       }
-    });
+    };
+    window.handleRunnerAppSelection = function (element) {
+      if (element && typeof element.__handleSelection === "function") {
+        element.__handleSelection();
+      }
+    };
 
     if (selectedId) {
       // Use requestAnimationFrame to ensure the modal/DOM updates are processed
