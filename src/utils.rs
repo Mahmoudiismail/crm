@@ -1403,6 +1403,19 @@ mod reopen_log_file_tests {
     }
 
     #[test]
+    fn rolling_writer_prepends_metadata_before_first_event() {
+        let mut writer = super::SessionHeaderWriter::new(Vec::new(), "crm");
+        writer.write_all(b"first event\\n").unwrap();
+        writer.write_all(b"second event\\n").unwrap();
+        let contents = String::from_utf8(writer.inner).unwrap();
+        let header_position = contents.find("LOG SESSION START").unwrap();
+        let event_position = contents.find("first event").unwrap();
+        assert!(header_position < event_position);
+        assert_eq!(contents.matches("LOG SESSION START").count(), 1);
+        assert!(contents.contains("build_commit"));
+    }
+
+    #[test]
     fn tasker_log_filename_uses_tasker_application_identity() {
         let header = super::log_metadata_header("task_csv_analysis");
         assert!(header.contains("app_name       = tasker"));
