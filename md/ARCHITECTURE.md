@@ -86,5 +86,6 @@ CRM exposes the initial read-only `crm-users-list` operation through its hidden 
 - CRM currently exposes the read-only `crm-users-list` operation through `crm.exe --process-request`.
 - WXCC Handler currently exposes `wxcc-inventory` for Contact Center sites, teams, skill profiles, users, and queues, and `webex-org-users-list` for the separate organization-wide SCIM directory.
 - The SCIM operation requires the exact `Identity:SCIM` scope to be configured and authorized in WXCC Handler. Existing scopes are not silently changed; users must explicitly update OAuth configuration and authorize again when required.
-- Runner routes: `GET /api/crm/users`, `GET /api/wxcc/inventory`, and `GET /api/webex/users`. All three resolve the registered owning executable and its config path.
+- Runner routes: `GET /api/crm/users`, `GET /api/wxcc/inventory`, `GET /api/webex/users`, and `GET /api/webex/licenses`. All four resolve the registered owning executable and its config path.
+- Webex license catalog reads use `GET /v1/licenses` and require `spark-admin:licenses_read` plus the appropriate organization administrator permission.
 - CRM user mutations, Webex license assignment, and WxCC user provisioning/status mutations remain unavailable until their exact API contracts, OAuth scopes, tenant permissions, and safe retry behavior are implemented and tested. The UI must not imply these operations are supported.
