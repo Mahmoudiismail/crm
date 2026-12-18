@@ -1497,24 +1497,72 @@ pub(crate) fn render_crm_manager_page() -> String {
     </section>
   </div>
 
+
   <div x-cloak x-show="createOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="createOpen=false">
-    <section role="dialog" aria-modal="true" aria-labelledby="create-webex-title" class="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl">
+    <section role="dialog" aria-modal="true" aria-labelledby="create-webex-title" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
       <div class="flex items-center justify-between">
         <h3 id="create-webex-title" class="text-lg font-semibold text-gray-900">Create Webex Organization User</h3>
         <button type="button" @click="createOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
       </div>
-      <p class="mt-2 text-sm text-gray-500">Creates the Webex organization identity through SCIM. WxCC Agent provisioning and license assignment are separate steps.</p>
+      <p class="mt-2 text-sm text-gray-500">Create the identity, optionally assign licenses, then provision its Contact Center agent after the license synchronization completes.</p>
       <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <ol x-show="operationSteps.length" class="mt-3 space-y-1 rounded border border-gray-200 bg-gray-50 p-3 text-xs">
+        <template x-for="(step,index) in operationSteps" :key="index">
+          <li class="flex justify-between gap-3"><span x-text="step.label"></span><span class="font-semibold" :class="step.status==='success'?'text-emerald-700':(step.status==='pending'?'text-amber-700':'text-red-700')" x-text="step.status"></span></li>
+        </template>
+      </ol>
+      <pre x-show="licenseResultText" x-text="licenseResultText" class="mt-3 max-h-36 overflow-auto rounded bg-gray-50 p-2 text-xs text-gray-700"></pre>
       <form class="mt-4 space-y-4" @submit.prevent="createWebexUser()">
-        <label class="block text-sm font-medium text-gray-700">Full name
-          <input required x-model.trim="createForm.full_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
-        </label>
-        <label class="block text-sm font-medium text-gray-700">Email
-          <input required type="email" x-model.trim="createForm.email" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
-        </label>
-        <div class="flex justify-end gap-2">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label class="block text-sm font-medium text-gray-700">Full name
+            <input required x-model.trim="createForm.full_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+          </label>
+          <label class="block text-sm font-medium text-gray-700">Email
+            <input required type="email" x-model.trim="createForm.email" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+          </label>
+        </div>
+        <div class="rounded border border-gray-200 p-3">
+          <label class="flex items-center gap-2 text-sm font-medium text-gray-800">
+            <input type="checkbox" x-model="createForm.assign_licenses">
+            Assign selected Webex licenses
+          </label>
+          <div x-show="createForm.assign_licenses || createForm.provision_wxcc" class="mt-3 max-h-40 space-y-2 overflow-y-auto">
+            <template x-for="license in webexLicenses" :key="license.id">
+              <label class="flex items-start gap-2 text-sm">
+                <input type="checkbox" :value="license.id" x-model="createForm.license_ids" class="mt-1">
+                <span><span x-text="license.name || license.displayName || license.id"></span><span class="ml-2 text-xs text-gray-500" x-text="license.id"></span></span>
+              </label>
+            </template>
+            <p x-show="webexLicenses.length===0" class="text-xs text-gray-500">No licenses available; confirm licenses_read authorization.</p>
+          </div>
+        </div>
+        <div class="rounded border border-gray-200 p-3">
+          <label class="flex items-center gap-2 text-sm font-medium text-gray-800">
+            <input type="checkbox" x-model="createForm.provision_wxcc" @change="if(createForm.provision_wxcc) createForm.assign_licenses=true">
+            Provision as a WxCC Agent after license assignment
+          </label>
+          <div x-show="createForm.provision_wxcc" class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label class="block text-sm text-gray-700">Site
+              <select x-model="createForm.site_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"><option value="">Select site</option><template x-for="site in wxccSites" :key="site.id"><option :value="site.id" x-text="site.name || site.id"></option></template></select>
+            </label>
+            <label class="block text-sm text-gray-700">Skill Profile
+              <select x-model="createForm.skill_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"><option value="">Select skill profile</option><template x-for="profile in wxccSkillProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+            </label>
+            <label class="block text-sm text-gray-700">Desktop / Agent Profile
+              <select x-model="createForm.agent_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"><option value="">Select desktop profile</option><template x-for="profile in wxccAgentProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+            </label>
+            <label class="block text-sm text-gray-700">Multimedia Profile
+              <select x-model="createForm.multimedia_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"><option value="">Select multimedia profile</option><template x-for="profile in wxccMultimediaProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template></select>
+            </label>
+            <label class="block text-sm text-gray-700 sm:col-span-2">Teams
+              <select multiple x-model="createForm.team_ids" class="mt-1 min-h-24 w-full rounded-md border border-gray-300 px-3 py-2"><template x-for="team in wxccTeams" :key="team.id"><option :value="team.id" x-text="team.name || team.id"></option></template></select>
+            </label>
+          </div>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" x-show="pendingWxccProvision" @click="checkWxccSync()" :disabled="operationBusy" class="rounded-md border border-amber-300 px-4 py-2 text-sm text-amber-800 disabled:opacity-50">Check WxCC Sync</button>
           <button type="button" @click="createOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
-          <button type="submit" :disabled="operationBusy" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Creating…' : 'Create User'"></button>
+          <button type="submit" :disabled="operationBusy" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Processing…' : 'Create / Provision'"></button>
         </div>
       </form>
     </section>
