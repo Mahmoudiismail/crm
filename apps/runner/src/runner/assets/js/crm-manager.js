@@ -103,7 +103,10 @@ window.crmManager = function () {
         },
 
         userName(user) {
-            const name = user.displayName || user.name ||
+            const scimName = user.name && typeof user.name === "object"
+                ? [user.name.givenName, user.name.familyName].filter(Boolean).join(" ")
+                : user.name;
+            const name = user.displayName || scimName ||
                 [user.firstName || user.givenName, user.lastName || user.familyName]
                     .filter(Boolean).join(" ");
             return name || user.userName || user.email || "—";
@@ -437,7 +440,7 @@ window.crmManager = function () {
                         multimedia_profile_id: this.createForm.multimedia_profile_id,
                     };
                     let provisioned = false;
-                    for (let attempt = 0; attempt < 3 && !provisioned; attempt += 1) {
+                    for (let attempt = 0; attempt < 4 && !provisioned; attempt += 1) {
                         if (attempt > 0) await new Promise((resolve) => window.setTimeout(resolve, 10000));
                         provisioned = await this.applyWxccProvision(this.pendingWxccProvision);
                     }
