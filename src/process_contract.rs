@@ -48,7 +48,12 @@ impl ProcessRequest {
             || !self
                 .operation
                 .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
+                .all(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || byte == b'-'
+                        || byte == b'_'
+                })
         {
             return Err(ProtocolError::new(
                 "invalid_operation",
@@ -182,8 +187,9 @@ pub fn write_response<W: Write>(
     mut writer: W,
     response: &ProcessResponse,
 ) -> Result<(), ProtocolError> {
-    serde_json::to_writer(&mut writer, response)
-        .map_err(|_| ProtocolError::new("response_write_failed", "Could not serialize process response"))?;
+    serde_json::to_writer(&mut writer, response).map_err(|_| {
+        ProtocolError::new("response_write_failed", "Could not serialize process response")
+    })?;
     writer
         .write_all(b"\n")
         .map_err(|_| ProtocolError::new("response_write_failed", "Could not finish process response"))
@@ -214,16 +220,25 @@ mod tests {
 
     #[test]
     fn rejects_malformed_and_multiple_json_documents() {
-        assert_eq!(read_request(b"{".as_slice()).unwrap_err().code, "malformed_json");
+        assert_eq!(
+            read_request(b"{".as_slice()).unwrap_err().code,
+            "malformed_json"
+        );
         let mut bytes = request_json();
         bytes.extend_from_slice(br#" {"extra":true}"#);
-        assert_eq!(read_request(bytes.as_slice()).unwrap_err().code, "malformed_json");
+        assert_eq!(
+            read_request(bytes.as_slice()).unwrap_err().code,
+            "malformed_json"
+        );
     }
 
     #[test]
     fn rejects_oversized_request() {
         let bytes = vec![b' '; MAX_REQUEST_BYTES + 1];
-        assert_eq!(read_request(bytes.as_slice()).unwrap_err().code, "request_too_large");
+        assert_eq!(
+            read_request(bytes.as_slice()).unwrap_err().code,
+            "request_too_large"
+        );
     }
 
     #[test]
