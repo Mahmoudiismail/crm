@@ -2,55 +2,148 @@ use crate::manifest::AppManifest;
 use anyhow::{Context, Result};
 use serde::{de::DeserializeOwned, Serialize};
 use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    OnceLock,
+};
+use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, Layer};
 
-const BUILD_VERSION: &str = env!("GIT_COMMIT_SHA");
+const BUILD_COMMIT_SHA: &str = env!("GIT_COMMIT_SHA");
+const BUILD_TIME_UTC: &str = env!("BUILD_TIME_UTC");
+const BUILD_PROFILE: &str = env!("BUILD_PROFILE");
+const BUILD_TARGET: &str = env!("BUILD_TARGET");
+const BUILD_DIRTY: &str = env!("BUILD_DIRTY");
+
+static PROCESS_SESSION_ID: OnceLock<String> = OnceLock::new();
+static SESSION_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// Immutable compile-time build identity shared by every executable using crm_tool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BuildMetadata {
+    pub commit_sha: &'static str,
+    pub build_time_utc: &'static str,
+    pub profile: &'static str,
+    pub target: &'static str,
+    pub dirty: &'static str,
+}
+
+/// Runtime identity for one operating-system process.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LogSessionMetadata {
+    pub app_name: String,
+    pub build: BuildMetadata,
+    pub process_id: u32,
+    pub session_id: String,
+    pub log_start_utc: String,
+}
+
+pub fn build_metadata() -> BuildMetadata {
+    BuildMetadata {
+        commit_sha: BUILD_COMMIT_SHA,
+        build_time_utc: BUILD_TIME_UTC,
+        profile: BUILD_PROFILE,
+        target: BUILD_TARGET,
+        dirty: BUILD_DIRTY,
+    }
+}
+
+/// Returns a stable, process-unique session identifier, generated once per process.
+pub fn process_session_id() -> &'static str {
+    PROCESS_SESSION_ID.get_or_init(|| {
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_else(|_| std::time::Duration::ZERO)
+            .as_nanos();
+        let sequence = SESSION_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        format!("{:032x}-{:08x}-{:016x}", timestamp, std::process::id(), sequence)
+    })
+}
+
+pub fn log_session_metadata(app_name: &str) -> LogSessionMetadata {
+    LogSessionMetadata {
+        app_name: app_name.to_string(),
+        build: build_metadata(),
+        process_id: std::process::id(),
+        session_id: process_session_id().to_string(),
+        log_start_utc: chrono::Utc::now().to_rfc3339(),
+    }
+}
+
+/// Formats a delimited header suitable for the beginning of every application log session.
+pub fn log_metadata_header(app_name: &str) -> String {
+    let metadata = log_session_metadata(app_name);
+    format!(
+        "============================================================\n\
+         LOG SESSION START\n\
+         app_name       = {}\n\
+         build_commit   = {}\n\
+         build_time_utc = {}\n\
+         build_profile  = {}\n\
+         build_target   = {}\n\
+         build_dirty    = {}\n\
+         process_id     = {}\n\
+         session_id     = {}\n\
+         log_start_utc  = {}\n\
+         ============================================================\n",
+        metadata.app_name,
+        metadata.build.commit_sha,
+        metadata.build.build_time_utc,
+        metadata.build.profile,
+        metadata.build.target,
+        metadata.build.dirty,
+        metadata.process_id,
+        metadata.session_id,
+        metadata.log_start_utc,
+    )
+}
 
 #[derive(Clone, Copy, Debug)]
-struct BuildVersionTimer;
+struct BuildMetadataTimer {
+    app_name: &'static str,
+}
 
-impl tracing_subscriber::fmt::time::FormatTime for BuildVersionTimer {
+impl tracing_subscriber::fmt::time::FormatTime for BuildMetadataTimer {
     fn format_time(
         &self,
         writer: &mut tracing_subscriber::fmt::format::Writer<'_>,
     ) -> std::fmt::Result {
         write!(
             writer,
-            "[{}] {}",
-            BUILD_VERSION,
-            chrono::Local::now().to_rfc3339()
+            "[app={} commit={} session={}] {}",
+            self.app_name,
+            BUILD_COMMIT_SHA,
+            process_session_id(),
+            chrono::Utc::now().to_rfc3339()
         )
     }
 }
-use std::path::{Path, PathBuf};
-use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, Layer};
 
-/// Resolves the absolute path to the directory containing the currently running executable.
-///
-/// Provides a robust anchor for resolving relative paths for configs, logs, and downloads
-/// regardless of the current working directory from which the app was launched.
-///
-/// # Errors
-/// Returns an error if the executable path cannot be determined or if it lacks a parent directory.
-pub fn executable_dir() -> Result<PathBuf> {
-    let exe_path = std::env::current_exe().context("Failed to get current executable path")?;
-    let parent = exe_path
-        .parent()
-        .context("Executable path has no parent directory")?;
-    Ok(parent.to_path_buf())
+/// Writes a session header exactly once before the first event in a new log file.
+struct SessionHeaderWriter<W> {
+    inner: W,
+    header: Option<Vec<u8>>,
 }
 
-/// Resolve relative paths against the running executable's directory.
-/// Absolute paths are returned unchanged; if the executable directory cannot
-/// be determined, the original relative path is preserved.
-pub fn resolve_relative_to_exe_dir(path: &str) -> PathBuf {
-    let path = PathBuf::from(path);
-    if path.is_absolute() {
-        return path;
+impl<W> SessionHeaderWriter<W> {
+    fn new(inner: W, app_name: &str) -> Self {
+        Self {
+            inner,
+            header: Some(log_metadata_header(app_name).into_bytes()),
+        }
+    }
+}
+
+impl<W: Write> Write for SessionHeaderWriter<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if let Some(header) = self.header.take() {
+            self.inner.write_all(&header)?;
+        }
+        self.inner.write(bytes)
     }
 
-    match executable_dir() {
-        Ok(exe_dir) => exe_dir.join(path),
-        Err(_) => path,
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
     }
 }
 
@@ -58,6 +151,7 @@ pub fn resolve_relative_to_exe_dir(path: &str) -> PathBuf {
 struct ReopenLogFile {
     path: PathBuf,
     file: Option<std::fs::File>,
+    metadata_header: String,
     recovery_header: String,
 }
 
@@ -70,12 +164,13 @@ impl ReopenLogFile {
             .create(true)
             .append(true)
             .open(&self.path)?;
+        file.write_all(self.metadata_header.as_bytes())?;
         if !self.recovery_header.is_empty() {
-            let now = chrono::Local::now().to_rfc3339();
+            let now = chrono::Utc::now().to_rfc3339();
             writeln!(
                 file,
-                "[{}] [{}] RUNNER CONFIG SNAPSHOT (sensitive values redacted):",
-                BUILD_VERSION, now
+                "[{}] RUNNER CONFIG SNAPSHOT (sensitive values redacted):",
+                now
             )?;
             file.write_all(self.recovery_header.as_bytes())?;
             file.write_all(b"\n")?;
@@ -108,9 +203,6 @@ impl Write for ReopenLogFile {
 }
 
 /// Initializes the global tracing subscriber with independent stdout and file levels.
-///
-/// The file is reopened when its configured path disappears. The returned guard must
-/// be held for the duration of the program so queued log events are flushed.
 pub fn setup_logging_with_levels(
     app_name: &str,
     stdout_level: tracing_subscriber::filter::LevelFilter,
@@ -119,11 +211,16 @@ pub fn setup_logging_with_levels(
     let log_dir =
         executable_dir().context("Could not determine executable directory for logging")?;
     let file_appender = tracing_appender::rolling::never(&log_dir, format!("{}.log", app_name));
-    setup_logging_with_writer(app_name, stdout_level, file_level, file_appender)
+    setup_logging_with_writer(
+        app_name,
+        stdout_level,
+        file_level,
+        SessionHeaderWriter::new(file_appender, app_name),
+    )
 }
 
 /// Like `setup_logging_with_levels`, but recreates the log file if it is moved/deleted
-/// and repeats the supplied header whenever the file is opened.
+/// and writes a fresh session header whenever the file is reopened.
 pub fn setup_logging_with_levels_and_header(
     app_name: &str,
     stdout_level: tracing_subscriber::filter::LevelFilter,
@@ -135,6 +232,7 @@ pub fn setup_logging_with_levels_and_header(
     let file_appender = ReopenLogFile {
         path: log_dir.join(format!("{}.log", app_name)),
         file: None,
+        metadata_header: log_metadata_header(app_name),
         recovery_header: recovery_header.to_string(),
     };
     setup_logging_with_writer(app_name, stdout_level, file_level, file_appender)
@@ -150,8 +248,19 @@ where
     W: Write + Send + 'static,
 {
     let (non_blocking_file, guard) = tracing_appender::non_blocking(file_writer);
+    let timer = BuildMetadataTimer {
+        app_name: match app_name {
+            "runner" => "runner",
+            "crm" => "crm",
+            "tasker" => "tasker",
+            "yasweb" => "yasweb",
+            "wxcc_handler" => "wxcc_handler",
+            "crm_updater" => "crm_updater",
+            _ => "application",
+        },
+    };
     let file_layer = fmt::layer()
-        .with_timer(BuildVersionTimer)
+        .with_timer(timer)
         .with_writer(non_blocking_file)
         .with_ansi(false)
         .with_target(true)
@@ -159,7 +268,7 @@ where
         .with_filter(file_level);
 
     let stdout_layer = fmt::layer()
-        .with_timer(BuildVersionTimer)
+        .with_timer(timer)
         .with_writer(std::io::stdout)
         .with_target(true)
         .with_thread_ids(true)
@@ -171,8 +280,11 @@ where
         .try_init()
     {
         eprintln!(
-            "[{}] Warning: Failed to initialize logging for {}: {}",
-            BUILD_VERSION, app_name, e
+            "[app={} commit={} session={}] Warning: Failed to initialize logging: {}",
+            app_name,
+            BUILD_COMMIT_SHA,
+            process_session_id(),
+            e
         );
     }
     Ok(guard)
