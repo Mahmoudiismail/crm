@@ -109,21 +109,18 @@ impl TaskLoggerInner {
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create log file: {}", e))?;
 
+        let metadata_header = crm_tool::utils::log_metadata_header("runner");
+        file.write_all(metadata_header.as_bytes()).await?;
         let lines = vec![
-            format!(
-                "[{}] ==================================================\n",
-                now.to_rfc3339()
-            ),
+            format!("[{}] task_id = {}\n", now.to_rfc3339(), self.task_id),
+            format!("[{}] task_name = {}\n", now.to_rfc3339(), self.task_name),
             format!(
                 "[{}] TASK INITIATED: {} (ID: {})\n",
                 now.to_rfc3339(),
                 self.task_name,
                 self.task_id
             ),
-            format!(
-                "[{}] ==================================================\n",
-                now.to_rfc3339()
-            ),
+            format!("[{}] ==================================================\n", now.to_rfc3339()),
         ];
 
         for line in lines {
