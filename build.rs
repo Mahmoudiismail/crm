@@ -31,12 +31,16 @@ fn main() {
         println!("cargo:rerun-if-env-changed={key}");
     }
 
-    let commit_sha = std::env::var("GITHUB_SHA")
-        .ok()
-        .map(|value| value.trim().to_ascii_lowercase())
+    // The checked-out HEAD is authoritative: GITHUB_SHA can be a synthetic
+    // merge commit in pull-request workflows that explicitly check out the PR head.
+    let commit_sha = command_output("git", &["rev-parse", "HEAD"])
         .filter(|value| valid_commit_sha(value))
-        .or_else(|| command_output("git", &["rev-parse", "HEAD"]))
-        .filter(|value| valid_commit_sha(value))
+        .or_else(|| {
+            std::env::var("GITHUB_SHA")
+                .ok()
+                .map(|value| value.trim().to_ascii_lowercase())
+                .filter(|value| valid_commit_sha(value))
+        })
         .unwrap_or_else(|| {
             panic!(
                 "Cannot determine a valid full Git commit SHA. Build from a Git checkout or set GITHUB_SHA to a full 40/64-character hexadecimal commit."
