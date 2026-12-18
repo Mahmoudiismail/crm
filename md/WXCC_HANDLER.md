@@ -120,7 +120,7 @@ The current integration scope set shown in the deployment configuration is suppo
 | `cjp:config_write` | WxCC user assignment updates, including Site, Team, Skill Profile, Agent Profile, Multimedia Profile, and Contact Center capability flags. |
 | `identity:people_read` | Read all Webex organization users through SCIM 2.0. |
 | `identity:people_rw` | Create, update, activate, and deactivate Webex organization users through SCIM 2.0; also permits SCIM reads. |
-| `spark-admin:people_read` | Organization people read permission retained for the supported Webex Admin user/license workflows. |
+| `spark-admin:people_read` | Granted for Webex Admin People API read access; the Manager's organization-wide user inventory currently uses SCIM with `identity:people_read` / `identity:people_rw` instead. |
 | `spark-admin:people_write` | Required for Webex user license assignment through the Licenses API; paired with `spark-admin:licenses_read` to validate selected license IDs. |
 | `spark-admin:licenses_read` | Read the organization license catalog and validate license IDs before assignment. |
 | `spark-admin:locations_read` | Read the current Webex Locations catalog through `GET /v1/locations`. |
