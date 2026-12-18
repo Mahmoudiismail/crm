@@ -2,9 +2,9 @@ use anyhow::Result;
 use clap::Parser;
 use crm_app::crm;
 use crm_tool::manifest::{AppArg, AppManifest, ArgType};
+use crm_tool::process_contract::{read_request, write_response, ProcessResponse};
 use crm_tool::utils::{executable_dir, parse_log_level, setup_logging_with_levels};
 use tracing::info;
-use crm_tool::process_contract::{read_request, write_response, ProcessResponse};
 
 #[derive(Parser)]
 #[command(name = "crm", about = "CRM One-Shot Fetcher")]
@@ -51,7 +51,12 @@ async fn main() -> Result<()> {
 async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
     let request = read_request(std::io::stdin().lock())?;
     let response = match request.operation.as_str() {
-        "crm-users-list" if request.payload.as_object().is_some_and(|payload| payload.is_empty()) => {
+        "crm-users-list"
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
+        {
             match fetch_crm_users(config_arg).await {
                 Ok(users) => ProcessResponse::success(
                     request.request_id,
