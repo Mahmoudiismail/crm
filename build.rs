@@ -1,27 +1,57 @@
 use std::process::Command;
 
+fn command_output(program: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new(program).args(args).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let value = String::from_utf8(output.stdout).ok()?;
+    let value = value.trim().to_ascii_lowercase();
+    (!value.is_empty()).then_some(value)
+}
+
+fn valid_commit_sha(value: &str) -> bool {
+    matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn main() {
-    println!("cargo:rerun-if-changed=.git/HEAD");
-    println!("cargo:rerun-if-env-changed=GITHUB_SHA");
+    for path in [".git/HEAD", ".git/index", ".git/refs"] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    for key in ["GITHUB_SHA", "PROFILE", "TARGET"] {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
 
-    let commit_sha = Command::new("git")
-        .args(["rev-parse", "--short=12", "HEAD"])
-        .output()
+    let commit_sha = std::env::var("GITHUB_SHA")
         .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|sha| sha.trim().to_string())
-        .filter(|sha| !sha.is_empty())
-        .or_else(|| {
-            std::env::var("GITHUB_SHA")
-                .ok()
-                .map(|sha| sha.chars().take(12).collect::<String>())
-                .filter(|sha| !sha.is_empty())
-        })
-        .unwrap_or_else(|| "unknown".to_string());
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| valid_commit_sha(value))
+        .or_else(|| command_output("git", &["rev-parse", "HEAD"]))
+        .filter(|value| valid_commit_sha(value))
+        .unwrap_or_else(|| {
+            panic!(
+                "Cannot determine a valid full Git commit SHA. Build from a Git checkout or set GITHUB_SHA to a full 40/64-character hexadecimal commit."
+            )
+        });
 
-    println!("cargo:rustc-env=GIT_COMMIT_SHA={}", commit_sha);
+    let dirty = Command::new("git")
+        .args(["status", "--porcelain", "--untracked-files=normal"])
+        .output()
+        .map(|output| output.status.success() && !output.stdout.is_empty())
+        .unwrap_or(false);
 
-    let now = chrono::Utc::now();
-    println!("cargo:rustc-env=BUILD_TIME={}", now.format("%d%m%Y%H%M%S"));
+    let build_time = chrono::Utc::now();
+    println!("cargo:rustc-env=GIT_COMMIT_SHA={commit_sha}");
+    println!("cargo:rustc-env=BUILD_TIME_UTC={}", build_time.to_rfc3339());
+    // Preserve the legacy display value used by the Runner GUI.
+    println!("cargo:rustc-env=BUILD_TIME={}", build_time.format("%d%m%Y%H%M%S"));
+    println!(
+        "cargo:rustc-env=BUILD_PROFILE={}",
+        std::env::var("PROFILE").unwrap_or_else(|_| "unknown-profile".to_string())
+    );
+    println!(
+        "cargo:rustc-env=BUILD_TARGET={}",
+        std::env::var("TARGET").unwrap_or_else(|_| "unknown-target".to_string())
+    );
+    println!("cargo:rustc-env=BUILD_DIRTY={dirty}");
 }
