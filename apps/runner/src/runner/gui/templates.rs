@@ -1662,7 +1662,7 @@ pub(crate) fn render_crm_manager_page() -> String {
   </div>
 
   <div class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-    Webex SCIM identity create, edit, activate, and deactivate are available when Identity:SCIM is authorized. Webex license assignment, CRM mutations, and WxCC agent provisioning remain unavailable until their API contracts and scopes are verified.
+    Webex identity create/edit/status, license assignment, and WxCC agent provisioning are available when the required scopes are authorized. CRM user mutations remain unavailable because the current CRM backend supports inventory only. Partial or uncertain license outcomes require remote verification before retry.
   </div>
 </section>
 "#;
