@@ -15,7 +15,7 @@ fn valid_commit_sha(value: &str) -> bool {
 }
 
 fn main() {
-    for path in [".git/HEAD", ".git/index", ".git/refs"] {
+    for path in [".", "src", "apps", "Cargo.toml", "Cargo.lock", ".git/HEAD", ".git/index", ".git/refs", ".git/packed-refs"] {
         println!("cargo:rerun-if-changed={path}");
     }
     for key in ["GITHUB_SHA", "PROFILE", "TARGET"] {
