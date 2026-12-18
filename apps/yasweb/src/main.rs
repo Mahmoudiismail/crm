@@ -755,6 +755,7 @@ pub fn finalize_download(
 /// ```
 #[tokio::main]
 async fn main() -> Result<()> {
+    if crm_tool::utils::print_build_info_if_requested("yasweb") { return Ok(()); }
     // Pre-parse args to look for --manifest and try to parse --config manually first
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|arg| arg == "--manifest") {
