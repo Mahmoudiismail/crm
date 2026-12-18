@@ -99,7 +99,7 @@ pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
             return;
         }
     };
-    line.push(b'\\n');
+    line.push(b'\n');
 
     let mut file = match tokio::fs::OpenOptions::new().create(true).append(true).open(&path).await {
         Ok(file) => file,
@@ -434,7 +434,8 @@ async fn route_request_inner(
         render_error_page("Not found", route_path),
     ))
 }
-\n#[cfg(test)]
+
+#[cfg(test)]
 mod crm_manager_logging_tests {
     use super::is_crm_manager_route;
 
