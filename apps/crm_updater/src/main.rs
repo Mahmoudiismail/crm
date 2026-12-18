@@ -36,6 +36,7 @@ fn resolve_config_path(config_arg: Option<&std::path::Path>, exe_dir: &std::path
 }
 
 fn main() -> Result<()> {
+    if crm_tool::utils::print_build_info_if_requested("crm_updater") { return Ok(()); }
     let args = Args::parse();
 
     if args.manifest {
