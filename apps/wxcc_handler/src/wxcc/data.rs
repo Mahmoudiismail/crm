@@ -1278,7 +1278,7 @@ pub async fn assign_webex_user_licenses(
     let email = payload.get("email").and_then(Value::as_str).unwrap_or_default().trim();
     let license_ids = payload.get("license_ids").and_then(Value::as_array)
         .context("license_ids must be an array")?
-        .iter().map(|value| value.as_str().map(str::to_string)
+        .iter().map(|value| value.as_str().map(|id| id.trim().to_string())
             .context("Every license ID must be a string"))
         .collect::<Result<Vec<_>>>()?;
     let body = build_webex_license_assignment_payload(email, "", &license_ids)?;
