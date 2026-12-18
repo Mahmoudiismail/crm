@@ -13,6 +13,9 @@ window.crmManager = function () {
         wxccAgentProfiles: [],
         wxccMultimediaProfiles: [],
         webexLicenses: [],
+        webexLocations: [],
+        webexWorkspaces: [],
+        webexPlaces: [],
         createOpen: false,
         editOpen: false,
         licenseOpen: false,
@@ -80,6 +83,9 @@ window.crmManager = function () {
                 this.loadJson("/api/webex/users"),
                 this.loadJson("/api/wxcc/inventory"),
                 this.loadJson("/api/webex/licenses"),
+                this.loadJson("/api/webex/locations"),
+                this.loadJson("/api/webex/workspaces"),
+                this.loadJson("/api/webex/places"),
             ]);
             const failures = [];
             if (results[0].status === "fulfilled") {
@@ -99,6 +105,15 @@ window.crmManager = function () {
             if (results[3].status === "fulfilled") {
                 this.webexLicenses = Array.isArray(results[3].value.licenses) ? results[3].value.licenses : [];
             } else failures.push("Webex licenses: " + results[3].reason.message);
+            if (results[4].status === "fulfilled") {
+                this.webexLocations = Array.isArray(results[4].value.items) ? results[4].value.items : [];
+            } else failures.push("Webex locations: " + results[4].reason.message);
+            if (results[5].status === "fulfilled") {
+                this.webexWorkspaces = Array.isArray(results[5].value.items) ? results[5].value.items : [];
+            } else failures.push("Webex workspaces: " + results[5].reason.message);
+            if (results[6].status === "fulfilled") {
+                this.webexPlaces = Array.isArray(results[6].value.items) ? results[6].value.items : [];
+            } else failures.push("Webex places: " + results[6].reason.message);
             this.error = failures.join(" | ");
             this.loading = false;
         },
