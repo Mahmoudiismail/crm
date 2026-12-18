@@ -408,7 +408,7 @@ pub(crate) fn render_task_form(
                 <div class='mb-4'>\
                     <div class='flex items-center justify-between mb-2'>\
                         <h3 class='text-lg font-semibold text-gray-800'>Steps</h3>\
-                        <button type='button' id='add-step-btn' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add step</button>\
+                        <button type='button' id='add-step-btn' @click="window.addRunnerStep('steps-container', false)" class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add step</button>\
                     </div>\
                     <div id='steps-container' class='space-y-4'></div>\
                     <input type='hidden' id='steps-hidden' name='steps' value='{steps_val}'>\
@@ -416,7 +416,7 @@ pub(crate) fn render_task_form(
                 <div class='mb-4 p-4 border border-gray-200 bg-gray-50 rounded'>\
                     <div class='flex items-center justify-between mb-2'>\
                         <h3 class='text-lg font-semibold text-gray-800'>Post Run Steps</h3>\
-                        <button type='button' id='add-post-run-step-btn' class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add post run step</button>\
+                        <button type='button' id='add-post-run-step-btn' @click="window.addRunnerStep('post-run-steps-container', true)" class='rounded border border-gray-300 bg-emerald-600 text-white px-3 py-1 text-sm font-semibold hover:bg-emerald-700'>+ Add post run step</button>\
                     </div>\
                     <p class='text-xs text-gray-500 mb-4'>These steps execute only if the main pipeline succeeds.</p>\
                     <div id='post-run-steps-container' class='space-y-4'></div>\
@@ -883,7 +883,7 @@ pub(crate) fn render_wh_page(profiles: &[crate::runner::config::WorkingHoursProf
                 <td class='px-6 py-4 whitespace-nowrap text-right text-sm font-medium'>
                     <a href='/working-hours/edit/{}' class='text-emerald-600 hover:text-emerald-900'>Edit</a>
                     <span class='text-gray-300 mx-2'>|</span>
-                    <form action='/working-hours/delete/{}' method='POST' class='inline'><button type='submit' onclick='return confirm(\"Delete profile?\")' class='text-red-600 hover:text-red-900'>Delete</button></form>
+                    <form action='/working-hours/delete/{}' method='POST' class='inline' @submit.prevent="if (window.confirm('Delete profile?')) $el.submit()"><button type='submit' class='text-red-600 hover:text-red-900'>Delete</button></form>
                 </td>
             </tr>",
             escape_html(&profile.name),
