@@ -51,7 +51,8 @@ async fn main() -> Result<()> {
 async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
     let request = read_request(std::io::stdin().lock())?;
     let response = match request.operation.as_str() {
-        "crm-users-list" => match fetch_crm_users(config_arg).await {
+        "crm-users-list" if request.payload.as_object().is_some_and(serde_json::Map::is_empty) => {
+            match fetch_crm_users(config_arg).await {
             Ok(users) => ProcessResponse::success(
                 request.request_id,
                 serde_json::json!({"count": users.len(), "users": users}),
@@ -64,7 +65,13 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                     "CRM user inventory operation failed",
                 )
             }
+            }
         },
+        "crm-users-list" => ProcessResponse::failure(
+            request.request_id,
+            "invalid_payload",
+            "crm-users-list does not accept payload fields",
+        ),
         _ => ProcessResponse::failure(
             request.request_id,
             "unsupported_operation",
