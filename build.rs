@@ -15,7 +15,16 @@ fn valid_commit_sha(value: &str) -> bool {
 }
 
 fn main() {
-    for path in ["src", "apps", "Cargo.toml", "Cargo.lock", ".git/HEAD", ".git/index", ".git/refs", ".git/packed-refs"] {
+    for path in [
+        "src",
+        "apps",
+        "Cargo.toml",
+        "Cargo.lock",
+        ".git/HEAD",
+        ".git/index",
+        ".git/refs",
+        ".git/packed-refs",
+    ] {
         println!("cargo:rerun-if-changed={path}");
     }
     for key in ["GITHUB_SHA", "PROFILE", "TARGET"] {
@@ -39,16 +48,26 @@ fn main() {
         .output()
     {
         Ok(output) if output.status.success() => {
-            if output.stdout.is_empty() { "false" } else { "true" }
+            if output.stdout.is_empty() {
+                "false"
+            } else {
+                "true"
+            }
         }
         _ => "unavailable",
     };
 
     let build_time = chrono::Utc::now();
     println!("cargo:rustc-env=GIT_COMMIT_SHA={commit_sha}");
-    println!("cargo:rustc-env=BUILD_TIME_UTC={}", build_time.to_rfc3339());
+    println!(
+        "cargo:rustc-env=BUILD_TIME_UTC={}",
+        build_time.to_rfc3339()
+    );
     // Preserve the legacy display value used by the Runner GUI.
-    println!("cargo:rustc-env=BUILD_TIME={}", build_time.format("%d%m%Y%H%M%S"));
+    println!(
+        "cargo:rustc-env=BUILD_TIME={}",
+        build_time.format("%d%m%Y%H%M%S")
+    );
     println!(
         "cargo:rustc-env=BUILD_PROFILE={}",
         std::env::var("PROFILE").expect("Cargo did not provide PROFILE to build.rs")
