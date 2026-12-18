@@ -7,6 +7,7 @@ window.crmManager = function () {
         crmUsers: [],
         webexUsers: [],
         wxccUsers: [],
+        webexLicenses: [],
         filters: { crm: "", webex: "", wxcc: "" },
 
         get tabTitle() {
@@ -52,6 +53,7 @@ window.crmManager = function () {
                 this.loadJson("/api/crm/users"),
                 this.loadJson("/api/webex/users"),
                 this.loadJson("/api/wxcc/inventory"),
+                this.loadJson("/api/webex/licenses"),
             ]);
             const failures = [];
             if (results[0].status === "fulfilled") {
@@ -63,6 +65,9 @@ window.crmManager = function () {
             if (results[2].status === "fulfilled") {
                 this.wxccUsers = Array.isArray(results[2].value.users) ? results[2].value.users : [];
             } else failures.push("WxCC: " + results[2].reason.message);
+            if (results[3].status === "fulfilled") {
+                this.webexLicenses = Array.isArray(results[3].value.licenses) ? results[3].value.licenses : [];
+            } else failures.push("Webex licenses: " + results[3].reason.message);
             this.error = failures.join(" | ");
             this.loading = false;
         },
