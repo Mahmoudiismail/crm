@@ -1385,6 +1385,107 @@ pub(crate) async fn handle_api_webex_licenses(
     }).to_string()))
 }
 
+
+async fn run_wxcc_user_mutation(
+    handle: &RunnerHandle,
+    operation: &str,
+    payload: serde_json::Value,
+) -> Result<(u16, &'static str, String)> {
+    let cfg = load_runner_config(handle).await?;
+    let Some(app) = cfg.registered_apps.iter().find(|app| is_wxcc_backend_app(app)) else {
+        return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_backend_not_registered", "message": "Register wxcc_handler.exe in Runner Applications first."}
+        }).to_string()));
+    };
+    if app.executable_path.trim().is_empty() {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "wxcc_executable_missing", "message": "The registered WXCC executable path is empty."}
+        }).to_string()));
+    }
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let config_path = if app.config_path.trim().is_empty() { None } else {
+        Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
+    };
+    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let request = crm_tool::process_contract::ProcessRequest {
+        protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
+        request_id: format!(
+            "runner-webex-mutation-{}-{}",
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default().as_nanos(),
+            REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ),
+        operation: operation.to_string(),
+        payload,
+    };
+    let response = match crate::runner::engine::backend_process::run_backend_process(
+        &executable, &request, std::time::Duration::from_secs(180), config_path.as_deref()
+    ).await {
+        Ok(response) => response,
+        Err(error) => {
+            let status = if error.code == "backend_timeout" { 504 } else { 502 };
+            return Ok((status, "application/json", serde_json::json!({
+                "success": false,
+                "outcome_unknown": error.outcome_unknown,
+                "error": {"code": error.code, "message": error.message}
+            }).to_string()));
+        }
+    };
+    if !response.ok {
+        let error = response.error.unwrap_or(crm_tool::process_contract::ProcessError {
+            code: "backend_operation_failed".to_string(),
+            message: "Webex user operation failed".to_string(),
+        });
+        return Ok((502, "application/json", serde_json::json!({
+            "success": false,
+            "outcome_unknown": false,
+            "error": {"code": error.code, "message": error.message}
+        }).to_string()));
+    }
+    Ok((200, "application/json", serde_json::json!({
+        "success": true,
+        "data": response.data.unwrap_or_else(|| serde_json::json!({}))
+    }).to_string()))
+}
+
+pub(crate) async fn handle_api_webex_user_create(
+    handle: &RunnerHandle, body: &str,
+) -> Result<(u16, &'static str, String)> {
+    let payload: serde_json::Value = match serde_json::from_str(body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Ok((400, "application/json", serde_json::json!({
+            "success": false, "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
+        }).to_string())),
+    };
+    run_wxcc_user_mutation(handle, "webex-user-create", payload).await
+}
+
+pub(crate) async fn handle_api_webex_user_update(
+    handle: &RunnerHandle, body: &str,
+) -> Result<(u16, &'static str, String)> {
+    let payload: serde_json::Value = match serde_json::from_str(body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Ok((400, "application/json", serde_json::json!({
+            "success": false, "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
+        }).to_string())),
+    };
+    run_wxcc_user_mutation(handle, "webex-user-update", payload).await
+}
+
+pub(crate) async fn handle_api_webex_user_status(
+    handle: &RunnerHandle, body: &str,
+) -> Result<(u16, &'static str, String)> {
+    let payload: serde_json::Value = match serde_json::from_str(body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Ok((400, "application/json", serde_json::json!({
+            "success": false, "error": {"code": "invalid_payload", "message": "Request body must be a JSON object."}
+        }).to_string())),
+    };
+    run_wxcc_user_mutation(handle, "webex-user-status", payload).await
+}
+
 pub(crate) async fn handle_api_apps_list(
     handle: &RunnerHandle,
 ) -> Result<(u16, &'static str, String)> {
