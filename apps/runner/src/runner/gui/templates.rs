@@ -1379,7 +1379,7 @@ pub(crate) fn render_crm_manager_page() -> String {
       <table class="min-w-full divide-y divide-gray-200 text-sm">
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Actions</th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex' || activeTab==='wxcc'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
@@ -1397,6 +1397,9 @@ pub(crate) fn render_crm_manager_page() -> String {
                 <button type="button" @click="openLicenses(user)" class="mr-2 text-indigo-700 hover:underline">Licenses</button>
                 <button type="button" @click="setUserStatus(user, user.active === false)" :disabled="operationBusy" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.active === false ? 'Activate' : 'Deactivate'"></button>
               </td>
+              <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='wxcc'">
+                <button type="button" @click="openWxccEdit(user)" :disabled="wxccEditLoading" class="text-emerald-700 hover:underline disabled:opacity-50">Edit Assignments</button>
+              </td>
             </tr>
           </template>
           <tr x-show="!loading && visibleUsers.length===0"><td colspan="7" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
@@ -1407,6 +1410,62 @@ pub(crate) fn render_crm_manager_page() -> String {
   </div>
 
 
+
+
+  <div x-cloak x-show="wxccEditOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="wxccEditOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="wxcc-edit-title" class="w-full max-w-2xl rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="wxcc-edit-title" class="text-lg font-semibold text-gray-900">WxCC Agent Assignments</h3>
+        <button type="button" @click="wxccEditOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <p class="mt-2 text-xs text-gray-500">The full user record is loaded before update. Existing values are preserved unless a selected field is changed.</p>
+      <div x-show="wxccEditLoading" class="mt-4 text-sm text-gray-500">Loading user details…</div>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <form class="mt-4 space-y-4" @submit.prevent="saveWxccUser()" x-show="!wxccEditLoading">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label class="block text-sm font-medium text-gray-700">Site
+            <select x-model="wxccEditForm.site_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+              <option value="">Select site</option>
+              <template x-for="site in wxccSites" :key="site.id"><option :value="site.id" x-text="site.name || site.id"></option></template>
+            </select>
+          </label>
+          <label class="block text-sm font-medium text-gray-700">Skill Profile
+            <select x-model="wxccEditForm.skill_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+              <option value="">Select skill profile</option>
+              <template x-for="profile in wxccSkillProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template>
+            </select>
+          </label>
+          <label class="block text-sm font-medium text-gray-700">Desktop / Agent Profile
+            <select x-model="wxccEditForm.agent_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+              <option value="">Select desktop profile</option>
+              <template x-for="profile in wxccAgentProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template>
+            </select>
+          </label>
+          <label class="block text-sm font-medium text-gray-700">Multimedia Profile
+            <select x-model="wxccEditForm.multimedia_profile_id" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+              <option value="">Select multimedia profile</option>
+              <template x-for="profile in wxccMultimediaProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.id"></option></template>
+            </select>
+          </label>
+        </div>
+        <label class="block text-sm font-medium text-gray-700">Teams
+          <select multiple x-model="wxccEditForm.team_ids" class="mt-1 min-h-28 w-full rounded-md border border-gray-300 px-3 py-2">
+            <template x-for="team in wxccTeams" :key="team.id"><option :value="team.id" x-text="team.name || team.id"></option></template>
+          </select>
+          <span class="mt-1 block text-xs text-gray-500">Use Ctrl / Shift to select multiple teams.</span>
+        </label>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" x-model="wxccEditForm.contact_center_enabled"> Contact Center enabled</label>
+          <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" x-model="wxccEditForm.agent_capabilities_enabled"> Agent capabilities</label>
+          <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" x-model="wxccEditForm.supervisor_capabilities_enabled"> Supervisor capabilities</label>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="wxccEditOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
+          <button type="submit" :disabled="operationBusy || wxccEditLoading" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Saving…' : 'Save Assignments'"></button>
+        </div>
+      </form>
+    </section>
+  </div>
 
   <div x-cloak x-show="licenseOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="licenseOpen=false">
     <section role="dialog" aria-modal="true" aria-labelledby="webex-license-title" class="w-full max-w-xl rounded-lg bg-white p-6 shadow-xl">
