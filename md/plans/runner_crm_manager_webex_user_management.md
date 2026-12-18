@@ -181,7 +181,7 @@ Not yet implemented: Runner's stdin/stdout transport, response/output caps and t
 - Added `webex-user-create`, `webex-user-update`, and `webex-user-status` allowlisted operations inside `wxcc_handler`.
 - Create validates email and full name, applies the documented project name split rule, checks for an existing SCIM username, and returns a no-change duplicate result rather than modifying an existing user.
 - Update permits only first name, last name, display name, and title. Status changes only the SCIM `active` attribute. Both use SCIM PATCH rather than replacing the full resource.
-- All operations require the explicit `Identity:SCIM` scope and reuse WXCC Handler token refresh/config ownership. Runner receives no Webex token and passes only structured operation payloads over stdin.
+- SCIM reads require `identity:people_read` or `identity:people_rw`; SCIM writes require `identity:people_rw` and reuse WXCC Handler token refresh/config ownership. Runner receives no Webex token and passes only structured operation payloads over stdin.
 - Added Runner POST routes `/api/webex/users/create`, `/api/webex/users/update`, and `/api/webex/users/status`. Backend timeout/transport failures preserve `outcome_unknown`; Runner does not automatically retry mutations.
 - Added unit tests for SCIM organization URL construction and the project-specific full-name split.
 - Still pending: CRM user mutations (no supported API contract identified), Alpine conversion of every legacy Runner page/form, bulk multi-user operations and durable operation history, final regression tests, and CI.
@@ -207,3 +207,13 @@ Webex license authorization note: Cisco's current Licenses API reference require
 - Moved shared mobile navigation state and toast display into Alpine. CRM Manager uses Alpine for inventory tabs, filters, create/edit/license dialogs, Webex lifecycle actions, WxCC assignment editing, and CSV export.
 - Added an integrated Webex-to-WxCC creation workflow: SCIM identity create/duplicate check, license assignment, synchronization polling, WxCC detail fetch, then Site/Team/Profile/capability update. If synchronization is not visible after the polling window, the workflow remains pending and exposes a read-only Check Sync action rather than repeating the license write.
 - The full conversion of legacy Dashboard, Applications, Working Hours, Task Groups, Tasks, Steps/Actions, dynamic manifests, and schedule/preview forms is still in progress. Existing `forms.js` remains active until those behaviors are migrated without regression.
+
+
+### Phase 3 progress — Current granted scope coverage (December 18, 2026)
+
+- Reconciled SCIM authorization with the actual scopes in the supplied wxcc_config.json screenshot. The handler now checks identity:people_read / identity:people_rw; it no longer requires an ungranted Identity:SCIM scope.
+- Added organization-wide Webex Admin catalog reads for Locations, Workspaces, and Places using spark-admin:locations_read, spark-admin:workspaces_read, and spark-admin:places_read.
+- Added process operations webex-locations-list, webex-workspaces-list, and webex-places-list, plus Runner GET routes /api/webex/locations, /api/webex/workspaces, and /api/webex/places.
+- Webex Admin pagination follows Cisco's RFC 5988 Link rel="next" header and accepts only HTTPS links on webexapis.com.
+- Documented the visible scope-to-operation matrix. The legacy Workspace Locations API is deprecated; the handler uses Locations and locationId. spark:kms is not used by the current user-management workflow and no KMS API has been added.
+- Added a unit test for safe Webex pagination-link parsing. CI remains deferred until the full Runner UI migration and remaining regression work are complete.
