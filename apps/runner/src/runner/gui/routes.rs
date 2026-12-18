@@ -62,7 +62,7 @@ fn is_crm_manager_route(path: &str) -> bool {
         || path.starts_with("/api/wxcc/")
 }
 
-async fn write_crm_manager_log(mut event: serde_json::Value) {
+pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
     let Ok(directory) = crm_tool::utils::executable_dir() else {
         tracing::error!("CRM Manager log: could not resolve executable directory");
         return;
