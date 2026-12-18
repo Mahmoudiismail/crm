@@ -3,7 +3,6 @@ use clap::Parser;
 use crm_app::crm;
 use crm_tool::manifest::{AppArg, AppManifest, ArgType};
 use crm_tool::utils::{executable_dir, parse_log_level, setup_logging_with_levels};
-
 use tracing::info;
 use crm_tool::process_contract::{read_request, write_response, ProcessResponse};
 
@@ -37,7 +36,10 @@ use anyhow::Context;
 #[tokio::main]
 async fn main() -> Result<()> {
     let options = CrmCliOptions::parse();
-    if options.process_request {\n        return run_process_request(options.config.as_deref()).await;\n    }\n    if options.manifest {
+    if options.process_request {
+        return run_process_request(options.config.as_deref()).await;
+    }
+    if options.manifest {
         let manifest = build_manifest(options.config.as_deref()).await?;
         println!("{}", serde_json::to_string(&manifest)?);
         return Ok(());
