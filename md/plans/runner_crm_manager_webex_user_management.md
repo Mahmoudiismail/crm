@@ -168,7 +168,8 @@ Not yet implemented: Runner's stdin/stdout transport, response/output caps and t
 - Added `wxcc_handler --process-request` while preserving the existing CLI subcommands, `--action`, and manifest behavior.
 - Added `wxcc-inventory` using the existing regional Contact Center API client and token refresh implementation. It returns Sites, Teams, Skill Profiles, WxCC Users, and Contact Service Queues as JSON.
 - Added a separate `webex-org-users-list` operation using the official Webex SCIM 2.0 endpoint `/identity/scim/{orgId}/v2/Users`. It requires the explicitly configured `Identity:SCIM` scope and handles SCIM pagination.
-- Added Runner routes `GET /api/wxcc/inventory` and `GET /api/webex/users`; both launch the registered WXCC Handler with its configured path and the shared process contract.
+- Added `webex-licenses-list` using the official Webex Admin `GET /v1/licenses` endpoint. It requires `spark-admin:licenses_read` and an authorized administrator.
+- Added Runner routes `GET /api/wxcc/inventory`, `GET /api/webex/users`, and `GET /api/webex/licenses`; both launch the registered WXCC Handler with its configured path and the shared process contract.
 - Added a CRM Manager page, sidebar entry, and Alpine component source for inventory display and filtered CSV export. The Alpine runtime asset and full migration of existing Runner pages are still pending.
 - CRM remains read-only at this point. Existing repository evidence confirms the current CRM GUI user fetcher is a read path; no supported CRM user mutation contract has been established.
 - Webex license inventory/assignment and WxCC mutations are still pending exact endpoint/scope verification and implementation. Do not expose these as working UI actions.
