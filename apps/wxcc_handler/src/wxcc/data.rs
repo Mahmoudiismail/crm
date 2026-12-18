@@ -1167,7 +1167,7 @@ pub async fn create_webex_org_user(
     let response = client.post(&base).bearer_auth(&token)
         .header(reqwest::header::ACCEPT, "application/scim+json")
         .header(reqwest::header::CONTENT_TYPE, "application/scim+json")
-        .json(&body).send().await.context("Webex SCIM user creation request failed")?
+        .json(&body).send().await.context("outcome_unknown: Webex SCIM user creation request failed")?
         .error_for_status().context("Webex SCIM rejected user creation")?;
     let user: Value = response.json().await.context("Webex SCIM create response was invalid JSON")?;
     Ok(serde_json::json!({"created": true, "already_exists": false, "user": user}))
@@ -1201,7 +1201,7 @@ pub async fn update_webex_org_user(
     let response = client.patch(&endpoint).bearer_auth(&token)
         .header(reqwest::header::ACCEPT, "application/scim+json")
         .header(reqwest::header::CONTENT_TYPE, "application/scim+json")
-        .json(&body).send().await.context("Webex SCIM user update request failed")?
+        .json(&body).send().await.context("outcome_unknown: Webex SCIM user update request failed")?
         .error_for_status().context("Webex SCIM rejected user update")?;
     let user: Value = response.json().await.context("Webex SCIM update response was invalid JSON")?;
     Ok(serde_json::json!({"updated": true, "user": user}))
@@ -1224,7 +1224,7 @@ pub async fn set_webex_org_user_status(
     let response = client.patch(&endpoint).bearer_auth(&token)
         .header(reqwest::header::ACCEPT, "application/scim+json")
         .header(reqwest::header::CONTENT_TYPE, "application/scim+json")
-        .json(&body).send().await.context("Webex SCIM status request failed")?
+        .json(&body).send().await.context("outcome_unknown: Webex SCIM status request failed")?
         .error_for_status().context("Webex SCIM rejected status change")?;
     let user: Value = response.json().await.context("Webex SCIM status response was invalid JSON")?;
     Ok(serde_json::json!({"updated": true, "active": active, "user": user}))
@@ -1320,7 +1320,7 @@ pub async fn assign_webex_user_licenses(
         .header(reqwest::header::ACCEPT, "application/json")
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .json(&body)
-        .send().await.context("Webex license assignment request failed")?;
+        .send().await.context("outcome_unknown: Webex license assignment request failed")?;
     let status = response.status();
     if !status.is_success() {
         let _ = response.bytes().await;
