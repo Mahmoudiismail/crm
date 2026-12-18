@@ -62,7 +62,7 @@ pub fn process_session_id() -> &'static str {
 
 pub fn log_session_metadata(app_name: &str) -> LogSessionMetadata {
     LogSessionMetadata {
-        app_name: app_name.to_string(),
+        app_name: match app_name { "task_csv_analysis" => "tasker".to_string(), other => other.to_string() },
         build: build_metadata(),
         process_id: std::process::id(),
         session_id: process_session_id().to_string(),
@@ -252,7 +252,7 @@ where
         app_name: match app_name {
             "runner" => "runner",
             "crm" => "crm",
-            "tasker" => "tasker",
+            "tasker" | "task_csv_analysis" => "tasker",
             "yasweb" => "yasweb",
             "wxcc_handler" => "wxcc_handler",
             "crm_updater" => "crm_updater",
