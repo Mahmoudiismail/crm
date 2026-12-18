@@ -143,3 +143,12 @@ Implemented on the existing feature branch:
 - Existing report CLI and `--manifest` paths are preserved.
 
 Not yet implemented: Runner's stdin/stdout transport, response/output caps and timeout enforcement; CRM create/update/status mutations; WXCC/Webex process mode; UI; CI verification. No tests have been run for these commits yet. CRM user inventory implementation remains source-level only until GitHub Actions compiles and executes the test suite.
+
+### Runner transport foundation progress
+
+- Added `apps/runner/src/runner/engine/backend_process.rs` as a transport separate from task execution.
+- It serializes and validates the shared request, invokes the owning executable with the fixed `--process-request` switch, sends JSON through stdin, and drains stdout/stderr concurrently.
+- Response capture is bounded (16 MiB stdout, 64 KiB stderr); request size is bounded by the shared 2 MiB contract.
+- It enforces a caller-supplied timeout, validates the response JSON and request ID, and reports timeout/invalid-response/process failures with `outcome_unknown=true` so future mutation flows cannot blindly retry.
+- Added unit coverage for pre-spawn request validation, response correlation, and bounded output capture.
+- Exported the module from Runner's engine module. It is not yet connected to a configured CRM executable, HTTP route, or UI; executable resolution and orchestration remain the next integration step.
