@@ -128,6 +128,7 @@ window.crmManager = function () {
 
         async openWxccEdit(user) {
             this.operationError = "";
+            this.operationUnknown = false;
             this.wxccEditLoading = true;
             this.wxccEditOpen = true;
             try {
@@ -269,6 +270,7 @@ window.crmManager = function () {
         },
 
         openBulkEdit() {
+            this.operationUnknown = false;
             this.bulkTargetTab = this.activeTab;
             this.bulkResults = [];
             this.operationError = "";
@@ -370,6 +372,7 @@ window.crmManager = function () {
 
         openEdit(user) {
             this.operationError = "";
+            this.operationUnknown = false;
             this.editForm = {
                 user_id: user.id || "",
                 first_name: user.name?.givenName || "",
