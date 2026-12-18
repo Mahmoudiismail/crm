@@ -1162,7 +1162,8 @@ pub(crate) async fn handle_api_crm_users(
                 "duration_ms": operation_started.elapsed().as_millis(),
                 "error_code": error.code,
                 "outcome_unknown": error.outcome_unknown
-            })).await;
+            }))
+            .await;
             return Ok((
                 status,
                 "application/json",
@@ -1176,21 +1177,30 @@ pub(crate) async fn handle_api_crm_users(
         }
     };
     if !response.ok {
-        let code = response.error.as_ref().map(|error| error.code.as_str()).unwrap_or("backend_operation_failed");
+        let code = response
+            .error
+            .as_ref()
+            .map(|error| error.code.as_str())
+            .unwrap_or("backend_operation_failed");
         super::routes::write_crm_manager_log(serde_json::json!({
             "event": "backend_operation_failed",
             "operation": operation,
             "duration_ms": operation_started.elapsed().as_millis(),
             "error_code": code
-        })).await;
+        }))
+        .await;
     } else {
-        let result_count = response.data.as_ref().and_then(|data| data.as_array().map(|items| items.len()));
+        let result_count = response
+            .data
+            .as_ref()
+            .and_then(|data| data.as_array().map(|items| items.len()));
         super::routes::write_crm_manager_log(serde_json::json!({
             "event": "backend_operation_completed",
             "operation": operation,
             "duration_ms": operation_started.elapsed().as_millis(),
             "result_count": result_count
-        })).await;
+        }))
+        .await;
     }
 
     if !response.ok {

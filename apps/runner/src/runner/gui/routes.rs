@@ -34,7 +34,13 @@ pub async fn route_request(
             let error_code = serde_json::from_str::<serde_json::Value>(body)
                 .ok()
                 .and_then(|value| value.get("error")?.get("code")?.as_str().map(str::to_owned));
-            let outcome = if *status >= 500 { "error" } else if *status >= 400 { "rejected" } else { "success" };
+            let outcome = if *status >= 500 {
+                "error"
+            } else if *status >= 400 {
+                "rejected"
+            } else {
+                "success"
+            };
             write_crm_manager_log(serde_json::json!({
                 "event": "http_request",
                 "method": request.method,
@@ -43,7 +49,8 @@ pub async fn route_request(
                 "outcome": outcome,
                 "duration_ms": elapsed_ms,
                 "error_code": error_code
-            })).await;
+            }))
+            .await;
         }
         Err(error) => {
             write_crm_manager_log(serde_json::json!({
@@ -54,7 +61,8 @@ pub async fn route_request(
                 "outcome": "internal_error",
                 "duration_ms": elapsed_ms,
                 "error": "request handler failed"
-            })).await;
+            }))
+            .await;
         }
     }
     result
@@ -86,11 +94,26 @@ pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
     let file_is_new = !tokio::fs::try_exists(&path).await.unwrap_or(false);
 
     if let Some(object) = event.as_object_mut() {
-        object.insert("timestamp_utc".to_string(), serde_json::Value::String(chrono::Utc::now().to_rfc3339()));
-        object.insert("app_name".to_string(), serde_json::Value::String("crm_manager".to_string()));
-        object.insert("build_commit".to_string(), serde_json::Value::String(crm_tool::utils::build_metadata().commit_sha.to_string()));
-        object.insert("session_id".to_string(), serde_json::Value::String(crm_tool::utils::process_session_id().to_string()));
-        object.insert("process_id".to_string(), serde_json::json!(std::process::id()));
+        object.insert(
+            "timestamp_utc".to_string(),
+            serde_json::Value::String(chrono::Utc::now().to_rfc3339()),
+        );
+        object.insert(
+            "app_name".to_string(),
+            serde_json::Value::String("crm_manager".to_string()),
+        );
+        object.insert(
+            "build_commit".to_string(),
+            serde_json::Value::String(crm_tool::utils::build_metadata().commit_sha.to_string()),
+        );
+        object.insert(
+            "session_id".to_string(),
+            serde_json::Value::String(crm_tool::utils::process_session_id().to_string()),
+        );
+        object.insert(
+            "process_id".to_string(),
+            serde_json::json!(std::process::id()),
+        );
     }
     let mut line = match serde_json::to_vec(&event) {
         Ok(bytes) => bytes,
@@ -101,7 +124,12 @@ pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
     };
     line.push(b'\n');
 
-    let mut file = match tokio::fs::OpenOptions::new().create(true).append(true).open(&path).await {
+    let mut file = match tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .await
+    {
         Ok(file) => file,
         Err(error) => {
             tracing::error!(%error, "CRM Manager log: could not open file");
@@ -110,7 +138,8 @@ pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
     };
     if file_is_new || !SESSION_HEADER_WRITTEN.load(std::sync::atomic::Ordering::Acquire) {
         let header = crm_tool::utils::log_metadata_header("crm_manager");
-        if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, header.as_bytes()).await {
+        if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, header.as_bytes()).await
+        {
             tracing::error!(%error, "CRM Manager log: could not write metadata header");
             return;
         }
@@ -449,4 +478,3 @@ mod crm_manager_logging_tests {
         assert!(!is_crm_manager_route("/api/tasks/preview"));
     }
 }
-
