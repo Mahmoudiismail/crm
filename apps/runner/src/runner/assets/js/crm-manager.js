@@ -8,6 +8,12 @@ window.crmManager = function () {
         webexUsers: [],
         wxccUsers: [],
         webexLicenses: [],
+        createOpen: false,
+        editOpen: false,
+        operationBusy: false,
+        operationError: "",
+        createForm: { full_name: "", email: "" },
+        editForm: { user_id: "", first_name: "", last_name: "", display_name: "", title: "" },
         filters: { crm: "", webex: "", wxcc: "" },
 
         get tabTitle() {
@@ -87,6 +93,95 @@ window.crmManager = function () {
                 return primary?.value || "";
             }
             return "";
+        },
+
+
+        openCreate() {
+            this.operationError = "";
+            this.createForm = { full_name: "", email: "" };
+            this.createOpen = true;
+        },
+
+        openEdit(user) {
+            this.operationError = "";
+            this.editForm = {
+                user_id: user.id || "",
+                first_name: user.name?.givenName || "",
+                last_name: user.name?.familyName || "",
+                display_name: user.displayName || "",
+                title: user.title || "",
+            };
+            this.editOpen = true;
+        },
+
+        async sendMutation(path, payload) {
+            const response = await fetch(path, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const body = await response.json();
+            if (!response.ok || body.success !== true) {
+                const message = body?.error?.message || "The operation failed";
+                const unknown = body?.outcome_unknown ? " Remote outcome unknown; refresh before retrying." : "";
+                throw new Error(message + unknown);
+            }
+            return body.data || {};
+        },
+
+        async createWebexUser() {
+            this.operationBusy = true;
+            this.operationError = "";
+            try {
+                const result = await this.sendMutation("/api/webex/users/create", this.createForm);
+                if (result.already_exists) {
+                    this.error = "Skipped: this email already exists. No changes were made.";
+                } else {
+                    this.error = "";
+                }
+                await this.refresh();
+                this.createOpen = false;
+            } catch (error) {
+                this.operationError = error.message || "Webex user creation failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        async saveWebexUser() {
+            this.operationBusy = true;
+            this.operationError = "";
+            const payload = {
+                user_id: this.editForm.user_id,
+                first_name: this.editForm.first_name,
+                last_name: this.editForm.last_name,
+                display_name: this.editForm.display_name,
+                title: this.editForm.title,
+            };
+            try {
+                await this.sendMutation("/api/webex/users/update", payload);
+                await this.refresh();
+                this.editOpen = false;
+            } catch (error) {
+                this.operationError = error.message || "Webex user update failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        async setUserStatus(user, active) {
+            const label = active ? "activate" : "deactivate";
+            if (!window.confirm("Are you sure you want to " + label + " " + this.userEmail(user) + "?")) return;
+            this.operationBusy = true;
+            this.error = "";
+            try {
+                await this.sendMutation("/api/webex/users/status", { user_id: user.id, active });
+                await this.refresh();
+            } catch (error) {
+                this.error = error.message || "Webex status update failed";
+            } finally {
+                this.operationBusy = false;
+            }
         },
 
         exportCurrent() {
