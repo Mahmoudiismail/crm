@@ -1528,7 +1528,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         </div>
         <div class="flex justify-end gap-2">
           <button type="button" @click="wxccEditOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
-          <button type="submit" :disabled="operationBusy || wxccEditLoading" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Saving…' : 'Save Assignments'"></button>
+          <button type="submit" :disabled="operationBusy || operationUnknown || wxccEditLoading" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Saving…' : 'Save Assignments'"></button>
         </div>
       </form>
     </section>
@@ -1559,7 +1559,7 @@ pub(crate) fn render_crm_manager_page() -> String {
       </div>
       <div class="mt-4 flex justify-end gap-2">
         <button type="button" @click="licenseOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
-        <button type="button" @click="assignWebexLicenses()" :disabled="operationBusy || selectedLicenseIds.length===0" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Assigning…' : 'Assign Selected'"></button>
+        <button type="button" @click="assignWebexLicenses()" :disabled="operationBusy || operationUnknown || selectedLicenseIds.length===0" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Assigning…' : 'Assign Selected'"></button>
       </div>
     </section>
   </div>
@@ -1656,7 +1656,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         </label>
         <div class="flex justify-end gap-2">
           <button type="button" @click="editOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
-          <button type="submit" :disabled="operationBusy" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Saving…' : 'Save Changes'"></button>
+          <button type="submit" :disabled="operationBusy || operationUnknown" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Saving…' : 'Save Changes'"></button>
         </div>
       </form>
     </section>
