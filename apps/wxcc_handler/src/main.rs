@@ -34,6 +34,9 @@ struct Cli {
     /// Queue relationship CSV destination (user details are exported beside it).
     #[arg(long, global = true)]
     output: Option<PathBuf>,
+    /// Use the versioned stdin/stdout backend protocol when launched by Runner.
+    #[arg(long, hide = true)]
+    process_request: bool,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -140,12 +143,55 @@ fn command_from_runner_action(action: RunnerAction) -> Result<Command> {
     })
 }
 
+async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
+    let request = crm_tool::process_contract::read_request(std::io::stdin().lock())
+        .context("Invalid WXCC process request")?;
+    let response = match request.operation.as_str() {
+        "wxcc-inventory"
+            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+        {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::collect_inventory(&config_path, config).await
+            }.await;
+            match result {
+                Ok(inventory) => crm_tool::process_contract::ProcessResponse::success(
+                    request.request_id, inventory
+                ),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id,
+                    "operation_failed",
+                    "WxCC Contact Center inventory could not be collected",
+                ),
+            }
+        }
+        "wxcc-inventory" => crm_tool::process_contract::ProcessResponse::failure(
+            request.request_id,
+            "invalid_payload",
+            "wxcc-inventory does not accept payload fields",
+        ),
+        _ => crm_tool::process_contract::ProcessResponse::failure(
+            request.request_id,
+            "unsupported_operation",
+            "The requested WXCC process operation is not supported",
+        ),
+    };
+    crm_tool::process_contract::write_response(std::io::stdout().lock(), &response)
+        .context("Could not write WXCC process response")?;
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     if let InterceptResult::ExitSuccessfully = intercept_manifest(get_manifest()) {
         return Ok(());
     }
     let cli = Cli::parse();
+    if cli.process_request {
+        return run_process_request(cli.config.as_deref()).await;
+    }
     let command = match cli.action {
         Some(action) if cli.command.is_none() => command_from_runner_action(action)?,
         Some(_) => anyhow::bail!("Use either --action or a CLI subcommand, not both"),
@@ -234,6 +280,24 @@ async fn main() -> Result<()> {
 mod tests {
     use super::*;
     use clap::CommandFactory;
+
+
+    #[test]
+    fn hidden_process_request_flag_preserves_existing_cli() {
+        let cli = Cli::try_parse_from(["wxcc_handler", "--process-request"]).unwrap();
+        assert!(cli.process_request);
+        assert!(cli.action.is_none());
+        assert!(cli.command.is_none());
+    }
+
+    #[test]
+    fn process_request_flag_accepts_registered_config_path() {
+        let cli = Cli::try_parse_from([
+            "wxcc_handler", "--process-request", "--config", "wxcc.json"
+        ]).unwrap();
+        assert!(cli.process_request);
+        assert_eq!(cli.config.as_deref(), Some(Path::new("wxcc.json")));
+    }
 
     #[test]
     fn runner_manifest_exposes_only_noninteractive_operations() {
