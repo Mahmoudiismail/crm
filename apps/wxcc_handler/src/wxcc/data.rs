@@ -990,8 +990,9 @@ pub async fn create_webex_org_user(
     let (given_name, family_name) = split_webex_full_name(full_name)?;
     let (client, base, token) = prepare_webex_scim(config_path, config).await?;
 
+    let filter_email = email.replace('\\', "\\\\").replace('"', "\\\"");
     let existing_response = client.get(&base)
-        .query(&[("filter", format!("userName eq \"{}\"", email))])
+        .query(&[("filter", format!("userName eq \"{}\"", filter_email))])
         .bearer_auth(&token)
         .header(reqwest::header::ACCEPT, "application/scim+json")
         .send().await.context("Webex SCIM duplicate check failed")?
