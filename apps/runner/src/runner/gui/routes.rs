@@ -21,6 +21,11 @@ pub async fn route_request(
         return route_request_inner(request, handle).await;
     }
 
+    let logged_path = if route_path.starts_with("/api/wxcc/users/") {
+        "/api/wxcc/users/{user_id}"
+    } else {
+        route_path
+    };
     let started = std::time::Instant::now();
     let result = route_request_inner(request, handle).await;
     let elapsed_ms = started.elapsed().as_millis();
@@ -33,7 +38,7 @@ pub async fn route_request(
             write_crm_manager_log(serde_json::json!({
                 "event": "http_request",
                 "method": request.method,
-                "path": route_path,
+                "path": logged_path,
                 "status": status,
                 "outcome": outcome,
                 "duration_ms": elapsed_ms,
@@ -44,7 +49,7 @@ pub async fn route_request(
             write_crm_manager_log(serde_json::json!({
                 "event": "http_request",
                 "method": request.method,
-                "path": route_path,
+                "path": logged_path,
                 "status": 500,
                 "outcome": "internal_error",
                 "duration_ms": elapsed_ms,
