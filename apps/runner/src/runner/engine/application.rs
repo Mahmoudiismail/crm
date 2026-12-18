@@ -420,9 +420,8 @@ pub async fn run_external_app(
             Ok(output) if output.status.success() => {
                 match serde_json::from_slice::<serde_json::Value>(&output.stdout) {
                     Ok(metadata) => {
-                        let target_name = metadata
-                            .get("app_name")
-                            .and_then(serde_json::Value::as_str);
+                        let target_name =
+                            metadata.get("app_name").and_then(serde_json::Value::as_str);
                         let target_commit = metadata
                             .get("build_commit")
                             .and_then(serde_json::Value::as_str);

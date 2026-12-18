@@ -59,10 +59,7 @@ fn main() {
 
     let build_time = chrono::Utc::now();
     println!("cargo:rustc-env=GIT_COMMIT_SHA={commit_sha}");
-    println!(
-        "cargo:rustc-env=BUILD_TIME_UTC={}",
-        build_time.to_rfc3339()
-    );
+    println!("cargo:rustc-env=BUILD_TIME_UTC={}", build_time.to_rfc3339());
     // Preserve the legacy display value used by the Runner GUI.
     println!(
         "cargo:rustc-env=BUILD_TIME={}",

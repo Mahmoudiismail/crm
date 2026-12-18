@@ -120,7 +120,10 @@ impl TaskLoggerInner {
                 self.task_name,
                 self.task_id
             ),
-            format!("[{}] ==================================================\n", now.to_rfc3339()),
+            format!(
+                "[{}] ==================================================\n",
+                now.to_rfc3339()
+            ),
         ];
 
         for line in lines {

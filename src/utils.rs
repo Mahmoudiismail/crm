@@ -321,7 +321,10 @@ pub fn resolve_relative_to_exe_dir(path: &str) -> PathBuf {
 
 /// Prints machine-readable embedded build metadata and returns true for the dedicated probe flag.
 pub fn print_build_info_if_requested(app_name: &str) -> bool {
-    if !std::env::args().skip(1).any(|argument| argument == "--build-info") {
+    if !std::env::args()
+        .skip(1)
+        .any(|argument| argument == "--build-info")
+    {
         return false;
     }
     let build = build_metadata();
@@ -1402,7 +1405,10 @@ mod reopen_log_file_tests {
         assert_eq!(first, second);
         let build = super::build_metadata();
         assert!(matches!(build.commit_sha.len(), 40 | 64));
-        assert!(build.commit_sha.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert!(build
+            .commit_sha
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit()));
         let header = super::log_metadata_header("runner");
         assert!(header.contains("app_name       = runner"));
         assert!(header.contains(build.commit_sha));
