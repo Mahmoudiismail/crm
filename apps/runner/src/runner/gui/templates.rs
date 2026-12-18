@@ -1336,3 +1336,69 @@ mod run_all_button_tests {
         assert_eq!(html.matches(">Login</button>").count(), 1);
     }
 }
+
+
+pub(crate) fn render_crm_manager_page() -> String {
+    let content = r#"
+<section x-data="crmManager()" x-init="init()" class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-2xl font-bold text-gray-900">CRM Manager</h2>
+      <p class="mt-1 text-sm text-gray-500">Manage and inspect CRM, Webex organization, and Contact Center inventories.</p>
+    </div>
+    <div class="flex gap-2">
+      <button type="button" @click="refresh()" :disabled="loading" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Refresh</button>
+      <button type="button" @click="exportCurrent()" :disabled="loading" class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700">Export CSV</button>
+    </div>
+  </div>
+
+  <div x-show="error" x-text="error" role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+  <div class="flex flex-wrap gap-2 border-b border-gray-200">
+    <button @click="activeTab='crm'" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">CRM Users <span class="ml-1 text-xs" x-text="'('+crmUsers.length+')'"></span></button>
+    <button @click="activeTab='webex'" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">Webex Organization Users <span class="ml-1 text-xs" x-text="'('+webexUsers.length+')'"></span></button>
+    <button @click="activeTab='wxcc'" :class="activeTab==='wxcc' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">WxCC Agents <span class="ml-1 text-xs" x-text="'('+wxccUsers.length+')'"></span></button>
+  </div>
+
+  <div class="rounded-lg border border-gray-200 bg-white p-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="font-semibold text-gray-900" x-text="tabTitle"></h3>
+        <p class="mt-1 text-xs text-gray-500" x-show="activeTab==='wxcc'">Contact Center agents only; this is not the Webex organization directory.</p>
+      </div>
+      <input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="w-full max-w-sm rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+    </div>
+
+    <div class="mt-4 overflow-x-auto">
+      <table class="min-w-full divide-y divide-gray-200 text-sm">
+        <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+          <tr>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <template x-for="(user,index) in visibleUsers" :key="user.id || user.userId || user.email || index">
+            <tr class="hover:bg-gray-50">
+              <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
+              <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="user.branch?.name || user.branchName || user.team?.name || user.teamName || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.active === false ? 'Inactive' : (user.active === true ? 'Active' : (user.accountStatus || '—'))"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="Array.isArray(user.licenses) ? user.licenses.length : '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.siteName || user.teamName || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.status || user.agentStatus || '—'"></td>
+            </tr>
+          </template>
+          <tr x-show="!loading && visibleUsers.length===0"><td colspan="7" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="mt-3 text-xs text-gray-500" x-show="loading">Loading inventory…</div>
+  </div>
+
+  <div class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+    User mutations, bulk updates, and license assignment are intentionally not enabled yet. They will appear only after the corresponding CRM and Webex API contracts, scopes, and tenant permissions are verified.
+  </div>
+</section>
+"#;
+    layout("CRM Manager", content)
+}
+
