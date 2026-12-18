@@ -84,7 +84,7 @@ wxcc_handler.exe data collect --output C:\Exports\wxcc_data.csv
 
 The default output is `wxcc_data.csv` beside the executable. Relative output paths are also resolved beside the executable. The command refreshes an access token when it is missing or expires within five minutes.
 
-Collection uses the current v2 list resources for Sites, Teams, Skill Profiles, Users, and Contact Service Queues. It retrieves full Queue and Team resources because the June 1, 2026 API change removed relationship arrays from list responses. User and skill-profile details are retrieved where an ID is available. Skill-based queue membership is taken from Cisco's per-user skill-queue mapping endpoint rather than reimplementing skill eligibility.
+Collection uses the current v2 list resources for Sites, Teams, Skill Profiles, Users, Contact Service Queues, Agent/Desktop Profiles, and Multimedia Profiles. It retrieves full Queue and Team resources because the June 1, 2026 API change removed relationship arrays from list responses. User and skill-profile details are retrieved where an ID is available. Skill-based queue membership is taken from Cisco's per-user skill-queue mapping endpoint rather than reimplementing skill eligibility.
 
 The primary CSV is flat, UTF-8 with BOM, and contains one row per member-per-queue relationship. Source IDs are retained. Skill sets are serialized into one semicolon-delimited column. Last-login and creation timestamps are included when the API returns them; otherwise the corresponding field is blank. A queue with no members is still exported as one row, with all member columns blank.
 
@@ -114,10 +114,10 @@ Primary CSV columns: `site_id`, `site_name`, `queue_id`, `queue_name`, `queue_ty
 
 - Phase 1 implements the process package, local config initialization/validation, OAuth URL generation, authorization-code exchange, refresh-token handling, and token status.
 - Phase 2 implements Contact Center data collection and CSV export.
-- Runner process mode supports read-only WxCC inventory, Webex organization SCIM inventory, and Webex license catalog reads.
+- Runner process mode supports WxCC inventory, Webex organization SCIM inventory, Webex license catalog reads/assignment, SCIM user lifecycle, and WxCC user detail/assignment updates.
 - Webex SCIM process operations support organization user creation, partial updates to first name, last name, display name, and title, plus activate/deactivate through the SCIM active attribute. They require the explicit Identity:SCIM scope and organization administrator permissions.
 - SCIM create checks for an existing userName first and returns an explicit already-exists result without modifying that account. A retry after an uncertain create outcome must first inspect remote state.
-- SCIM user creation does not automatically provision a WxCC agent or assign a Site, Team, Desktop Profile, Multimedia Profile, or Skill Profile. Those Contact Center assignment steps remain pending exact API contract verification.
+- SCIM user creation does not automatically provision a WxCC agent or assign Contact Center profiles. The integrated Runner workflow assigns the Contact Center license, waits for synchronization, then updates the WxCC user through the supported full-resource PUT.
 - Webex license assignment is implemented through the Admin Licenses API with explicit `spark-admin:people_write` and `spark-admin:licenses_read` scopes. The backend validates selected IDs against the organization catalog and returns HTTP 206 partial-success details without treating it as a total failure.
 - WxCC user detail and assignment updates are implemented through Get User by ID and full-resource PUT. Supported fields include Site, Teams, Skill Profile, Desktop/Agent Profile, Multimedia Profile, Contact Center enabled, Agent capabilities, and Supervisor capabilities. The update reads the full resource first to preserve omitted fields.
 - A Webex user with a Contact Center license appears in the WxCC user list after synchronization (allow roughly 30 seconds); assignment updates are a separate operation. CRM user mutations and Analyzer remain unimplemented.
