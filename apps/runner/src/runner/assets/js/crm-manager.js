@@ -141,7 +141,15 @@ window.crmManager = function () {
         async saveWxccUser() {
             this.operationBusy = true;
             this.operationError = "";
-            const payload = { ...this.wxccEditForm };
+            const payload = { user_id: this.wxccEditForm.user_id };
+            for (const key of ["site_id", "skill_profile_id", "agent_profile_id", "multimedia_profile_id"]) {
+                const value = String(this.wxccEditForm[key] || "").trim();
+                if (value) payload[key] = value;
+            }
+            payload.team_ids = Array.isArray(this.wxccEditForm.team_ids) ? this.wxccEditForm.team_ids : [];
+            payload.contact_center_enabled = Boolean(this.wxccEditForm.contact_center_enabled);
+            payload.agent_capabilities_enabled = Boolean(this.wxccEditForm.agent_capabilities_enabled);
+            payload.supervisor_capabilities_enabled = Boolean(this.wxccEditForm.supervisor_capabilities_enabled);
             try {
                 await this.sendMutation("/api/wxcc/users/update", payload);
                 await this.refresh();
