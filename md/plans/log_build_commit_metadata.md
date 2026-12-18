@@ -28,7 +28,7 @@ Audit all log producers, including:
 
 1. Produce one consistent compile-time metadata contract for all workspace packages.
 2. Embed the full Git commit SHA (not a 12-character abbreviation) in every executable.
-3. Prefer the CI-provided `GITHUB_SHA` when present, validating that it is a full hexadecimal commit identifier; otherwise resolve the checked-out commit using Git.
+3. Prefer the checked-out Git `HEAD` SHA, validating that it is a full hexadecimal commit identifier. This is authoritative for the source actually compiled; pull-request workflows may expose a synthetic merge commit through `GITHUB_SHA` while explicitly checking out the PR head. Use a validated full `GITHUB_SHA` only as a fallback when Git metadata is unavailable.
 4. Fail the build with an actionable error when no trustworthy commit SHA is available. Never silently emit `unknown`, an empty value, or a truncated value.
 5. Embed UTC build timestamp, Cargo build profile, target triple, and a dirty-worktree indicator where these can be determined reliably. Document the semantics and limitations of the dirty indicator.
 6. Ensure package-local build scripts cannot overwrite or omit fields from the shared contract. In particular, remove the current divergence between root `build.rs` and `apps/runner/build.rs`.
