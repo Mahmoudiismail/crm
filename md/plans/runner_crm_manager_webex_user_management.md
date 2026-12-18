@@ -170,9 +170,9 @@ Not yet implemented: Runner's stdin/stdout transport, response/output caps and t
 - Added a separate `webex-org-users-list` operation using the official Webex SCIM 2.0 endpoint `/identity/scim/{orgId}/v2/Users`. It requires the explicitly configured `Identity:SCIM` scope and handles SCIM pagination.
 - Added `webex-licenses-list` using the official Webex Admin `GET /v1/licenses` endpoint. It requires `spark-admin:licenses_read` and an authorized administrator.
 - Added Runner routes `GET /api/wxcc/inventory`, `GET /api/webex/users`, and `GET /api/webex/licenses`; both launch the registered WXCC Handler with its configured path and the shared process contract.
-- Added a CRM Manager page, sidebar entry, and Alpine component source for inventory display and filtered CSV export. The Alpine runtime asset and full migration of existing Runner pages are still pending.
+- Added a CRM Manager page, sidebar entry, local Alpine.js runtime, and Alpine component for inventory display, filters, CSV export, Webex identity create/edit/status, license assignment, and WxCC user assignment.
 - CRM remains read-only at this point. Existing repository evidence confirms the current CRM GUI user fetcher is a read path; no supported CRM user mutation contract has been established.
-- Webex license inventory/assignment and WxCC mutations are still pending exact endpoint/scope verification and implementation. Do not expose these as working UI actions.
+- Webex license assignment and WxCC user assignment operations are implemented with verified endpoint paths/scopes; remaining work is deeper regression coverage and end-to-end verification.
 - GitHub Actions remain deferred per the user's instruction. No local Cargo tests or Clippy checks were run in this session.
 
 
@@ -184,7 +184,7 @@ Not yet implemented: Runner's stdin/stdout transport, response/output caps and t
 - All operations require the explicit `Identity:SCIM` scope and reuse WXCC Handler token refresh/config ownership. Runner receives no Webex token and passes only structured operation payloads over stdin.
 - Added Runner POST routes `/api/webex/users/create`, `/api/webex/users/update`, and `/api/webex/users/status`. Backend timeout/transport failures preserve `outcome_unknown`; Runner does not automatically retry mutations.
 - Added unit tests for SCIM organization URL construction and the project-specific full-name split.
-- Not implemented yet: Webex license assignment, WxCC agent provisioning and site/team/profile assignment, CRM mutations, Alpine runtime bundling and full Runner migration, full CRM Manager operation UI, and CI.
+- Still pending: CRM user mutations (no supported API contract identified), Alpine conversion of every legacy Runner page/form, bulk multi-user operations and durable operation history, final regression tests, and CI.
 
 
 Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
@@ -199,3 +199,11 @@ Webex license authorization note: Cisco's current Licenses API reference require
 - Added Runner routes and CRM Manager controls for Webex license assignment and WxCC user assignments. The UI keeps failures visible and does not automatically retry uncertain writes.
 - CRM user create/update/status remains unavailable because the current CRM implementation only exposes a supported user inventory read path.
 - Still pending: Alpine conversion of all legacy Runner pages and forms (the runtime is now locally bundled and shared shell/toast navigation migrated), complete per-user multi-system operation tracking/partial success orchestration, additional verification tests, and CI.
+
+
+### Phase 4 progress — Local Alpine foundation and CRM Manager actions
+
+- Vendored Alpine.js 3.17.6 locally and added its MIT license notice. Runner serves it from its managed scripts directory; no Alpine CDN request is used.
+- Moved shared mobile navigation state and toast display into Alpine. CRM Manager uses Alpine for inventory tabs, filters, create/edit/license dialogs, Webex lifecycle actions, WxCC assignment editing, and CSV export.
+- Added an integrated Webex-to-WxCC creation workflow: SCIM identity create/duplicate check, license assignment, synchronization polling, WxCC detail fetch, then Site/Team/Profile/capability update. If synchronization is not visible after the polling window, the workflow remains pending and exposes a read-only Check Sync action rather than repeating the license write.
+- The full conversion of legacy Dashboard, Applications, Working Hours, Task Groups, Tasks, Steps/Actions, dynamic manifests, and schedule/preview forms is still in progress. Existing `forms.js` remains active until those behaviors are migrated without regression.
