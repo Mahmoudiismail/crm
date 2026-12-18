@@ -112,7 +112,13 @@ Primary CSV columns: `site_id`, `site_name`, `queue_id`, `queue_name`, `queue_ty
 
 ## Status
 
-Phase 1 implements the process package, local config initialization/validation, OAuth URL generation, authorization-code exchange, refresh-token handling, and token status. Phase 2 adds Data Collection and CSV export. Analyzer and User Provisioning are not yet implemented.
+- Phase 1 implements the process package, local config initialization/validation, OAuth URL generation, authorization-code exchange, refresh-token handling, and token status.
+- Phase 2 implements Contact Center data collection and CSV export.
+- Runner process mode supports read-only WxCC inventory, Webex organization SCIM inventory, and Webex license catalog reads.
+- Webex SCIM process operations support organization user creation, partial updates to first name, last name, display name, and title, plus activate/deactivate through the SCIM active attribute. They require the explicit Identity:SCIM scope and organization administrator permissions.
+- SCIM create checks for an existing userName first and returns an explicit already-exists result without modifying that account. A retry after an uncertain create outcome must first inspect remote state.
+- SCIM user creation does not automatically provision a WxCC agent or assign a Site, Team, Desktop Profile, Multimedia Profile, or Skill Profile. Those Contact Center assignment steps remain pending exact API contract verification.
+- Webex license assignment, WxCC provisioning/status mutations, Analyzer, and CRM user mutations are not yet implemented.
 
 
 ## API version and OAuth scope rules
@@ -120,3 +126,15 @@ Phase 1 implements the process package, local config initialization/validation, 
 - Use v2 List endpoints for Sites, Teams, Skill Profiles, Users, and Contact Service Queues where documented. Skill Profile is a mixed-version exception: List Skill Profiles uses `/v2/skill-profile`, while Get Skill Profile by ID uses the unversioned `/skill-profile/{id}` route. Do not add `/v2` to the Get-by-ID route. The legacy List Skill Profile v1 endpoint was deprecated and subsequently retired.
 - Configuration read operations require cjp:config_read. Configuration write operations require cjp:config_write. Search GraphQL requires cjp:config or cjp:config_read and an Administrator or Supervisor role. Request only the scopes required by the enabled commands.
 - For Contact Service Queues, the list response no longer includes the full agents array; retrieve each queue's detail resource when the collection requires that relationship.
+
+
+### Webex organization user lifecycle via SCIM
+
+The backend process allowlist includes:
+
+- `webex-org-users-list`: SCIM 2.0 organization user inventory.
+- `webex-user-create`: creates a basic organization identity from email and full name. The first two words form `name.givenName`; remaining words form `name.familyName`. Existing usernames are returned as an explicit no-change duplicate result.
+- `webex-user-update`: supports only `first_name`, `last_name`, `display_name`, and `title` partial updates.
+- `webex-user-status`: updates SCIM `active` to true or false.
+
+These operations require the exact `Identity:SCIM` scope. They do not assign Webex licenses or provision a Contact Center agent. A successful SCIM create is only an organization identity; do not mark the WxCC step complete until the separate Contact Center provisioning and assignment APIs have succeeded.
