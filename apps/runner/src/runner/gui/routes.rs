@@ -183,6 +183,15 @@ pub async fn route_request(
     if request.method == "GET" && route_path == "/api/webex/licenses" {
         return handle_api_webex_licenses(handle).await;
     }
+    if request.method == "GET" && route_path == "/api/webex/locations" {
+        return handle_api_webex_locations(handle).await;
+    }
+    if request.method == "GET" && route_path == "/api/webex/workspaces" {
+        return handle_api_webex_workspaces(handle).await;
+    }
+    if request.method == "GET" && route_path == "/api/webex/places" {
+        return handle_api_webex_places(handle).await;
+    }
     if request.method == "POST" && route_path == "/api/webex/users/create" {
         return handle_api_webex_user_create(handle, &request.body).await;
     }
