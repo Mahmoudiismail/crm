@@ -98,6 +98,7 @@ fn runner_config_log_snapshot(config: &runner_app::runner::config::RunnerConfig)
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    if crm_tool::utils::print_build_info_if_requested("runner") { return Ok(()); }
     if let InterceptResult::ExitSuccessfully = intercept_manifest(get_manifest()) {
         return Ok(());
     }
