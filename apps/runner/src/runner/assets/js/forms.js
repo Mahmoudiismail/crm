@@ -178,7 +178,7 @@
         console.error("Failed to load working hours profiles", err);
       }
     }
-    row.className = "flex flex-col gap-3 p-4 border border-gray-200 rounded-md bg-white";
+    row.className = "schedule-row flex flex-col gap-3 p-4 border border-gray-200 rounded-md bg-white";
     row.innerHTML = `
       <div class='flex flex-wrap items-end gap-3 w-full'>
           <div class='w-full sm:w-auto flex-1'>
@@ -271,77 +271,6 @@
          </div>
       </div>
     `;
-
-    const select = row.querySelector(".schedule-kind");
-    select.addEventListener("change", () => updateVisibility(row));
-    row.querySelector(".remove-schedule").addEventListener("click", () => {
-      row.remove();
-    });
-
-    const profileSelect = row.querySelector(".schedule-wh-profile");
-    if (profileSelect) {
-        profileSelect.addEventListener("change", (e) => {
-            const profilesJson = scheduleRows.getAttribute("data-profiles");
-            if (profilesJson) {
-                try {
-                    const profiles = JSON.parse(profilesJson);
-                    const selectedProfile = profiles.find(p => p.id === e.target.value);
-                    const days = [
-                      { key: "Monday", cls: ".wh-mon" },
-                      { key: "Tuesday", cls: ".wh-tue" },
-                      { key: "Wednesday", cls: ".wh-wed" },
-                      { key: "Thursday", cls: ".wh-thu" },
-                      { key: "Friday", cls: ".wh-fri" },
-                      { key: "Saturday", cls: ".wh-sat" },
-                      { key: "Sunday", cls: ".wh-sun" }
-                    ];
-                    if (selectedProfile && selectedProfile.days) {
-                        days.forEach(day => {
-                            const dayData = selectedProfile.days[day.key];
-                            if (dayData) {
-                                const startInput = row.querySelector(day.cls + "-start");
-                                const endInput = row.querySelector(day.cls + "-end");
-                                if (startInput) startInput.value = dayData.start;
-                                if (endInput) endInput.value = dayData.end;
-                            } else {
-                                const startInput = row.querySelector(day.cls + "-start");
-                                const endInput = row.querySelector(day.cls + "-end");
-                                if (startInput) startInput.value = "";
-                                if (endInput) endInput.value = "";
-                            }
-                        });
-                    } else {
-                        days.forEach(day => {
-                            const startInput = row.querySelector(day.cls + "-start");
-                            const endInput = row.querySelector(day.cls + "-end");
-                            if (startInput) startInput.value = "";
-                            if (endInput) endInput.value = "";
-                        });
-                    }
-                } catch (err) {
-                    console.error("Failed to apply working hours profile", err);
-                }
-            }
-        });
-    }
-
-    // Add Daily Time logic
-    const addDailyTimeBtn = row.querySelector('.add-daily-time-btn');
-    if (addDailyTimeBtn) {
-        addDailyTimeBtn.addEventListener('click', () => {
-            const container = row.querySelector('.daily-times-container');
-            const timeWrap = document.createElement('div');
-            timeWrap.className = 'flex items-center gap-1';
-            timeWrap.innerHTML = `
-                <input type='time' class='block rounded border-gray-300 shadow-sm focus:ring-emerald-500 focus:border-emerald-500 p-1 text-sm'>
-                <button type='button' class='remove-daily-time text-red-500 hover:text-red-700 font-bold px-1'>&times;</button>
-            `;
-            timeWrap.querySelector('.remove-daily-time').addEventListener('click', () => {
-                timeWrap.remove();
-            });
-            container.appendChild(timeWrap);
-        });
-    }
 
     scheduleRows.appendChild(row);
     updateVisibility(row);
@@ -439,118 +368,31 @@
   // schedule form state, not the stale hidden field from the saved task.
   window.buildSchedules = buildSchedules;
 
-  if (addScheduleBtn) {
-    addScheduleBtn.addEventListener("click", addScheduleRow);
+  window.addRunnerScheduleRow = addScheduleRow;
+
+  function appendDailyTime(row, value = "") {
+    const container = row.querySelector(".daily-times-container");
+    if (!container) return;
+    const timeWrap = document.createElement("div");
+    timeWrap.className = "daily-time-wrap flex items-center gap-1";
+    const input = document.createElement("input");
+    input.type = "time";
+    input.className = "block rounded border-gray-300 shadow-sm focus:ring-emerald-500 focus:border-emerald-500 p-1 text-sm";
+    input.value = value;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "remove-daily-time text-red-500 hover:text-red-700 font-bold px-1";
+    remove.textContent = "×";
+    timeWrap.append(input, remove);
+    container.appendChild(timeWrap);
   }
 
-  if (scheduleRows) {
-    for (const row of scheduleRows.querySelectorAll(".flex-col")) {
-      const select = row.querySelector(".schedule-kind");
-      select.addEventListener("change", () => updateVisibility(row));
-      row.querySelector(".remove-schedule").addEventListener("click", () => {
-        row.remove();
-      });
-
-      const profileSelect = row.querySelector(".schedule-wh-profile");
-      if (profileSelect) {
-          profileSelect.addEventListener("change", (e) => {
-              const profilesJson = scheduleRows.getAttribute("data-profiles");
-              if (profilesJson) {
-                  try {
-                      const profiles = JSON.parse(profilesJson);
-                      const selectedProfile = profiles.find(p => p.id === e.target.value);
-                      if (selectedProfile && selectedProfile.days) {
-                          const days = [
-                            { key: "Monday", cls: ".wh-mon" },
-                            { key: "Tuesday", cls: ".wh-tue" },
-                            { key: "Wednesday", cls: ".wh-wed" },
-                            { key: "Thursday", cls: ".wh-thu" },
-                            { key: "Friday", cls: ".wh-fri" },
-                            { key: "Saturday", cls: ".wh-sat" },
-                            { key: "Sunday", cls: ".wh-sun" }
-                          ];
-                          days.forEach(day => {
-                              const dayData = selectedProfile.days[day.key];
-                              if (dayData) {
-                                  const startInput = row.querySelector(day.cls + "-start");
-                                  const endInput = row.querySelector(day.cls + "-end");
-                                  if (startInput) startInput.value = dayData.start;
-                                  if (endInput) endInput.value = dayData.end;
-                              } else {
-                                  const startInput = row.querySelector(day.cls + "-start");
-                                  const endInput = row.querySelector(day.cls + "-end");
-                                  if (startInput) startInput.value = "";
-                                  if (endInput) endInput.value = "";
-                              }
-                          });
-                      }
-                  } catch (err) {
-                      console.error("Failed to apply working hours profile", err);
-                  }
-              }
-          });
-      }
-
-      const addDailyTimeBtn = row.querySelector('.add-daily-time-btn');
-      if (addDailyTimeBtn) {
-          addDailyTimeBtn.addEventListener('click', () => {
-              const container = row.querySelector('.daily-times-container');
-              const timeWrap = document.createElement('div');
-              timeWrap.className = 'flex items-center gap-1';
-              timeWrap.innerHTML = `
-                  <input type='time' class='block rounded border-gray-300 shadow-sm focus:ring-emerald-500 focus:border-emerald-500 p-1 text-sm'>
-                  <button type='button' class='remove-daily-time text-red-500 hover:text-red-700 font-bold px-1'>&times;</button>
-              `;
-              timeWrap.querySelector('.remove-daily-time').addEventListener('click', () => {
-                  timeWrap.remove();
-              });
-              container.appendChild(timeWrap);
-          });
-
-          // Re-hydrate daily times logic if value exists
-          const hiddenVal = row.querySelector('.daily-value');
-          if (hiddenVal && hiddenVal.value) {
-             const times = hiddenVal.value.split(',').map(s => s.trim()).filter(s => s);
-             const container = row.querySelector('.daily-times-container');
-             times.forEach(t => {
-                 const timeWrap = document.createElement('div');
-                 timeWrap.className = 'flex items-center gap-1';
-                 timeWrap.innerHTML = `
-                     <input type='time' class='block rounded border-gray-300 shadow-sm focus:ring-emerald-500 focus:border-emerald-500 p-1 text-sm' value='${t}'>
-                     <button type='button' class='remove-daily-time text-red-500 hover:text-red-700 font-bold px-1'>&times;</button>
-                 `;
-                 timeWrap.querySelector('.remove-daily-time').addEventListener('click', () => {
-                     timeWrap.remove();
-                 });
-                 container.appendChild(timeWrap);
-             });
-          }
-      }
-
-      // Re-hydrate weekly/monthly values if they exist
-      const weeklyVal = row.querySelector('.weekly-value');
-      if (weeklyVal && weeklyVal.value) {
-          const parts = weeklyVal.value.split('@');
-          if (parts.length === 2) {
-             const selectEl = row.querySelector('.weekly-day');
-             const timeEl = row.querySelector('.weekly-time');
-             if (selectEl) selectEl.value = parts[0];
-             if (timeEl) timeEl.value = parts[1];
-          }
-      }
-
-      const monthlyVal = row.querySelector('.monthly-value');
-      if (monthlyVal && monthlyVal.value) {
-          const parts = monthlyVal.value.split('@');
-          if (parts.length === 2) {
-             const dayEl = row.querySelector('.monthly-day');
-             const timeEl = row.querySelector('.monthly-time');
-             if (dayEl) dayEl.value = parts[0];
-             if (timeEl) timeEl.value = parts[1];
-          }
-      }
-
-      // Re-hydrate working hours if they exist
+  function applyWorkingHoursProfile(row, profileSelect) {
+    const profilesJson = scheduleRows?.getAttribute("data-profiles");
+    if (!profilesJson) return;
+    try {
+      const profiles = JSON.parse(profilesJson);
+      const selectedProfile = profiles.find((profile) => profile.id === profileSelect.value);
       const days = [
         { key: "Monday", cls: ".wh-mon" },
         { key: "Tuesday", cls: ".wh-tue" },
@@ -558,25 +400,84 @@
         { key: "Thursday", cls: ".wh-thu" },
         { key: "Friday", cls: ".wh-fri" },
         { key: "Saturday", cls: ".wh-sat" },
-        { key: "Sunday", cls: ".wh-sun" }
+        { key: "Sunday", cls: ".wh-sun" },
       ];
-      for (const day of days) {
-          const hiddenInput = row.querySelector(day.cls);
-          if (hiddenInput && hiddenInput.value) {
-              const parts = hiddenInput.value.split('-');
-              if (parts.length === 2) {
-                  const startInput = row.querySelector(day.cls + "-start");
-                  const endInput = row.querySelector(day.cls + "-end");
-                  if (startInput) startInput.value = parts[0];
-                  if (endInput) endInput.value = parts[1];
-              }
-          }
-      }
-
-      updateVisibility(row);
+      days.forEach((day) => {
+        const dayData = selectedProfile?.days?.[day.key];
+        const startInput = row.querySelector(day.cls + "-start");
+        const endInput = row.querySelector(day.cls + "-end");
+        if (startInput) startInput.value = dayData?.start || "";
+        if (endInput) endInput.value = dayData?.end || "";
+      });
+    } catch (error) {
+      console.error("Failed to apply working hours profile", error);
     }
   }
 
+  window.handleRunnerScheduleChange = function (event) {
+    const row = event.target.closest(".schedule-row");
+    if (!row) return;
+    if (event.target.matches(".schedule-kind")) updateVisibility(row);
+    if (event.target.matches(".schedule-wh-profile")) applyWorkingHoursProfile(row, event.target);
+  };
+
+  window.handleRunnerScheduleClick = function (event) {
+    const button = event.target.closest("button");
+    if (!button) return;
+    const row = button.closest(".schedule-row");
+    if (button.matches(".remove-schedule") && row) {
+      row.remove();
+    } else if (button.matches(".add-daily-time-btn") && row) {
+      appendDailyTime(row);
+    } else if (button.matches(".remove-daily-time")) {
+      button.closest(".daily-time-wrap")?.remove();
+    }
+  };
+
+  if (scheduleRows) {
+    for (const row of scheduleRows.querySelectorAll(".schedule-row")) {
+      const dailyValue = row.querySelector(".daily-value");
+      if (dailyValue?.value) {
+        dailyValue.value.split(",").map((value) => value.trim()).filter(Boolean)
+          .forEach((value) => appendDailyTime(row, value));
+      }
+      const weeklyValue = row.querySelector(".weekly-value");
+      if (weeklyValue?.value) {
+        const parts = weeklyValue.value.split("@");
+        if (parts.length === 2) {
+          const day = row.querySelector(".weekly-day");
+          const time = row.querySelector(".weekly-time");
+          if (day) day.value = parts[0];
+          if (time) time.value = parts[1];
+        }
+      }
+      const monthlyValue = row.querySelector(".monthly-value");
+      if (monthlyValue?.value) {
+        const parts = monthlyValue.value.split("@");
+        if (parts.length === 2) {
+          const day = row.querySelector(".monthly-day");
+          const time = row.querySelector(".monthly-time");
+          if (day) day.value = parts[0];
+          if (time) time.value = parts[1];
+        }
+      }
+      const days = [
+        { cls: ".wh-mon" }, { cls: ".wh-tue" }, { cls: ".wh-wed" },
+        { cls: ".wh-thu" }, { cls: ".wh-fri" }, { cls: ".wh-sat" }, { cls: ".wh-sun" },
+      ];
+      days.forEach((day) => {
+        const hidden = row.querySelector(day.cls);
+        if (!hidden?.value) return;
+        const parts = hidden.value.split("-");
+        if (parts.length !== 2) return;
+        const start = row.querySelector(day.cls + "-start");
+        const end = row.querySelector(day.cls + "-end");
+        if (start) start.value = parts[0];
+        if (end) end.value = parts[1];
+      });
+      updateVisibility(row);
+    }
+  }
 
   // Multi-step form logic
 
