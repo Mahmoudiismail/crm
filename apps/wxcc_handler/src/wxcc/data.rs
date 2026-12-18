@@ -1139,10 +1139,14 @@ fn webex_scim_base(org_id: &str) -> String {
 async fn prepare_webex_scim(
     config_path: &Path,
     mut config: WxccConfig,
+    write: bool,
 ) -> Result<(reqwest::Client, String, String)> {
     config.validate(true)?;
-    if !config.scopes.iter().any(|scope| scope == "Identity:SCIM") {
-        bail!("Add the exact Identity:SCIM scope to wxcc_config.json and authorize again");
+    let required_scope = if write { "identity:people_rw" } else { "identity:people_read" };
+    let has_read_write = config.scopes.iter().any(|scope| scope == "identity:people_rw");
+    let has_required = config.scopes.iter().any(|scope| scope == required_scope);
+    if !has_required && !( !write && has_read_write ) {
+        bail!("Add {required_scope} to wxcc_config.json and authorize again");
     }
     if config.org_id.trim().is_empty() {
         bail!("org_id must be configured before Webex SCIM operations");
@@ -1181,7 +1185,7 @@ pub async fn create_webex_org_user(
     }
     let full_name = payload.get("full_name").and_then(Value::as_str).unwrap_or_default();
     let (given_name, family_name) = split_webex_full_name(full_name)?;
-    let (client, base, token) = prepare_webex_scim(config_path, config).await?;
+    let (client, base, token) = prepare_webex_scim(config_path, config, true).await?;
 
     let filter_email = email.replace('\\', "\\\\").replace('"', "\\\"");
     let existing_response = client.get(&base)
