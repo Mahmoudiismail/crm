@@ -77,3 +77,58 @@ test("manifest arguments are serialized only when available", async (t) => {
         );
     });
 });
+
+
+test("Runner UI interaction is Alpine-driven", () => {
+    const runnerRoot = path.join(__dirname, "../src/runner");
+    const template = fs.readFileSync(
+        path.join(runnerRoot, "gui/templates.rs"),
+        "utf8",
+    );
+    const scripts = [
+        "common.js",
+        "api.js",
+        "notifications.js",
+        "validation.js",
+        "forms.js",
+        "crm-manager.js",
+    ].map((name) =>
+        fs.readFileSync(path.join(runnerRoot, "assets/js", name), "utf8"),
+    );
+
+    assert.match(template, /x-data="runnerShell\(\)"/);
+    assert.match(template, /x-data="crmManager\(\)"/);
+    assert.match(template, /@submit\.prevent=/);
+    assert.match(template, /@click=/);
+    assert.doesNotMatch(template, /\bonclick\s*=/i);
+    assert.doesNotMatch(template, /\bonchange\s*=/i);
+    assert.doesNotMatch(template, /\bonsubmit\s*=/i);
+
+    for (const source of scripts) {
+        assert.doesNotMatch(source, /addEventListener\s*\(/);
+    }
+});
+
+test("all local Runner scripts are served and Alpine is not loaded from a CDN", () => {
+    const runnerRoot = path.join(__dirname, "../src/runner");
+    const template = fs.readFileSync(
+        path.join(runnerRoot, "gui/components.rs"),
+        "utf8",
+    );
+    const routes = fs.readFileSync(
+        path.join(runnerRoot, "gui/routes.rs"),
+        "utf8",
+    );
+    const scriptSources = [...template.matchAll(/src="\/assets\/js\/([^"]+\.js)/g)]
+        .map((match) => match[1]);
+
+    assert.ok(scriptSources.includes("alpine.min.js"));
+    assert.ok(scriptSources.includes("crm-manager.js"));
+    for (const script of scriptSources) {
+        assert.match(routes, new RegExp(
+            'route_path == "/assets/js/' + script.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + '"',
+        ));
+    }
+    assert.doesNotMatch(template, /alpinejs\.dev|cdn\.jsdelivr\.net\/npm\/alpine/i);
+    assert.ok(fs.statSync(path.join(runnerRoot, "assets/js/alpine.min.js")).size > 40000);
+});
