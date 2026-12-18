@@ -935,6 +935,49 @@ pub async fn collect_webex_org_users(
     bail!("Webex SCIM pagination exceeded {MAX_PAGES} pages")
 }
 
+
+/// Read the organization's Webex license catalog through the Admin Licenses API.
+pub async fn collect_webex_licenses(
+    config_path: &Path,
+    mut config: WxccConfig,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config.scopes.iter().any(|scope| scope == "spark-admin:licenses_read") {
+        bail!("Add spark-admin:licenses_read to wxcc_config.json and authorize again");
+    }
+    let now = Utc::now().timestamp();
+    if config.access_token.as_deref().unwrap_or_default().is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone())
+            .await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config.access_token.as_deref()
+        .filter(|token| !token.is_empty())
+        .context("No Webex access token is available")?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .context("Failed to create Webex Admin HTTP client")?;
+    let response = client.get("https://webexapis.com/v1/licenses")
+        .bearer_auth(token)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send().await
+        .context("Webex license inventory request failed")?
+        .error_for_status()
+        .context("Webex license inventory request was rejected")?;
+    let value: Value = response.json().await
+        .context("Webex Licenses API returned invalid JSON")?;
+    let items = value.get("items").and_then(Value::as_array)
+        .context("Webex Licenses API response did not contain an items array")?;
+    Ok(serde_json::json!({
+        "count": items.len(),
+        "licenses": items,
+    }))
+}
+
 pub async fn collect_to_csv(
     config_path: &Path,
     mut config: WxccConfig,
