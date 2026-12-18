@@ -168,6 +168,7 @@ window.crmManager = function () {
                 await this.refresh();
                 this.wxccEditOpen = false;
             } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
                 this.operationError = error.message || "WxCC user update failed";
             } finally {
                 this.operationBusy = false;
@@ -489,6 +490,7 @@ window.crmManager = function () {
                 await this.refresh();
                 this.editOpen = false;
             } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
                 this.operationError = error.message || "Webex user update failed";
             } finally {
                 this.operationBusy = false;
@@ -514,6 +516,7 @@ window.crmManager = function () {
                 await this.sendMutation("/api/wxcc/users/update", payload);
                 await this.refresh();
             } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
                 this.error = error.message || "WxCC Contact Center status update failed";
             } finally {
                 this.operationBusy = false;
@@ -529,6 +532,7 @@ window.crmManager = function () {
                 await this.sendMutation("/api/webex/users/status", { user_id: user.id, active });
                 await this.refresh();
             } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
                 this.error = error.message || "Webex status update failed";
             } finally {
                 this.operationBusy = false;
