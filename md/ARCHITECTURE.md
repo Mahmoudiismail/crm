@@ -77,7 +77,7 @@ Each executable package can be built independently with `cargo build --release -
 
 The shared `crm_tool::process_contract` module defines the version-1 JSON envelope used by explicit backend process operations. Requests are supplied over stdin and responses are emitted as one JSON document on stdout; diagnostics belong on stderr or application log files. The shared types enforce protocol version, request ID, operation identifier, object payload, bounded request size, response correlation, and mutually exclusive success/error response shapes. Runner's dedicated backend transport writes requests to stdin, drains stdout/stderr concurrently with independent caps, enforces a timeout, validates the response envelope, and can pass a registered app's config path through a separate `--config` argument.
 
-CRM exposes the initial read-only `crm-users-list` operation through its hidden process mode. Runner exposes that inventory through `GET /api/crm/users`, locating the CRM executable and config from `registered_apps`. CRM credentials remain inside CRM; Runner only coordinates the process and returns the structured result. WXCC Handler process integration and the CRM Manager UI remain pending. Existing CRM report CLI and manifest behavior remain unchanged.
+CRM exposes the read-only `crm-users-list` operation through its hidden process mode. Runner exposes that inventory through `GET /api/crm/users`, locating the CRM executable and config from `registered_apps`. CRM credentials remain inside CRM; Runner only coordinates the process and returns the structured result. WXCC Handler exposes separate SCIM, Admin Licenses, and Contact Center inventory/user-update operations through the same process contract. Existing CRM report CLI and manifest behavior remain unchanged.
 
 
 ### CRM Manager backend process integrations
@@ -92,3 +92,5 @@ CRM exposes the initial read-only `crm-users-list` operation through its hidden 
 
 
 Webex license authorization note: Cisco's current Licenses API reference requires `spark-admin:licenses_read` for license inventory and `spark-admin:people_write` for assigning/updating users' licenses. The license assignment request schema and full endpoint contract are not yet implemented in this branch; do not substitute a guessed `spark-admin:licenses_write` scope or send an unverified payload.
+
+Alpine.js 3.17.6 is vendored locally under `apps/runner/src/runner/assets/js/alpine.min.js` with its MIT license notice. The shared Runner shell uses Alpine for mobile navigation and toast state, and CRM Manager uses Alpine for tabs, filters, modals, forms, and operation actions. The legacy task/application form JavaScript remains under migration; the full Runner conversion is not yet complete.
