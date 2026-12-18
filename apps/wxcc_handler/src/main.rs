@@ -266,6 +266,64 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
             }
         }
 
+        "webex-locations-list"
+            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+        {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::collect_webex_locations(&config_path, config).await
+            }.await;
+            match result {
+                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, "operation_failed", "Webex locations inventory could not be collected"
+                ),
+            }
+        }
+        "webex-locations-list" => crm_tool::process_contract::ProcessResponse::failure(
+            request.request_id, "invalid_payload", "webex-locations-list does not accept payload fields"
+        ),
+        "webex-workspaces-list"
+            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+        {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::collect_webex_workspaces(&config_path, config).await
+            }.await;
+            match result {
+                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, "operation_failed", "Webex workspaces inventory could not be collected"
+                ),
+            }
+        }
+        "webex-workspaces-list" => crm_tool::process_contract::ProcessResponse::failure(
+            request.request_id, "invalid_payload", "webex-workspaces-list does not accept payload fields"
+        ),
+        "webex-places-list"
+            if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
+        {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::collect_webex_places(&config_path, config).await
+            }.await;
+            match result {
+                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, "operation_failed", "Webex places inventory could not be collected"
+                ),
+            }
+        }
+        "webex-places-list" => crm_tool::process_contract::ProcessResponse::failure(
+            request.request_id, "invalid_payload", "webex-places-list does not accept payload fields"
+        ),
+
         "webex-licenses-list"
             if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
         {
