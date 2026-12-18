@@ -36,6 +36,7 @@ pub async fn route_request(
         || route_path == "/api/webex/users/update"
         || route_path == "/api/webex/users/status"
         || route_path == "/api/webex/users/licenses"
+        || route_path == "/api/wxcc/users/update"
         || route_path == "/apps/create"
         || route_path.starts_with("/apps/update/")
         || route_path.starts_with("/apps/delete/")
@@ -168,6 +169,13 @@ pub async fn route_request(
     }
     if request.method == "GET" && route_path == "/api/wxcc/inventory" {
         return handle_api_wxcc_inventory(handle).await;
+    }
+    if request.method == "GET" && route_path.starts_with("/api/wxcc/users/") {
+        let user_id = route_path.trim_start_matches("/api/wxcc/users/");
+        return handle_api_wxcc_user_get(handle, user_id).await;
+    }
+    if request.method == "POST" && route_path == "/api/wxcc/users/update" {
+        return handle_api_wxcc_user_update(handle, &request.body).await;
     }
     if request.method == "GET" && route_path == "/api/webex/users" {
         return handle_api_webex_org_users(handle).await;
