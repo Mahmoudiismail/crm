@@ -1353,6 +1353,12 @@ pub(crate) fn render_crm_manager_page() -> String {
   </div>
 
   <div x-show="error" x-text="error" role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">CRM users</div><div class="mt-1 text-2xl font-semibold" x-text="crmUsers.length"></div></div>
+    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">Webex licenses</div><div class="mt-1 text-2xl font-semibold" x-text="webexLicenses.length"></div></div>
+    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">WxCC agents</div><div class="mt-1 text-2xl font-semibold" x-text="wxccUsers.length"></div></div>
+  </div>
+
   <div class="flex flex-wrap gap-2 border-b border-gray-200">
     <button @click="activeTab='crm'" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">CRM Users <span class="ml-1 text-xs" x-text="'('+crmUsers.length+')'"></span></button>
     <button @click="activeTab='webex'" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">Webex Organization Users <span class="ml-1 text-xs" x-text="'('+webexUsers.length+')'"></span></button>
