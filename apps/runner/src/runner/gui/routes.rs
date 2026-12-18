@@ -52,7 +52,7 @@ pub async fn route_request(
             }))
             .await;
         }
-        Err(error) => {
+        Err(_error) => {
             write_crm_manager_log(serde_json::json!({
                 "event": "http_request",
                 "method": request.method,
