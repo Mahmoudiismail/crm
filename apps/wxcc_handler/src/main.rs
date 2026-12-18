@@ -148,6 +148,47 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
         .context("Invalid WXCC process request")?;
     let response = match request.operation.as_str() {
 
+        "wxcc-user-get" => {
+            let result = async {
+                let user_id = request.payload.get("user_id").and_then(serde_json::Value::as_str)
+                    .context("user_id is required")?;
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::get_wxcc_user(&config_path, config, user_id).await
+            }.await;
+            match result {
+                Ok(user) => crm_tool::process_contract::ProcessResponse::success(request.request_id, user),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, "operation_failed", "WxCC user details could not be retrieved"
+                ),
+            }
+        }
+        "wxcc-user-update" => {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::update_wxcc_user(&config_path, config, &request.payload).await
+            }.await;
+            match result {
+                Ok(user) => crm_tool::process_contract::ProcessResponse::success(request.request_id, user),
+                Err(error) => {
+                    let unknown = error.to_string().contains("outcome_unknown");
+                    crm_tool::process_contract::ProcessResponse::failure(
+                        request.request_id,
+                        if unknown { "outcome_unknown" } else { "operation_failed" },
+                        if unknown {
+                            "WxCC update request may have reached the service; refresh the user before retrying"
+                        } else {
+                            "WxCC user update failed"
+                        },
+                    )
+                }
+            }
+        }
+
+
         "webex-user-licenses-assign" => {
             let result = async {
                 let exe_dir = executable_dir()?;
