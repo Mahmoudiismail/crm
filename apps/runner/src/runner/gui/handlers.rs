@@ -1141,7 +1141,8 @@ pub(crate) async fn handle_api_crm_users(
         "event": "backend_operation_started",
         "operation": operation,
         "executable": executable.file_name().and_then(|name| name.to_str()).unwrap_or("crm.exe")
-    })).await;
+    }))
+    .await;
     let response = match crate::runner::engine::backend_process::run_backend_process(
         &executable,
         &request,
