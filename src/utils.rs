@@ -1405,8 +1405,8 @@ mod reopen_log_file_tests {
     #[test]
     fn rolling_writer_prepends_metadata_before_first_event() {
         let mut writer = super::SessionHeaderWriter::new(Vec::new(), "crm");
-        writer.write_all(b"first event\\n").unwrap();
-        writer.write_all(b"second event\\n").unwrap();
+        writer.write_all(b"first event\n").unwrap();
+        writer.write_all(b"second event\n").unwrap();
         let contents = String::from_utf8(writer.inner).unwrap();
         let header_position = contents.find("LOG SESSION START").unwrap();
         let event_position = contents.find("first event").unwrap();
