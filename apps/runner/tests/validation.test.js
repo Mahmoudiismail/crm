@@ -85,6 +85,10 @@ test("Runner UI interaction is Alpine-driven", () => {
         path.join(runnerRoot, "gui/templates.rs"),
         "utf8",
     );
+    const shell = fs.readFileSync(
+        path.join(runnerRoot, "gui/components.rs"),
+        "utf8",
+    );
     const scripts = [
         "common.js",
         "api.js",
