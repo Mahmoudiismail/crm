@@ -69,10 +69,16 @@ impl ApiClient {
     fn endpoint(&self, path: &str) -> Result<String> {
         let path = path.trim_start_matches('/');
         let is_v2 = path.starts_with("v2/");
-        let is_skill_profile_get = path
-            .strip_prefix("skill-profile/")
-            .is_some_and(|id| !id.is_empty() && !id.contains('/'));
-        if !is_v2 && !is_skill_profile_get {
+        let is_resource_get = [
+            "skill-profile/",
+            "agent-profile/",
+            "multimedia-profile/",
+            "user/",
+        ].iter().any(|prefix| {
+            path.strip_prefix(prefix)
+                .is_some_and(|id| !id.is_empty() && !id.contains('/') && !id.chars().any(char::is_control))
+        });
+        if !is_v2 && !is_resource_get {
             bail!("Only Webex Contact Center v2 APIs and Skill Profile Get-by-ID are allowed (got {path})");
         }
         Ok(format!(
@@ -131,6 +137,31 @@ impl ApiClient {
         self.get_optional(path)
             .await?
             .with_context(|| format!("Webex API resource {path} was not found (HTTP 404)"))
+    }
+
+    async fn put(&self, path: &str, body: &Value) -> Result<Value> {
+        let mut retries = 0usize;
+        loop {
+            let response = self.client.put(self.endpoint(path)?)
+                .bearer_auth(&self.access_token)
+                .header(reqwest::header::ACCEPT, "application/json")
+                .json(body)
+                .send().await
+                .with_context(|| format!("outcome_unknown: Webex update request failed for {path}"))?;
+            if response.status().as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
+                let retry_after = response.headers().get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok());
+                let delay = rate_limit_retry_delay(retry_after, retries);
+                tokio::time::sleep(delay).await;
+                retries += 1;
+                continue;
+            }
+            let response = response.error_for_status()
+                .with_context(|| format!("Webex API rejected update for {path}"))?;
+            let value: Value = response.json().await
+                .with_context(|| format!("Webex API returned invalid update JSON for {path}"))?;
+            return Ok(response_resource(value));
+        }
     }
 
     async fn list(&self, path: &str) -> Result<Vec<Value>> {
@@ -842,12 +873,14 @@ pub async fn collect_inventory(
         config = WxccConfig::load(&config_path.to_string_lossy())?;
     }
     let api = ApiClient::new(&config)?;
-    let (sites, teams, skill_profiles, users, queues) = tokio::try_join!(
+    let (sites, teams, skill_profiles, users, queues, agent_profiles, multimedia_profiles) = tokio::try_join!(
         api.list("v2/site"),
         api.list("v2/team"),
         api.list("v2/skill-profile"),
         api.list("v2/user"),
         api.list("v2/contact-service-queue"),
+        api.list("v2/agent-profile"),
+        api.list("v2/multimedia-profile"),
     )?;
     let counts = serde_json::json!({
         "sites": sites.len(),
@@ -855,6 +888,8 @@ pub async fn collect_inventory(
         "skill_profiles": skill_profiles.len(),
         "users": users.len(),
         "queues": queues.len(),
+        "agent_profiles": agent_profiles.len(),
+        "multimedia_profiles": multimedia_profiles.len(),
     });
     Ok(serde_json::json!({
         "directory": "wxcc-contact-center",
@@ -864,12 +899,127 @@ pub async fn collect_inventory(
         "skill_profiles": skill_profiles,
         "users": users,
         "queues": queues,
+        "agent_profiles": agent_profiles,
+        "multimedia_profiles": multimedia_profiles,
     }))
 }
 
 
 /// List all Webex organization identities through the official SCIM 2.0 Users endpoint.
 /// This is deliberately separate from the WxCC Contact Center agent inventory.
+
+/// Fetch a complete WxCC user resource by ID. List APIs omit some relationship arrays.
+pub async fn get_wxcc_user(
+    config_path: &Path,
+    mut config: WxccConfig,
+    user_id: &str,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config.scopes.iter().any(|scope| scope == "cjp:config_read" || scope == "cjp:config") {
+        bail!("Add cjp:config_read to wxcc_config.json and authorize again");
+    }
+    let user_id = user_id.trim();
+    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
+        bail!("A valid WxCC user ID is required");
+    }
+    if config.org_id.trim().is_empty() || config.api_base_url.trim().is_empty() {
+        bail!("org_id and api_base_url must be configured before WxCC user operations");
+    }
+    if config.access_token.as_deref().unwrap_or_default().is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+    {
+        auth::refresh_token(config_path, config.clone()).await
+            .context("Contact Center access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let api = ApiClient::new(&config)?;
+    api.get(&format!("user/{user_id}")).await
+}
+
+/// Update WxCC assignments using the full resource returned by Get User by ID.
+pub async fn update_wxcc_user(
+    config_path: &Path,
+    mut config: WxccConfig,
+    payload: &Value,
+) -> Result<Value> {
+    config.validate(true)?;
+    if !config.scopes.iter().any(|scope| scope == "cjp:config_write" || scope == "cjp:config") {
+        bail!("Add cjp:config_write to wxcc_config.json and authorize again");
+    }
+    let user_id = payload.get("user_id").and_then(Value::as_str).unwrap_or_default().trim();
+    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
+        bail!("A valid WxCC user ID is required");
+    }
+    if config.org_id.trim().is_empty() || config.api_base_url.trim().is_empty() {
+        bail!("org_id and api_base_url must be configured before WxCC user operations");
+    }
+    let allowed = [
+        "user_id", "site_id", "team_ids", "skill_profile_id", "agent_profile_id",
+        "multimedia_profile_id", "contact_center_enabled", "agent_capabilities_enabled",
+        "supervisor_capabilities_enabled",
+    ];
+    if let Some(key) = payload.as_object().and_then(|object| object.keys().find(|key| !allowed.contains(&key.as_str()))) {
+        bail!("Unsupported WxCC user update field: {key}");
+    }
+    if payload.as_object().is_none_or(|object| object.len() <= 1) {
+        bail!("At least one WxCC user assignment field is required");
+    }
+    if config.access_token.as_deref().unwrap_or_default().is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+    {
+        auth::refresh_token(config_path, config.clone()).await
+            .context("Contact Center access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let api = ApiClient::new(&config)?;
+    let mut user = api.get(&format!("user/{user_id}")).await?;
+
+    for (source, target) in [
+        ("site_id", "siteId"),
+        ("skill_profile_id", "skillProfileId"),
+        ("agent_profile_id", "agentProfileId"),
+        ("multimedia_profile_id", "multimediaProfileId"),
+    ] {
+        if let Some(value) = payload.get(source) {
+            let value = value.as_str().context("WxCC profile and site IDs must be strings")?.trim();
+            if value.is_empty() { bail!("{source} cannot be empty"); }
+            user[target] = Value::String(value.to_string());
+        }
+    }
+    if let Some(value) = payload.get("team_ids") {
+        let ids = value.as_array().context("team_ids must be an array")?
+            .iter().map(|item| item.as_str().map(str::to_string)
+                .context("Every team ID must be a string"))
+            .collect::<Result<Vec<_>>>()?;
+        if ids.iter().any(|id| id.trim().is_empty()) {
+            bail!("team_ids cannot contain empty values");
+        }
+        user["teamIds"] = serde_json::json!(ids);
+    }
+    for (source, target) in [
+        ("contact_center_enabled", "contactCenterEnabled"),
+        ("agent_capabilities_enabled", "agentCapabilitiesEnabled"),
+        ("supervisor_capabilities_enabled", "supervisorCapabilitiesEnabled"),
+    ] {
+        if let Some(value) = payload.get(source) {
+            user[target] = Value::Bool(value.as_bool().context("WxCC capability fields must be booleans")?);
+        }
+    }
+    if user.get("contactCenterEnabled").and_then(Value::as_bool) == Some(true)
+        && user.get("agentCapabilitiesEnabled").and_then(Value::as_bool) != Some(true)
+        && user.get("supervisorCapabilitiesEnabled").and_then(Value::as_bool) != Some(true)
+    {
+        bail!("Enabling Contact Center requires agent_capabilities_enabled or supervisor_capabilities_enabled to be true");
+    }
+
+    let updated = api.put(&format!("user/{user_id}"), &user).await?;
+    Ok(serde_json::json!({
+        "updated": true,
+        "user_id": user_id,
+        "user": updated,
+    }))
+}
+
 pub async fn collect_webex_org_users(
     config_path: &Path,
     mut config: WxccConfig,
