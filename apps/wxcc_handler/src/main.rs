@@ -147,6 +147,50 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
     let request = crm_tool::process_contract::read_request(std::io::stdin().lock())
         .context("Invalid WXCC process request")?;
     let response = match request.operation.as_str() {
+        "webex-user-create" => {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::create_webex_org_user(&config_path, config, &request.payload).await
+            }.await;
+            match result {
+                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, "operation_failed",
+                    "Webex organization user creation failed; check remote state before retrying"
+                ),
+            }
+        }
+        "webex-user-update" => {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::update_webex_org_user(&config_path, config, &request.payload).await
+            }.await;
+            match result {
+                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, "operation_failed", "Webex organization user update failed"
+                ),
+            }
+        }
+        "webex-user-status" => {
+            let result = async {
+                let exe_dir = executable_dir()?;
+                let config_path = resolve_config_path(config_arg, &exe_dir);
+                let config = WxccConfig::load(&config_path.to_string_lossy())?;
+                data::set_webex_org_user_status(&config_path, config, &request.payload).await
+            }.await;
+            match result {
+                Ok(data) => crm_tool::process_contract::ProcessResponse::success(request.request_id, data),
+                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
+                    request.request_id, "operation_failed", "Webex organization user status update failed"
+                ),
+            }
+        }
+
         "webex-licenses-list"
             if request.payload.as_object().is_some_and(|payload| payload.is_empty()) =>
         {
