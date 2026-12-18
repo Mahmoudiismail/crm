@@ -104,7 +104,7 @@ Add a dedicated backend process mode to each owning executable rather than chang
 ### Audit limitations / next verification
 
 - The current source inspection confirms CRM's GUI fetcher and WXCC's existing API client, but does not yet establish authoritative endpoint/payload/scope support for CRM user mutations, Webex People/licensing, or WxCC provisioning. Those operations remain gated on inspecting the exact existing request builders and official API contracts; no unsupported endpoint will be invented.
-- The contract above is the proposed Phase 1 implementation target. It is not yet implemented, and no backend or UI behavior has been changed by this audit.
+- The shared protocol module and initial CRM process operation are implemented. Runner's backend transport and read-only CRM users route are also implemented. WXCC integration and the UI are still pending; no compile/test/CI verification has been performed.
 
 ### Additional backend capability findings
 
@@ -113,6 +113,15 @@ Add a dedicated backend process mode to each owning executable rather than chang
 - WXCC Handler currently collects organization-scoped `v2/site`, `v2/team`, `v2/skill-profile`, `v2/user`, and `v2/contact-service-queue` resources, and enriches selected user/queue/team relationships through detail endpoints. This establishes existing WxCC data collection coverage, not Webex Control Hub People or license assignment support.
 - Existing WXCC API client is read-only in the inspected implementation (`GET` list/detail helpers). No generic mutation method or People/licensing client was found in the inspected modules.
 - Consequently, the first safe backend increment is read-only user inventory through the owning processes, while mutation endpoints remain blocked until exact official API paths, payloads, OAuth scopes, and tenant permissions are confirmed.
+
+### Current implementation progress (December 18, 2026)
+
+- Added the shared `src/process_contract.rs` protocol module and exported it from `src/lib.rs`.
+- Added CRM's hidden `--process-request` mode with the allowlisted read-only `crm-users-list` operation. It reuses the existing Cognito authentication and GUI user fetcher, accepts the registered `--config` override, and emits one structured response without moving CRM credentials into Runner.
+- Added Runner's dedicated bounded backend-process transport. It writes JSON to stdin, reads stdout/stderr concurrently, enforces output limits and a timeout, validates response correlation, and supports the registered app config path as a separate CLI argument.
+- Added `GET /api/crm/users`, which resolves the CRM executable and config from Runner's `registered_apps` and returns the structured inventory response.
+- WXCC Handler process mode, CRM Manager UI, Alpine.js conversion, user mutations, and remaining regression/documentation work are not implemented yet.
+- GitHub Actions have intentionally not been run; the user requested that CI be deferred until all implementation work is complete. No local Cargo tests or Clippy checks were run.
 
 ### Shared protocol module status
 
