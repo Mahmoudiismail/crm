@@ -12,7 +12,7 @@ use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
-const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_DIAGNOSTIC_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,7 +102,7 @@ pub async fn run_backend_process(
         write_result.context("Failed writing backend request")?;
         let (response_bytes, response_overflow) = stdout_result?;
         if response_overflow {
-            anyhow::bail!("Backend response exceeded the 16 MiB limit");
+            anyhow::bail!("Backend response exceeded the 64 MiB limit");
         }
         if !status.success() {
             anyhow::bail!("Backend process exited unsuccessfully");
