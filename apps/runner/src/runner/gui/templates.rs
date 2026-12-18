@@ -1348,6 +1348,7 @@ pub(crate) fn render_crm_manager_page() -> String {
     </div>
     <div class="flex gap-2">
       <button type="button" @click="refresh()" :disabled="loading" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Refresh</button>
+      <button type="button" x-show="activeTab==='webex'" @click="openCreate()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Create Webex User</button>
       <button type="button" @click="exportCurrent()" :disabled="loading" class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700">Export CSV</button>
     </div>
   </div>
@@ -1378,7 +1379,7 @@ pub(crate) fn render_crm_manager_page() -> String {
       <table class="min-w-full divide-y divide-gray-200 text-sm">
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
@@ -1391,6 +1392,10 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="Array.isArray(user.licenses) ? user.licenses.length : '—'"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.siteName || user.teamName || '—'"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.status || user.agentStatus || '—'"></td>
+              <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='webex'">
+                <button type="button" @click="openEdit(user)" class="mr-2 text-emerald-700 hover:underline">Edit</button>
+                <button type="button" @click="setUserStatus(user, user.active === false)" :disabled="operationBusy" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.active === false ? 'Activate' : 'Deactivate'"></button>
+              </td>
             </tr>
           </template>
           <tr x-show="!loading && visibleUsers.length===0"><td colspan="7" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
@@ -1400,8 +1405,59 @@ pub(crate) fn render_crm_manager_page() -> String {
     <div class="mt-3 text-xs text-gray-500" x-show="loading">Loading inventory…</div>
   </div>
 
+
+  <div x-cloak x-show="createOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="createOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="create-webex-title" class="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="create-webex-title" class="text-lg font-semibold text-gray-900">Create Webex Organization User</h3>
+        <button type="button" @click="createOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <p class="mt-2 text-sm text-gray-500">Creates the Webex organization identity through SCIM. WxCC Agent provisioning and license assignment are separate steps.</p>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <form class="mt-4 space-y-4" @submit.prevent="createWebexUser()">
+        <label class="block text-sm font-medium text-gray-700">Full name
+          <input required x-model.trim="createForm.full_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Email
+          <input required type="email" x-model.trim="createForm.email" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="createOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
+          <button type="submit" :disabled="operationBusy" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Creating…' : 'Create User'"></button>
+        </div>
+      </form>
+    </section>
+  </div>
+  <div x-cloak x-show="editOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="editOpen=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="edit-webex-title" class="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="edit-webex-title" class="text-lg font-semibold text-gray-900">Edit Webex User</h3>
+        <button type="button" @click="editOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
+      </div>
+      <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <form class="mt-4 space-y-4" @submit.prevent="saveWebexUser()">
+        <label class="block text-sm font-medium text-gray-700">First name
+          <input required x-model.trim="editForm.first_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Last name
+          <input x-model.trim="editForm.last_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Display name
+          <input x-model.trim="editForm.display_name" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Title
+          <input x-model.trim="editForm.title" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+        </label>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="editOpen=false" class="rounded-md border border-gray-300 px-4 py-2 text-sm">Cancel</button>
+          <button type="submit" :disabled="operationBusy" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="operationBusy ? 'Saving…' : 'Save Changes'"></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
   <div class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-    User mutations, bulk updates, and license assignment are intentionally not enabled yet. They will appear only after the corresponding CRM and Webex API contracts, scopes, and tenant permissions are verified.
+    Webex SCIM identity create, edit, activate, and deactivate are available when Identity:SCIM is authorized. Webex license assignment, CRM mutations, and WxCC agent provisioning remain unavailable until their API contracts and scopes are verified.
   </div>
 </section>
 "#;
