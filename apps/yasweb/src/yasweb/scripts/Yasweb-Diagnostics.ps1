@@ -105,10 +105,38 @@ function Invoke-DiagnosticRun {
     # The user's original configuration remains in place.
     $runArgs = @("--config", $config, "--diagnostics") + $Arguments
     $consolePath = Join-Path $runDirectory "console.log"
+    $buildOutput = & $exe --build-info 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Yasweb executable did not provide embedded build metadata."
+    }
+    try {
+        $buildInfo = ($buildOutput -join [Environment]::NewLine) | ConvertFrom-Json
+    } catch {
+        throw "Yasweb executable returned invalid build metadata."
+    }
+    if ([string]::IsNullOrWhiteSpace($buildInfo.build_commit)) {
+        throw "Yasweb executable returned an empty build commit."
+    }
+    $scriptSessionId = [Guid]::NewGuid().ToString("N")
+    @(
+        "============================================================"
+        "LOG SESSION START"
+        "app_name = yasweb"
+        "build_commit = $($buildInfo.build_commit)"
+        "build_time_utc = $($buildInfo.build_time_utc)"
+        "build_profile = $($buildInfo.build_profile)"
+        "build_target = $($buildInfo.build_target)"
+        "build_dirty = $($buildInfo.build_dirty)"
+        "script_name = Yasweb-Diagnostics.ps1"
+        "script_process_id = $PID"
+        "script_session_id = $scriptSessionId"
+        "log_start_utc = $([DateTime]::UtcNow.ToString('o'))"
+        "============================================================"
+    ) | Set-Content -LiteralPath $consolePath -Encoding UTF8
 
     Push-Location $exeDirectory
     try {
-        & $exe @runArgs *> $consolePath
+        & $exe @runArgs *>> $consolePath
         $exitCode = $LASTEXITCODE
     } finally {
         Pop-Location
