@@ -217,3 +217,21 @@ Webex license authorization note: Cisco's current Licenses API reference require
 - Webex Admin pagination follows Cisco's RFC 5988 Link rel="next" header and accepts only HTTPS links on webexapis.com.
 - Documented the visible scope-to-operation matrix. The legacy Workspace Locations API is deprecated; the handler uses Locations and locationId. spark:kms is not used by the current user-management workflow and no KMS API has been added.
 - Added a unit test for safe Webex pagination-link parsing. CI remains deferred until the full Runner UI migration and remaining regression work are complete.
+
+
+### Phase 4 progress — Full Runner Alpine interaction migration
+
+- Confirmed Alpine.js 3.17.6 is bundled locally and served through Runner's ScriptManager asset route; no CDN runtime dependency exists.
+- Migrated shared navigation and toast state, dashboard status polling, task schedule row add/remove/change, step and action add/remove, action type switching, app selection, dynamic manifest inputs, dependency evaluation, mapped date arguments, multilist controls, task preview updates, and form serialization/submit validation to Alpine directives and Alpine-managed functions.
+- Removed direct DOM addEventListener bindings from the Runner-owned common, API, notification, validation, and task form scripts.
+- Removed inline onclick/onchange/onsubmit HTML event attributes from Runner templates. Confirmations and submit behavior now use Alpine directives.
+- Added a CRM Manager read-only Webex organization resource panel for Locations, Workspaces, and Places, backed by the newly exposed Runner routes.
+- Clarified in the UI that CRM user management remains read-only until a supported CRM write API contract is verified.
+- Ran JavaScript parser checks against all seven Runner JavaScript assets (common, api, notifications, validation, forms, crm-manager, Alpine runtime); all parsed successfully. This is a syntax check only, not a browser integration test or Rust compilation.
+
+### Remaining release verification
+
+- Run GitHub Actions after the source and documentation review is complete. Do not claim Rust compilation, Clippy, or Rust unit tests passed until the workflow reports success.
+- Review process transport timeout/unknown outcome handling, WXCC scope gates, SCIM and Webex Admin pagination, license partial-success verification, and WxCC full-resource update preservation.
+- Verify the end-to-end UI in a browser: all legacy pages, responsive navigation, schedules, dynamically inserted step/action controls, dynamic manifests, previews, CRM Manager catalog display, and Webex-to-WxCC provisioning.
+- CRM create/update/activate/deactivate and CRM-only/Both create targets remain intentionally unavailable until a supported CRM user mutation contract is found and verified.
