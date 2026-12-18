@@ -16,6 +16,108 @@ pub async fn route_request(
     request: &HttpRequest,
     handle: &RunnerHandle,
 ) -> Result<(u16, &'static str, String)> {
+    let (route_path, _) = split_path_and_query(&request.path);
+    if !is_crm_manager_route(route_path) {
+        return route_request_inner(request, handle).await;
+    }
+
+    let started = std::time::Instant::now();
+    let result = route_request_inner(request, handle).await;
+    let elapsed_ms = started.elapsed().as_millis();
+    match &result {
+        Ok((status, _, body)) => {
+            let error_code = serde_json::from_str::<serde_json::Value>(body)
+                .ok()
+                .and_then(|value| value.get("error")?.get("code")?.as_str().map(str::to_owned));
+            let outcome = if *status >= 500 { "error" } else if *status >= 400 { "rejected" } else { "success" };
+            write_crm_manager_log(serde_json::json!({
+                "event": "http_request",
+                "method": request.method,
+                "path": route_path,
+                "status": status,
+                "outcome": outcome,
+                "duration_ms": elapsed_ms,
+                "error_code": error_code
+            })).await;
+        }
+        Err(error) => {
+            write_crm_manager_log(serde_json::json!({
+                "event": "http_request",
+                "method": request.method,
+                "path": route_path,
+                "status": 500,
+                "outcome": "internal_error",
+                "duration_ms": elapsed_ms,
+                "error": error.to_string()
+            })).await;
+        }
+    }
+    result
+}
+
+fn is_crm_manager_route(path: &str) -> bool {
+    path == "/crm-manager"
+        || path.starts_with("/api/crm/")
+        || path.starts_with("/api/webex/")
+        || path.starts_with("/api/wxcc/")
+}
+
+async fn write_crm_manager_log(mut event: serde_json::Value) {
+    let Ok(directory) = crm_tool::utils::executable_dir() else {
+        tracing::error!("CRM Manager log: could not resolve executable directory");
+        return;
+    };
+    let log_dir = directory.join("logs");
+    if let Err(error) = tokio::fs::create_dir_all(&log_dir).await {
+        tracing::error!(%error, "CRM Manager log: could not create log directory");
+        return;
+    }
+    let path = log_dir.join("crm_manager.log");
+    if let Some(object) = event.as_object_mut() {
+        object.insert("timestamp_utc".to_string(), serde_json::Value::String(chrono::Utc::now().to_rfc3339()));
+        object.insert("app_name".to_string(), serde_json::Value::String("crm_manager".to_string()));
+        object.insert("build_commit".to_string(), serde_json::Value::String(crm_tool::utils::build_metadata().commit_sha.to_string()));
+        object.insert("session_id".to_string(), serde_json::Value::String(crm_tool::utils::process_session_id().to_string()));
+        object.insert("process_id".to_string(), serde_json::json!(std::process::id()));
+    }
+    let line = match serde_json::to_vec(&event) {
+        Ok(mut bytes) => { bytes.push(b'\\n'); bytes }
+        Err(error) => {
+            tracing::error!(%error, "CRM Manager log: could not serialize event");
+            return;
+        }
+    };
+    match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&path).await {
+        Ok(mut file) => {
+            let header = crm_tool::utils::log_metadata_header("crm_manager");
+            if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, header.as_bytes()).await
+                .and_then(|_| async { Ok(()) }.await)
+            {
+                tracing::error!(%error, "CRM Manager log: could not write metadata header");
+                return;
+            }
+            if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, &line).await {
+                tracing::error!(%error, "CRM Manager log: could not write first event");
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            match tokio::fs::OpenOptions::new().append(true).open(&path).await {
+                Ok(mut file) => {
+                    if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut file, &line).await {
+                        tracing::error!(%error, "CRM Manager log: append failed");
+                    }
+                }
+                Err(error) => tracing::error!(%error, "CRM Manager log: could not open file"),
+            }
+        }
+        Err(error) => tracing::error!(%error, "CRM Manager log: could not create file"),
+    }
+}
+
+async fn route_request_inner(
+    request: &HttpRequest,
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
     let (route_path, query_string) = split_path_and_query(&request.path);
     let query = parse_query_string(query_string);
 
@@ -325,3 +427,18 @@ pub async fn route_request(
         render_error_page("Not found", route_path),
     ))
 }
+\n#[cfg(test)]
+mod crm_manager_logging_tests {
+    use super::is_crm_manager_route;
+
+    #[test]
+    fn crm_manager_api_routes_are_logged_without_capturing_other_runner_routes() {
+        assert!(is_crm_manager_route("/crm-manager"));
+        assert!(is_crm_manager_route("/api/webex/places"));
+        assert!(is_crm_manager_route("/api/crm/users"));
+        assert!(is_crm_manager_route("/api/wxcc/inventory"));
+        assert!(!is_crm_manager_route("/tasks"));
+        assert!(!is_crm_manager_route("/api/tasks/preview"));
+    }
+}
+
