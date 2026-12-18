@@ -1402,7 +1402,7 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.active === false ? 'Inactive' : (user.active === true ? 'Active' : (user.accountStatus || '—'))"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="Array.isArray(user.licenses) ? user.licenses.length : '—'"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.siteName || user.teamName || '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.status || user.agentStatus || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : (user.status || user.agentStatus || '—'))"></td>
               <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='webex'">
                 <button type="button" @click="openEdit(user)" class="mr-2 text-emerald-700 hover:underline">Edit</button>
                 <button type="button" @click="openLicenses(user)" class="mr-2 text-indigo-700 hover:underline">Licenses</button>
