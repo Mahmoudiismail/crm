@@ -1135,11 +1135,12 @@ pub(crate) async fn handle_api_crm_users(
         payload: serde_json::json!({}),
     };
 
+    let operation = "crm-users-list";
     let operation_started = std::time::Instant::now();
     super::routes::write_crm_manager_log(serde_json::json!({
         "event": "backend_operation_started",
         "operation": operation,
-        "executable": executable.file_name().and_then(|name| name.to_str()).unwrap_or("wxcc_handler")
+        "executable": executable.file_name().and_then(|name| name.to_str()).unwrap_or("crm.exe")
     })).await;
     let response = match crate::runner::engine::backend_process::run_backend_process(
         &executable,
