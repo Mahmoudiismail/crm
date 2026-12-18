@@ -92,7 +92,7 @@ fn sidebar() -> String {
 <!-- Mobile Sidebar Overlay & Menu (controlled via JS) -->
 <div id="mobile-menu" x-show="mobileMenuOpen" x-transition.opacity class="fixed inset-0 z-40 md:hidden">
     <div class="fixed inset-0 bg-gray-600 bg-opacity-75" aria-hidden="true" @click="mobileMenuOpen = false"></div>
-    <div class="fixed inset-y-0 left-0 flex flex-col w-64 bg-gray-900 text-white z-50 transform -translate-x-full transition-transform" id="mobile-sidebar">
+    <div class="fixed inset-y-0 left-0 flex flex-col w-64 bg-gray-900 text-white z-50 transform transition-transform" id="mobile-sidebar" :class="mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'">
         <div class="flex items-center justify-between px-4 pt-5 pb-2">
             <span class="text-2xl font-bold tracking-tight">Runner</span>
             <button id="close-sidebar-btn" type="button" @click="mobileMenuOpen = false" class="text-gray-300 hover:text-white">
