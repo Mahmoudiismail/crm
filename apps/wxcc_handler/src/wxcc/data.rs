@@ -937,6 +937,149 @@ pub async fn collect_webex_org_users(
 
 
 /// Read the organization's Webex license catalog through the Admin Licenses API.
+
+
+fn webex_scim_base(org_id: &str) -> String {
+    format!("https://webexapis.com/identity/scim/{}/v2/Users", urlencoding::encode(org_id.trim()))
+}
+
+async fn prepare_webex_scim(
+    config_path: &Path,
+    mut config: WxccConfig,
+) -> Result<(reqwest::Client, String, String)> {
+    config.validate(true)?;
+    if !config.scopes.iter().any(|scope| scope == "Identity:SCIM") {
+        bail!("Add the exact Identity:SCIM scope to wxcc_config.json and authorize again");
+    }
+    if config.org_id.trim().is_empty() {
+        bail!("org_id must be configured before Webex SCIM operations");
+    }
+    let now = Utc::now().timestamp();
+    if config.access_token.as_deref().unwrap_or_default().is_empty()
+        || config.access_token_expires_at.unwrap_or_default() <= now + 300
+    {
+        auth::refresh_token(config_path, config.clone()).await
+            .context("Webex access token refresh failed")?;
+        config = WxccConfig::load(&config_path.to_string_lossy())?;
+    }
+    let token = config.access_token.as_deref().filter(|token| !token.is_empty())
+        .context("No Webex access token is available")?.to_string();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build().context("Failed to create Webex SCIM HTTP client")?;
+    Ok((client, webex_scim_base(&config.org_id), token))
+}
+
+fn split_webex_full_name(full_name: &str) -> Result<(String, String)> {
+    let words = full_name.split_whitespace().collect::<Vec<_>>();
+    if words.is_empty() { bail!("full_name is required"); }
+    Ok((
+        words.iter().take(2).copied().collect::<Vec<_>>().join(" "),
+        words.iter().skip(2).copied().collect::<Vec<_>>().join(" "),
+    ))
+}
+
+pub async fn create_webex_org_user(
+    config_path: &Path, config: WxccConfig, payload: &Value,
+) -> Result<Value> {
+    let email = payload.get("email").and_then(Value::as_str).unwrap_or_default().trim();
+    if email.is_empty() || !email.contains('@') || email.chars().any(char::is_whitespace) {
+        bail!("A valid email is required");
+    }
+    let full_name = payload.get("full_name").and_then(Value::as_str).unwrap_or_default();
+    let (given_name, family_name) = split_webex_full_name(full_name)?;
+    let (client, base, token) = prepare_webex_scim(config_path, config).await?;
+
+    let existing_response = client.get(&base)
+        .query(&[("filter", format!("userName eq \"{}\"", email))])
+        .bearer_auth(&token)
+        .header(reqwest::header::ACCEPT, "application/scim+json")
+        .send().await.context("Webex SCIM duplicate check failed")?
+        .error_for_status().context("Webex SCIM duplicate check was rejected")?;
+    let existing: Value = existing_response.json().await
+        .context("Webex SCIM duplicate check returned invalid JSON")?;
+    if let Some(user) = existing.get("Resources").and_then(Value::as_array)
+        .and_then(|users| users.iter().find(|user| user.get("userName")
+            .and_then(Value::as_str).is_some_and(|name| name.eq_ignore_ascii_case(email))))
+    {
+        return Ok(serde_json::json!({"created": false, "already_exists": true, "user": user}));
+    }
+
+    let body = serde_json::json!({
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        "userName": email,
+        "name": {"givenName": given_name, "familyName": family_name},
+        "displayName": full_name.trim(),
+        "emails": [{"value": email, "type": "work", "primary": true}],
+        "active": true,
+    });
+    let response = client.post(&base).bearer_auth(&token)
+        .header(reqwest::header::ACCEPT, "application/scim+json")
+        .header(reqwest::header::CONTENT_TYPE, "application/scim+json")
+        .json(&body).send().await.context("Webex SCIM user creation request failed")?
+        .error_for_status().context("Webex SCIM rejected user creation")?;
+    let user: Value = response.json().await.context("Webex SCIM create response was invalid JSON")?;
+    Ok(serde_json::json!({"created": true, "already_exists": false, "user": user}))
+}
+
+pub async fn update_webex_org_user(
+    config_path: &Path, config: WxccConfig, payload: &Value,
+) -> Result<Value> {
+    let user_id = payload.get("user_id").and_then(Value::as_str).unwrap_or_default().trim();
+    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
+        bail!("A valid SCIM user_id is required");
+    }
+    let mut operations = Vec::new();
+    for (key, path) in [
+        ("first_name", "name.givenName"), ("last_name", "name.familyName"),
+        ("display_name", "displayName"), ("title", "title"),
+    ] {
+        if let Some(value) = payload.get(key) {
+            let value = value.as_str().context("SCIM update fields must be strings")?;
+            if value.trim().is_empty() { bail!("{key} cannot be empty"); }
+            operations.push(serde_json::json!({"op": "replace", "path": path, "value": value.trim()}));
+        }
+    }
+    if operations.is_empty() { bail!("At least one supported Webex user field must be supplied"); }
+    let (client, base, token) = prepare_webex_scim(config_path, config).await?;
+    let endpoint = format!("{}/{}", base, urlencoding::encode(user_id));
+    let body = serde_json::json!({
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": operations,
+    });
+    let response = client.patch(&endpoint).bearer_auth(&token)
+        .header(reqwest::header::ACCEPT, "application/scim+json")
+        .header(reqwest::header::CONTENT_TYPE, "application/scim+json")
+        .json(&body).send().await.context("Webex SCIM user update request failed")?
+        .error_for_status().context("Webex SCIM rejected user update")?;
+    let user: Value = response.json().await.context("Webex SCIM update response was invalid JSON")?;
+    Ok(serde_json::json!({"updated": true, "user": user}))
+}
+
+pub async fn set_webex_org_user_status(
+    config_path: &Path, config: WxccConfig, payload: &Value,
+) -> Result<Value> {
+    let user_id = payload.get("user_id").and_then(Value::as_str).unwrap_or_default().trim();
+    let active = payload.get("active").and_then(Value::as_bool).context("active must be a boolean")?;
+    if user_id.is_empty() || user_id.contains('/') || user_id.chars().any(char::is_control) {
+        bail!("A valid SCIM user_id is required");
+    }
+    let (client, base, token) = prepare_webex_scim(config_path, config).await?;
+    let endpoint = format!("{}/{}", base, urlencoding::encode(user_id));
+    let body = serde_json::json!({
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "replace", "path": "active", "value": active}],
+    });
+    let response = client.patch(&endpoint).bearer_auth(&token)
+        .header(reqwest::header::ACCEPT, "application/scim+json")
+        .header(reqwest::header::CONTENT_TYPE, "application/scim+json")
+        .json(&body).send().await.context("Webex SCIM status request failed")?
+        .error_for_status().context("Webex SCIM rejected status change")?;
+    let user: Value = response.json().await.context("Webex SCIM status response was invalid JSON")?;
+    Ok(serde_json::json!({"updated": true, "active": active, "user": user}))
+}
+
+
 pub async fn collect_webex_licenses(
     config_path: &Path,
     mut config: WxccConfig,
