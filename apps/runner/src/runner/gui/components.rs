@@ -34,6 +34,7 @@ pub(crate) fn layout(title: &str, main_content: &str) -> String {
     <script src="/assets/js/validation.js?v={v}"></script>
     <script src="/assets/js/forms.js?v={v}"></script>
     <script defer src="/assets/js/crm-manager.js?v={v}"></script>
+    <script defer src="/assets/js/alpine.min.js?v={v}"></script>
 </body>
 </html>"#,
         title = escape_html(title),
