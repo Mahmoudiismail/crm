@@ -1322,7 +1322,7 @@ async fn handle_api_crm_operation(
             };
             super::routes::write_crm_manager_log(serde_json::json!({
                 "event": "backend_operation_failed",
-                "operation": operation.as_str(),
+                "operation": operation,
                 "duration_ms": operation_started.elapsed().as_millis(),
                 "error_code": error.code,
                 "outcome_unknown": error.outcome_unknown
@@ -1348,7 +1348,7 @@ async fn handle_api_crm_operation(
             .unwrap_or("backend_operation_failed");
         super::routes::write_crm_manager_log(serde_json::json!({
             "event": "backend_operation_failed",
-            "operation": operation.as_str(),
+            "operation": operation,
             "duration_ms": operation_started.elapsed().as_millis(),
             "error_code": code
         }))
@@ -1362,7 +1362,7 @@ async fn handle_api_crm_operation(
         });
         super::routes::write_crm_manager_log(serde_json::json!({
             "event": "backend_operation_completed",
-            "operation": operation.as_str(),
+            "operation": operation,
             "duration_ms": operation_started.elapsed().as_millis(),
             "result_count": result_count
         }))
