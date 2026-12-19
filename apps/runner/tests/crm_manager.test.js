@@ -51,8 +51,11 @@ test("CRM Manager initialization is invoked only once by Alpine", () => {
         path.join(__dirname, "../src/runner/gui/templates.rs"),
         "utf8",
     );
-    assert.match(template, /x-data="crmManager\\(\\)"/);
-    assert.doesNotMatch(template, /x-init=/);
+    const componentStart = template.indexOf('<section x-data="crmManager()">');
+    assert.notEqual(componentStart, -1);
+    const openingTagEnd = template.indexOf(">", componentStart);
+    const openingTag = template.slice(componentStart, openingTagEnd + 1);
+    assert.doesNotMatch(openingTag, /x-init=/);
 });
 
 test("WxCC subtab loads only WxCC inventory and keeps it separate from CRM users", async () => {
