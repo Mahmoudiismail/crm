@@ -87,6 +87,18 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                 Err(_) => ProcessResponse::failure(request.request_id, "invalid_payload", "CRM record filters are invalid"),
             }
         }
+        "crm-calls-list" => {
+            match serde_json::from_value::<crm_app::crm::gui_fetcher::CrmCallFilters>(request.payload.clone()) {
+                Ok(filters) => match fetch_crm_calls_inventory(config_arg, filters).await {
+                    Ok(records) => ProcessResponse::success(request.request_id, serde_json::json!({"count": records.len(), "records": records})),
+                    Err(error) => {
+                        tracing::error!("CRM Calls inventory operation failed: {:#}", error);
+                        ProcessResponse::failure(request.request_id, "operation_failed", "CRM Calls inventory operation failed")
+                    }
+                },
+                Err(_) => ProcessResponse::failure(request.request_id, "invalid_payload", "CRM Calls filters are invalid"),
+            }
+        }
         "crm-assignment-rules-list" | "crm-assignment-rule-get" | "crm-assignment-rule-create" | "crm-assignment-rule-update"
         | "crm-facebook-forms-list" | "crm-facebook-form-toggle" | "crm-facebook-form-branch" => {
             match fetch_crm_auxiliary_operation(config_arg, request.operation.as_str(), &request.payload).await {
@@ -198,6 +210,28 @@ async fn fetch_crm_records(
     refreshed_config.save(&config_path_str)?;
     Ok(records)
 }
+async fn fetch_crm_calls_inventory(
+    config_arg: Option<&str>,
+    filters: crm_app::crm::gui_fetcher::CrmCallFilters,
+) -> Result<Vec<serde_json::Value>> {
+    let exe_dir = executable_dir()?;
+    let config_path = resolve_config_path(config_arg, &exe_dir);
+    let config_path_str = config_path.to_string_lossy();
+    let mut config = crm_app::crm::config::AppConfig::load(&config_path_str).context("Failed to load CRM configuration")?;
+    config.validate().context("CRM configuration validation failed")?;
+    if !config.gui { anyhow::bail!("CRM GUI API mode must be enabled to list Calls"); }
+    let mut builder = reqwest::Client::builder();
+    if config.no_verify_ssl { builder = builder.danger_accept_invalid_certs(true); }
+    let client = builder.build().context("Failed to build CRM HTTP client")?;
+    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false).await.context("CRM authentication failed")?;
+    config.save(&config_path_str)?;
+    let shared = std::sync::Arc::new(tokio::sync::Mutex::new(config));
+    let records = crm_app::crm::gui_fetcher::list_crm_calls(shared.clone(), &client, filters).await?;
+    let refreshed = shared.lock().await;
+    refreshed.save(&config_path_str)?;
+    Ok(records)
+}
+
 async fn fetch_crm_auxiliary_operation(
     config_arg: Option<&str>,
     operation: &str,
