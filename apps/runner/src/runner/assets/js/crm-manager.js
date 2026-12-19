@@ -33,6 +33,11 @@ window.crmManager = function () {
         leadRecords: [],
         callRecords: [],
         recordFilter: "",
+        localFilters: {
+            tickets: { priorityName: "", teamName: "", assignedUserName: "" },
+            leads: { priorityName: "", formName: "", teamName: "", assignedUserName: "" },
+            calls: { callType: "", eventType: "", assignedUserName: "" }
+        },
         masterMenusLoaded: false,
         ticketStatusOptions: [{"id":"275688a4-df41-4725-ae56-fd2deab9c1c9","label":"Open"},{"id":"f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0","label":"Follow-up"},{"id":"a1405c6e-50eb-4c65-a1ac-d2142c190bb0","label":"On-hold"},{"id":"399a4f01-af8c-4272-8255-a3c9996066bf","label":"Expired"},{"id":"46282444-7951-42eb-a27e-b2bc65c53727","label":"Closed"}],
         leadStatusOptions: [{"id":"18475e12-5da6-4680-aa76-6bf94703c0a6","label":"Open Lead"},{"id":"eabeb5a3-b853-40ae-b7b4-927964cc993a","label":"Secondary Lead"}],
@@ -97,7 +102,15 @@ window.crmManager = function () {
         },
         get visibleRecords() {
             const query = this.recordFilter.trim().toLowerCase();
-            return query ? this.currentRecords.filter((record) => JSON.stringify(record).toLowerCase().includes(query)) : this.currentRecords;
+            const filters = this.localFilters[this.mainTab] || {};
+            return this.currentRecords.filter((record) => {
+                if (query && !JSON.stringify(record).toLowerCase().includes(query)) return false;
+                return Object.entries(filters).every(([key, value]) => !value || String(record[key] || "") === value);
+            });
+        },
+
+        recordFilterOptions(field) {
+            return [...new Set(this.currentRecords.map((record) => record[field]).filter((value) => value && value !== "-"))].sort();
         },
 
         get visibleUsers() {
@@ -218,6 +231,7 @@ window.crmManager = function () {
                 subTypeName: ticket.sub_type?.name || this.lookupName("subtypes", ticket.sub_type_id),
                 categoryName: ticket.category?.name || this.lookupName("categories", ticket.category_id),
                 assignedUserName: this.fullName(ticket.assigned_user),
+                createdByName: this.fullName(ticket.created_by),
                 createdAt: this.fmtDate(ticket.created_at), updatedAt: this.fmtDate(ticket.updated_at),
             };
         },
