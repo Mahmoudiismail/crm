@@ -567,15 +567,13 @@ pub async fn list_crm_records_with_filters(
         "leads" => "task/lead",
         _ => anyhow::bail!("Unsupported CRM record type"),
     };
-    let (base_url, account_id, application_id, timezone, from_date, to_date, ticket_page_size) = {
+    let (base_url, account_id, application_id, timezone, ticket_page_size) = {
         let cfg = config.lock().await;
         (
             cfg.base_url.clone(),
             cfg.account_id.clone(),
             cfg.application_id.clone(),
             cfg.app_timezone_plus_minutes.clone(),
-            cfg.from_date.clone(),
-            cfg.to_date.clone(),
             cfg.ticket_page_size,
         )
     };
