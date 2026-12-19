@@ -13,6 +13,8 @@ function createManager() {
     const calls = [];
     const responses = {
         "/api/crm/users": { success: true, data: { users: [{ id: "crm-1", email: "crm@example.com" }] } },
+        "/api/crm/tickets": { success: true, data: { count: 1, records: [{ id: "ticket-1", subject: "Test ticket" }] } },
+        "/api/crm/leads": { success: true, data: { count: 1, records: [{ id: "lead-1", subject: "Test lead" }] } },
         "/api/webex/users": { success: true, data: { users: [{ id: "webex-1", email: "agent@example.com" }, { id: "webex-2", email: "person@example.com" }] } },
         "/api/wxcc/inventory": { success: true, data: { users: [{ id: "agent-1", email: "agent@example.com", contactCenterEnabled: true, siteName: "Cairo" }], sites: [], teams: [] } },
     };
@@ -117,6 +119,16 @@ test("CRM Manager restores all seven stable-v6 tabs in the agreed order", () => 
         assert.match(template, new RegExp("mainTab==='" + id + "'"));
     }
     assert.match(script, /async selectManagerTab\(tab\)/);
+});
+
+test("Tickets and Leads tabs load CRM.exe records lazily", async () => {
+    const { manager, calls } = createManager();
+    await manager.init();
+    await manager.selectManagerTab("tickets");
+    assert.equal(manager.ticketRecords.length, 1);
+    await manager.selectManagerTab("leads");
+    assert.equal(manager.leadRecords.length, 1);
+    assert.deepEqual(calls, ["/api/crm/users", "/api/crm/tickets", "/api/crm/leads"]);
 });
 
 test("Users & Agents contains separate CRM and WxCC subtabs", () => {
