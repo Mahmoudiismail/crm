@@ -1387,7 +1387,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
             <th class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(user.id || user.userId))" aria-label="Select all visible users"></th>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Actions</th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="px-3 py-3" x-show="activeTab==='webex'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
@@ -1397,16 +1397,12 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="user.branch?.name || user.branchName || user.team?.name || user.teamName || '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.active === false ? 'Inactive' : (user.active === true ? 'Active' : (user.accountStatus || '—'))"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.isWxccAgent ? (user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : 'Agent')) : 'No'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.siteName || user.teamName || '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="Array.isArray(user.licenses) ? user.licenses.length : '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.status || user.agentStatus || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.siteName || user.site?.name || user.teamName || user.team?.name || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : '—')"></td>
               <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='webex'">
-                <button type="button" @click="openEdit(user)" class="mr-2 text-emerald-700 hover:underline">Edit</button>
-                <button type="button" @click="openLicenses(user)" class="mr-2 text-indigo-700 hover:underline">Licenses</button>
-                <button type="button" x-show="user.isWxccAgent" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
-                <button type="button" x-show="user.isWxccAgent" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="mr-2 text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button>
-                <button type="button" @click="setUserStatus(user, user.active === false)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.active === false ? 'Activate' : 'Deactivate'"></button>
+                <button type="button" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
+                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button>
               </td>
             </tr>
           </template>
