@@ -26,6 +26,9 @@ window.crmManager = function () {
         ticketRecords: [],
         leadRecords: [],
         recordFilter: "",
+        recordFilters: { tickets: { from_date: "", to_date: "", branch_ids: "" }, leads: { from_date: "", to_date: "", branch_ids: "" } },
+        recordRequests: { tickets: null, leads: null },
+        recordGenerations: { tickets: 0, leads: 0 },
         callsReportFiles: [],
         webexUsers: [],
         wxccUsers: [],
@@ -99,10 +102,7 @@ window.crmManager = function () {
                     const data = await this.loadJson("/api/crm/users");
                     this.crmUsers = Array.isArray(data.users) ? data.users : [];
                 } else if (tab === "tickets" || tab === "leads") {
-                    const data = await this.loadJson("/api/crm/" + tab);
-                    const rows = Array.isArray(data.records) ? data.records : [];
-                    if (tab === "tickets") this.ticketRecords = rows;
-                    else this.leadRecords = rows;
+                    await this.loadRecordTab(tab);
                 } else if (tab === "webex") {
                     const inventory = await this.loadJson("/api/wxcc/inventory");
                     this.wxccUsers = Array.isArray(inventory.users) ? inventory.users : [];
@@ -120,6 +120,54 @@ window.crmManager = function () {
             }
         },
 
+
+        async cancelRecordRequest(tab, requestId) {
+            if (!requestId) return;
+            try {
+                await fetch("/api/crm/records/cancel", {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ request_id: requestId }), cache: "no-store",
+                });
+            } catch (_) {}
+        },
+
+        async loadRecordTab(tab) {
+            const generation = ++this.recordGenerations[tab];
+            const previous = this.recordRequests[tab];
+            if (previous) await this.cancelRecordRequest(tab, previous.requestId);
+            if (this.recordGenerations[tab] !== generation) return;
+            const requestId = "crm-" + tab + "-" + generation + "-" + Date.now();
+            this.recordRequests[tab] = { requestId, generation };
+            const filters = this.recordFilters[tab];
+            const params = new URLSearchParams({ request_id: requestId });
+            if (filters.from_date) params.set("from_date", filters.from_date);
+            if (filters.to_date) params.set("to_date", filters.to_date);
+            const branches = String(filters.branch_ids || "").split(",").map((v) => v.trim()).filter(Boolean);
+            if (branches.length) params.set("branch_ids", branches.join(","));
+            try {
+                const data = await this.loadJson("/api/crm/" + tab + "?" + params.toString());
+                if (this.recordGenerations[tab] !== generation) return;
+                const rows = Array.isArray(data.records) ? data.records : [];
+                if (tab === "tickets") this.ticketRecords = rows;
+                else this.leadRecords = rows;
+                this.loadedTabs[tab] = true;
+            } catch (error) {
+                if (this.recordGenerations[tab] !== generation || error.message === "CRM query was cancelled") return;
+                throw error;
+            } finally {
+                if (this.recordGenerations[tab] === generation) this.recordRequests[tab] = null;
+            }
+        },
+
+        async reloadRecords(tab) {
+            if (tab !== "tickets" && tab !== "leads") return;
+            this.loadedTabs[tab] = false;
+            this.loading = true;
+            this.error = "";
+            try { await this.loadTab(tab, true); }
+            catch (error) { this.error = error.message || "Could not load CRM records"; }
+            finally { this.loading = false; }
+        },
 
         async generateCallsReport() {
             this.loading = true;
@@ -146,8 +194,8 @@ window.crmManager = function () {
             }
         },
 
-        async loadJson(path) {
-            const response = await fetch(path, { cache: "no-store" });
+        async loadJson(path, options = {}) {
+            const response = await fetch(path, { cache: "no-store", ...options });
             const body = await response.json();
             if (!response.ok || body.success !== true) {
                 const message = body?.error?.message || "Backend request failed";
