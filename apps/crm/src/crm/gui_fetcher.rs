@@ -34,6 +34,7 @@ async fn write_crm_api_log(method: &str, url: &str, status: u16, duration_ms: u1
     let _ = file.write_all(&line).await;
 }
 
+const TICKET_PAGE_SIZE: usize = 1000;
 const LEAD_PAGE_SIZE: usize = 1000;
 const USER_PAGE_SIZE: usize = 500;
 const MAX_PAGES: usize = 10_000;
@@ -567,14 +568,13 @@ pub async fn list_crm_records_with_filters(
         "leads" => "task/lead",
         _ => anyhow::bail!("Unsupported CRM record type"),
     };
-    let (base_url, account_id, application_id, timezone, ticket_page_size) = {
+    let (base_url, account_id, application_id, timezone) = {
         let cfg = config.lock().await;
         (
             cfg.base_url.clone(),
             cfg.account_id.clone(),
             cfg.application_id.clone(),
             cfg.app_timezone_plus_minutes.clone(),
-            cfg.ticket_page_size,
         )
     };
     let context = GuiFetchContext { config };
@@ -604,7 +604,7 @@ pub async fn list_crm_records_with_filters(
     fetch_all_statuses_for_branches(
         client, &context, &base_url, &account_id, &application_id, &timezone,
         endpoint,
-        if record_type == "tickets" { ticket_page_size } else { LEAD_PAGE_SIZE },
+        if record_type == "tickets" { TICKET_PAGE_SIZE } else { LEAD_PAGE_SIZE },
         date_query(&from_date, &to_date),
         &status_ids, record_type == "tickets", &branch_ids,
     ).await.with_context(|| format!("Failed to fetch CRM {} records", record_type))
