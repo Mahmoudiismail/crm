@@ -28,11 +28,12 @@ window.crmManager = function () {
         facebookForms: [],
         ticketRecords: [],
         leadRecords: [],
+        callRecords: [],
         recordFilter: "",
-        recordFilters: { tickets: { from_date: "", to_date: "", branch_ids: "" }, leads: { from_date: "", to_date: "", branch_ids: "" } },
-        recordRequests: { tickets: null, leads: null },
-        recordGenerations: { tickets: 0, leads: 0 },
-        recordLoading: { tickets: false, leads: false },
+        recordFilters: { tickets: { from_date: "", to_date: "", branch_ids: "" }, leads: { from_date: "", to_date: "", branch_ids: "" }, calls: { from_date: "", to_date: "", branch_ids: "" } },
+        recordRequests: { tickets: null, leads: null, calls: null },
+        recordGenerations: { tickets: 0, leads: 0, calls: 0 },
+        recordLoading: { tickets: false, leads: false, calls: false },
         callsReportFiles: [],
         webexUsers: [],
         wxccUsers: [],
@@ -75,7 +76,7 @@ window.crmManager = function () {
             }[this.activeTab];
         },
 
-        get currentRecords() { return this.mainTab === "tickets" ? this.ticketRecords : this.leadRecords; },
+        get currentRecords() { return this.mainTab === "tickets" ? this.ticketRecords : (this.mainTab === "calls" ? this.callRecords : this.leadRecords); },
         get recordColumns() { return this.currentRecords.length ? Object.keys(this.currentRecords[0]).slice(0, 16) : []; },
         get visibleRecords() {
             const query = this.recordFilter.trim().toLowerCase();
@@ -105,7 +106,7 @@ window.crmManager = function () {
                 if (tab === "crm") {
                     const data = await this.loadJson("/api/crm/users");
                     this.crmUsers = Array.isArray(data.users) ? data.users : [];
-                } else if (tab === "tickets" || tab === "leads") {
+                } else if (tab === "tickets" || tab === "leads" || tab === "calls") {
                     await this.loadRecordTab(tab);
                 } else if (tab === "rules") {
                     const rows = await this.loadJson("/api/crm/assignment-rules");
@@ -160,7 +161,8 @@ window.crmManager = function () {
                 if (this.recordGenerations[tab] !== generation) return;
                 const rows = Array.isArray(data.records) ? data.records : [];
                 if (tab === "tickets") this.ticketRecords = rows;
-                else this.leadRecords = rows;
+                else if (tab === "leads") this.leadRecords = rows;
+                else this.callRecords = rows;
                 this.loadedTabs[tab] = true;
             } catch (error) {
                 if (this.recordGenerations[tab] !== generation || error.message === "CRM query was cancelled") return;
@@ -174,7 +176,7 @@ window.crmManager = function () {
         },
 
         async reloadRecords(tab) {
-            if (tab !== "tickets" && tab !== "leads") return;
+            if (tab !== "tickets" && tab !== "leads" && tab !== "calls") return;
             this.loadedTabs[tab] = false;
             this.loading = true;
             this.error = "";
@@ -233,7 +235,7 @@ window.crmManager = function () {
             this.mainTab = tab;
             if (tab === "users") {
                 await this.loadTab(this.activeTab);
-            } else if (tab === "tickets" || tab === "leads") {
+            } else if (tab === "tickets" || tab === "leads" || tab === "calls") {
                 this.recordFilter = "";
                 await this.loadTab(tab);
             } else if (tab === "rules" || tab === "forms") {
