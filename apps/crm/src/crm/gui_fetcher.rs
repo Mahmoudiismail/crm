@@ -750,8 +750,8 @@ pub async fn update_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &
 pub async fn list_crm_facebook_forms(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client) -> Result<Value> {
     let context = GuiFetchContext { config };
     let response = send_gui_json(client, &context, FACEBOOK_FORMS_PATH, reqwest::Method::GET, None, true).await?;
-    response.get("data").and_then(Value::as_array).cloned()
-        .map(Value::Array).context("Facebook Forms response is missing data[]")
+    let forms = extract_master_menu_items(&response);
+    if forms.is_array() { Ok(forms) } else { anyhow::bail!("Facebook Forms response is not an array") }
 }
 
 pub async fn toggle_crm_facebook_form(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, form_id: &str, enabled: bool) -> Result<Value> {
