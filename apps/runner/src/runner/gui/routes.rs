@@ -50,7 +50,7 @@ pub async fn route_request(
                 "duration_ms": elapsed_ms,
                 "error_code": error_code,
                 "request_body": crm_manager_log_payload(&request.body),
-                "response_body": crm_manager_log_payload(body)
+                "response_body": if logged_path == "/api/crm/calls/download" { serde_json::json!({"omitted": true, "bytes": body.len()}) } else { crm_manager_log_payload(body) }
             }))
             .await;
         }
@@ -229,6 +229,7 @@ async fn route_request_inner(
         || route_path == "/working-hours/create"
         || route_path.starts_with("/working-hours/update/")
         || route_path.starts_with("/working-hours/delete/")
+        || route_path == "/api/crm/calls/report"
         || route_path == "/api/webex/users/create"
         || route_path == "/api/webex/users/update"
         || route_path == "/api/webex/users/status"
@@ -369,6 +370,13 @@ async fn route_request_inner(
     }
     if request.method == "GET" && route_path == "/api/crm/leads" {
         return handle_api_crm_records(handle, "leads").await;
+    }
+    if request.method == "POST" && route_path == "/api/crm/calls/report" {
+        return handle_api_crm_calls_report(handle).await;
+    }
+    if request.method == "GET" && route_path == "/api/crm/calls/download" {
+        let file_name = query.get("file").map(String::as_str).unwrap_or("");
+        return handle_api_crm_calls_download(handle, file_name).await;
     }
     if request.method == "GET" && route_path == "/api/wxcc/inventory" {
         return handle_api_wxcc_inventory(handle).await;
