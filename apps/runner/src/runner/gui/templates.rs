@@ -1291,7 +1291,7 @@ mod run_all_button_tests {
 
 pub(crate) fn render_crm_manager_page() -> String {
     let content = r#"
-<section x-data="crmManager()" x-init="init()" class="space-y-6">
+<section x-data="crmManager()" class="space-y-6">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <h2 class="text-2xl font-bold text-gray-900">CRM Manager</h2>
