@@ -502,6 +502,22 @@ fn resolve_selected_status_ids(
     Ok(resolved)
 }
 
+/// Fetch CRM Manager Ticket or Lead records using the existing GUI API contracts.
+/// Active status selection, configured date range, pagination, deduplication, and
+/// follow-up ordering are shared with the existing GUI export implementation.
+pub async fn list_crm_records(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, record_type: &str) -> Result<Vec<Value>> {
+    let endpoint = match record_type { "tickets" => "task/ticket", "leads" => "task/lead", _ => anyhow::bail!("Unsupported CRM record type") };
+    let (base_url, account_id, application_id, timezone, from_date, to_date, ticket_page_size) = {
+        let cfg = config.lock().await;
+        (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone(), cfg.from_date.clone(), cfg.to_date.clone(), cfg.ticket_page_size)
+    };
+    let context = GuiFetchContext { config };
+    let statuses = load_status_options_with_context(client, &context).await?;
+    let status_ids = statuses.get(record_type).map(|items| items.iter().map(|item| item.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
+    if status_ids.is_empty() { anyhow::bail!("CRM returned no active {} statuses", record_type); }
+    fetch_all_statuses_for_branches(client, &context, &base_url, &account_id, &application_id, &timezone, endpoint, if record_type == "tickets" { ticket_page_size } else { LEAD_PAGE_SIZE }, date_query(&from_date, &to_date), &status_ids, record_type == "tickets", &[])
+        .await.with_context(|| format!("Failed to fetch CRM {} records", record_type))
+}
 pub async fn fetch_reports(
     config: Arc<Mutex<AppConfig>>,
     client: &reqwest::Client,
