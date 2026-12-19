@@ -1295,6 +1295,14 @@ pub(crate) async fn handle_api_crm_records_cancel(request_id: &str) -> Result<(u
     Ok((200, "application/json", serde_json::json!({"success": true, "cancelled": true}).to_string()))
 }
 
+pub(crate) async fn handle_api_crm_aux_operation(
+    handle: &RunnerHandle,
+    operation: &str,
+    payload: serde_json::Value,
+) -> Result<(u16, &'static str, String)> {
+    handle_api_crm_operation(handle, operation, payload, String::new(), std::time::Duration::from_secs(180)).await
+}
+
 pub(crate) async fn handle_api_crm_calls_report(
     handle: &RunnerHandle,
 ) -> Result<(u16, &'static str, String)> {
