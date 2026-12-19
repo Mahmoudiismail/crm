@@ -1407,6 +1407,8 @@ pub(crate) async fn handle_api_crm_calls_download(
 ) -> Result<(u16, &'static str, String)> {
     let safe_name = std::path::Path::new(file_name);
     if file_name.trim().is_empty()
+        || !file_name.starts_with("call_logs_")
+        || !file_name.to_ascii_lowercase().ends_with(".csv")
         || safe_name.components().count() != 1
         || safe_name.file_name().and_then(std::ffi::OsStr::to_str) != Some(file_name)
     {
