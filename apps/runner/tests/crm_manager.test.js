@@ -135,7 +135,7 @@ test("Tickets and Leads tabs load CRM.exe records lazily", async () => {
 test("Calls tab generates the existing CSV report through CRM.exe", async () => {
     const { manager, calls } = createManager();
     await manager.generateCallsReport();
-    assert.equal(manager.callsReportFile, "call_logs_2026-12-19.csv");
+    assert.deepEqual(manager.callsReportFiles, ["call_logs_2026-12-18.csv", "call_logs_2026-12-19.csv"]);
     assert.deepEqual(calls, ["/api/crm/calls/report"]);
 });
 
