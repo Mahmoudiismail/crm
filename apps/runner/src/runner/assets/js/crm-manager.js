@@ -159,14 +159,19 @@ window.crmManager = function () {
         },
 
 
-        async cancelRecordRequest(tab, requestId) {
-            if (!requestId) return;
-            try {
-                await fetch("/api/crm/records/cancel", {
-                    method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ request_id: requestId }), cache: "no-store",
-                });
-            } catch (_) {}
+        async cancelRecordRequest(tab, request) {
+            if (!request?.requestId) return;
+            if (!request.cancelPromise) {
+                request.cancelPromise = (async () => {
+                    try {
+                        await fetch("/api/crm/records/cancel", {
+                            method: "POST", headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ request_id: request.requestId }), cache: "no-store",
+                        });
+                    } catch (_) {}
+                })();
+            }
+            await request.cancelPromise;
         },
 
         async loadRecordTab(tab) {
@@ -184,7 +189,7 @@ window.crmManager = function () {
             this.recordLoading[tab] = true;
             const previous = active;
             try {
-                if (previous) await this.cancelRecordRequest(tab, previous.requestId);
+                if (previous) await this.cancelRecordRequest(tab, previous);
                 if (this.recordGenerations[tab] !== generation) return;
                 await this.ensureMasterMenus();
                 if (this.recordGenerations[tab] !== generation) return;
