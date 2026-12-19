@@ -1333,9 +1333,9 @@ pub(crate) fn render_crm_manager_page() -> String {
     <div x-show="error" x-text="error" class="mt-3 text-sm text-red-700"></div>
     <div class="mt-4 overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 text-xs"><thead><tr class="text-left text-gray-500"><th class="p-2">Form</th><th class="p-2">Form ID</th><th class="p-2">Status</th><th class="p-2">Enabled</th><th class="p-2">Leads</th><th class="p-2">Branch ID</th><th class="p-2">Actions</th></tr></thead><tbody><template x-for="form in facebookForms" :key="form.form_id"><tr class="border-t"><td class="p-2" x-text="form.form_name"></td><td class="p-2" x-text="form.form_id"></td><td class="p-2" x-text="form.status"></td><td class="p-2" x-text="form.is_enabled ? 'Yes' : 'No'"></td><td class="p-2" x-text="form.total_leads"></td><td class="p-2"><input type="text" x-model="form._branchDraft" :placeholder="form.branch_id || 'No branch'" class="w-36 rounded border px-2 py-1"></td><td class="p-2"><button type="button" @click="toggleFacebookForm(form)" class="mr-2 text-emerald-700 underline" x-text="form.is_enabled ? 'Disable' : 'Enable'"></button><button type="button" @click="saveFacebookFormBranch(form)" class="text-emerald-700 underline">Save branch</button></td></tr></template></tbody></table></div>
   </section>
-  <section x-show="mainTab==='tickets' || mainTab==='leads'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+  <section x-show="mainTab==='tickets' || mainTab==='leads' || mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 class="text-lg font-semibold text-gray-900" x-text="mainTab==='tickets' ? 'Tickets' : 'Leads'"></h3><p class="mt-1 text-sm text-gray-500">Complete V6-style inventory: status-based internal pagination with date and branch filters.</p></div>
+      <div><h3 class="text-lg font-semibold text-gray-900" x-text="mainTab==='tickets' ? 'Tickets' : (mainTab==='leads' ? 'Leads' : 'Calls')"></h3><p class="mt-1 text-sm text-gray-500">Complete V6-style inventory: status-based internal pagination with date and branch filters.</p></div>
       <div class="flex items-center gap-3"><span class="text-xs text-gray-500" x-text="visibleRecords.length + ' records'"></span><input type="search" x-model="recordFilter" placeholder="Filter loaded records" class="w-56 rounded-md border border-gray-300 px-3 py-2 text-sm"></div>
     </div>
     <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -1355,7 +1355,7 @@ pub(crate) fn render_crm_manager_page() -> String {
   </section>
   <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <div><h3 class="text-lg font-semibold text-gray-900">Calls</h3><p class="mt-1 text-sm text-gray-500">Generate and download the existing CRM call-log CSV report. The report uses the date range and download settings already saved in CRM.exe.</p></div>
+      <div><h3 class="text-lg font-semibold text-gray-900">Calls</h3><p class="mt-1 text-sm text-gray-500">Live call-log inventory follows V6 status × branch pagination. CSV export remains available below.</p></div>
       <button type="button" @click="generateCallsReport()" :disabled="loading" class="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50" x-text="loading ? 'Generating…' : 'Generate Calls Report'"></button>
     </div>
     <div x-show="error" x-text="error" role="alert" class="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
