@@ -33,7 +33,15 @@ window.crmManager = function () {
         leadRecords: [],
         callRecords: [],
         recordFilter: "",
-        recordFilters: { tickets: { from_date: "", to_date: "", branch_ids: "f23eb0c9-9c13-4e93-bec4-6f955168a70c,9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08,c7f957ba-108f-49d9-96c1-34ca14effd0c,74dc9ef0-1f76-4373-97a4-eb0b815caf61,27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a,419990fa-49a8-4c95-b2dc-51d337c8fed3", status_ids: "275688a4-df41-4725-ae56-fd2deab9c1c9,f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0,a1405c6e-50eb-4c65-a1ac-d2142c190bb0" }, leads: { from_date: "", to_date: "", branch_ids: "f23eb0c9-9c13-4e93-bec4-6f955168a70c,9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08,c7f957ba-108f-49d9-96c1-34ca14effd0c,74dc9ef0-1f76-4373-97a4-eb0b815caf61,27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a,419990fa-49a8-4c95-b2dc-51d337c8fed3", status_ids: "18475e12-5da6-4680-aa76-6bf94703c0a6,eabeb5a3-b853-40ae-b7b4-927964cc993a" }, calls: { from_date: "", to_date: "", branch_ids: "f23eb0c9-9c13-4e93-bec4-6f955168a70c,9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08,c7f957ba-108f-49d9-96c1-34ca14effd0c,74dc9ef0-1f76-4373-97a4-eb0b815caf61,27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a,419990fa-49a8-4c95-b2dc-51d337c8fed3", statuses: "" } },
+        masterMenusLoaded: false,
+        ticketStatusOptions: [{"id":"275688a4-df41-4725-ae56-fd2deab9c1c9","label":"Open"},{"id":"f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0","label":"Follow-up"},{"id":"a1405c6e-50eb-4c65-a1ac-d2142c190bb0","label":"On-hold"},{"id":"399a4f01-af8c-4272-8255-a3c9996066bf","label":"Expired"},{"id":"46282444-7951-42eb-a27e-b2bc65c53727","label":"Closed"}],
+        leadStatusOptions: [{"id":"18475e12-5da6-4680-aa76-6bf94703c0a6","label":"Open Lead"},{"id":"eabeb5a3-b853-40ae-b7b4-927964cc993a","label":"Secondary Lead"}],
+        callStatusOptions: [{ id: "open", label: "Open" }, { id: "closed", label: "Closed" }],
+        recordFilters: {
+            tickets: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"], status_ids: ["275688a4-df41-4725-ae56-fd2deab9c1c9","f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0","a1405c6e-50eb-4c65-a1ac-d2142c190bb0","399a4f01-af8c-4272-8255-a3c9996066bf","46282444-7951-42eb-a27e-b2bc65c53727"] },
+            leads: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"], status_ids: ["18475e12-5da6-4680-aa76-6bf94703c0a6","eabeb5a3-b853-40ae-b7b4-927964cc993a"] },
+            calls: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"], statuses: [] }
+        },
         recordRequests: { tickets: null, leads: null, calls: null },
         recordGenerations: { tickets: 0, leads: 0, calls: 0 },
         recordLoading: { tickets: false, leads: false, calls: false },
@@ -101,6 +109,13 @@ window.crmManager = function () {
             await this.loadTab("crm");
         },
 
+        async ensureMasterMenus() {
+            if (this.masterMenusLoaded) return;
+            const menus = await this.loadJson("/api/crm/master-menus");
+            this.masterMenus = menus || this.masterMenus;
+            this.masterMenusLoaded = true;
+        },
+
         async loadTab(tab, force = false) {
             if (this.loadedTabs[tab] && !force) return;
             this.loading = true;
@@ -112,14 +127,16 @@ window.crmManager = function () {
                 } else if (tab === "tickets" || tab === "leads" || tab === "calls") {
                     await this.loadRecordTab(tab);
                 } else if (tab === "rules") {
-                    const [rows, menus] = await Promise.all([
+                    const [rows] = await Promise.all([
                         this.loadJson("/api/crm/assignment-rules"),
-                        this.loadJson("/api/crm/master-menus"),
+                        this.ensureMasterMenus(),
                     ]);
                     this.assignmentRules = Array.isArray(rows) ? rows : [];
-                    this.masterMenus = menus || this.masterMenus;
                 } else if (tab === "forms") {
-                    const rows = await this.loadJson("/api/crm/facebook/forms");
+                    const [rows] = await Promise.all([
+                        this.loadJson("/api/crm/facebook/forms"),
+                        this.ensureMasterMenus(),
+                    ]);
                     this.facebookForms = Array.isArray(rows) ? rows.map((form) => ({ ...form, _branchDraft: form.branch_id || "" })) : [];
                 } else if (tab === "apilog") {
                     const events = await this.loadJson("/api/crm/logs");
@@ -155,6 +172,7 @@ window.crmManager = function () {
         async loadRecordTab(tab) {
             const generation = ++this.recordGenerations[tab];
             this.recordLoading[tab] = true;
+            await this.ensureMasterMenus();
             const previous = this.recordRequests[tab];
             if (previous) await this.cancelRecordRequest(tab, previous.requestId);
             if (this.recordGenerations[tab] !== generation) return;
@@ -164,12 +182,15 @@ window.crmManager = function () {
             const params = new URLSearchParams({ request_id: requestId });
             if (filters.from_date) params.set("from_date", filters.from_date);
             if (filters.to_date) params.set("to_date", filters.to_date);
-            const branches = String(filters.branch_ids || "").split(",").map((v) => v.trim()).filter(Boolean);
-            if (branches.length) params.set("branch_ids", branches.join(","));
-            const statuses = String(filters.status_ids || "").split(",").map((v) => v.trim()).filter(Boolean);
-            if (statuses.length) params.set("status_ids", statuses.join(","));
-            const callStatuses = String(filters.statuses || "").split(",").map((v) => v.trim()).filter(Boolean);
-            if (callStatuses.length) params.set("statuses", callStatuses.join(","));
+            const branches = Array.isArray(filters.branch_ids) ? filters.branch_ids : String(filters.branch_ids || "").split(",");
+            const cleanBranches = branches.map((v) => String(v).trim()).filter(Boolean);
+            if (cleanBranches.length) params.set("branch_ids", cleanBranches.join(","));
+            const statuses = Array.isArray(filters.status_ids) ? filters.status_ids : String(filters.status_ids || "").split(",");
+            const cleanStatuses = statuses.map((v) => String(v).trim()).filter(Boolean);
+            if (cleanStatuses.length) params.set("status_ids", cleanStatuses.join(","));
+            const callStatuses = Array.isArray(filters.statuses) ? filters.statuses : String(filters.statuses || "").split(",");
+            const cleanCallStatuses = callStatuses.map((v) => String(v).trim()).filter(Boolean);
+            if (cleanCallStatuses.length) params.set("statuses", cleanCallStatuses.join(","));
             try {
                 const data = await this.loadJson("/api/crm/" + tab + "?" + params.toString());
                 if (this.recordGenerations[tab] !== generation) return;
