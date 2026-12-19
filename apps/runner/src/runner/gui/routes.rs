@@ -378,6 +378,9 @@ async fn route_request_inner(
         let request_id = payload.get("request_id").and_then(serde_json::Value::as_str).unwrap_or("");
         return handle_api_crm_records_cancel(request_id).await;
     }
+    if request.method == "GET" && route_path == "/api/crm/master-menus" {
+        return handle_api_crm_aux_operation(handle, "crm-master-menus-list", serde_json::json!({})).await;
+    }
     if request.method == "GET" && route_path == "/api/crm/assignment-rules" {
         return handle_api_crm_aux_operation(handle, "crm-assignment-rules-list", serde_json::json!({})).await;
     }
