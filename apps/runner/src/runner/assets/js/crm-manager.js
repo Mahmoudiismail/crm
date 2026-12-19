@@ -172,7 +172,7 @@ window.crmManager = function () {
             try {
                 const detail = await this.loadJson("/api/wxcc/users/" + encodeURIComponent(user.wxccUserId || user.id || user.userId));
                 this.wxccEditForm = {
-                    user_id: detail.id || user.id || user.userId || "",
+                    user_id: detail.id || user.wxccUserId || user.id || user.userId || "",
                     site_id: detail.siteId || "",
                     team_ids: Array.isArray(detail.teamIds) ? detail.teamIds : [],
                     skill_profile_id: detail.skillProfileId || "",
