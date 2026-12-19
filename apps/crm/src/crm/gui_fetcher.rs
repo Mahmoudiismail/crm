@@ -1022,39 +1022,20 @@ async fn fetch_all_statuses_for_branches(
     sort_follow_up: bool,
     branch_ids: &[String],
 ) -> Result<Vec<Value>> {
-    let selected_branches = if branch_ids.is_empty() {
-        vec![None]
-    } else {
-        branch_ids.iter().map(|id| Some(id.as_str())).collect()
-    };
-    let mut merged = Vec::new();
+    // V6 sends all selected branch_id values on each status query.
+    let mut query = base_query;
+    for branch_id in branch_ids {
+        append_branch_filter(&mut query, Some(branch_id));
+    }
+    let records = fetch_all_statuses(
+        client, context, base_url, account_id, application_id, timezone,
+        endpoint, page_size, query, status_ids, sort_follow_up,
+    ).await?;
+    let mut merged = Vec::with_capacity(records.len());
     let mut seen_records = HashSet::new();
-    for branch_id in selected_branches {
-        let mut query = base_query.clone();
-        append_branch_filter(&mut query, branch_id);
-        let records = fetch_all_statuses(
-            client,
-            context,
-            base_url,
-            account_id,
-            application_id,
-            timezone,
-            endpoint,
-            page_size,
-            query,
-            status_ids,
-            sort_follow_up,
-        )
-        .await?;
-        for record in records {
-            let identity = record
-                .get("id")
-                .map(Value::to_string)
-                .unwrap_or_else(|| record.to_string());
-            if seen_records.insert(identity) {
-                merged.push(record);
-            }
-        }
+    for record in records {
+        let identity = record.get("id").map(Value::to_string).unwrap_or_else(|| record.to_string());
+        if seen_records.insert(identity) { merged.push(record); }
     }
     Ok(merged)
 }
