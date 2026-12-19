@@ -505,10 +505,28 @@ fn resolve_selected_status_ids(
 /// Fetch CRM Manager Ticket or Lead records using the existing GUI API contracts.
 /// Active status selection, configured date range, pagination, deduplication, and
 /// follow-up ordering are shared with the existing GUI export implementation.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CrmRecordFilters {
+    #[serde(default)] pub from_date: String,
+    #[serde(default)] pub to_date: String,
+    #[serde(default)] pub branch_ids: Vec<String>,
+    #[serde(default)] pub status_ids: Vec<String>,
+}
+
 pub async fn list_crm_records(
     config: Arc<Mutex<AppConfig>>,
     client: &reqwest::Client,
     record_type: &str,
+) -> Result<Vec<Value>> {
+    list_crm_records_with_filters(config, client, record_type, CrmRecordFilters::default()).await
+}
+
+pub async fn list_crm_records_with_filters(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    record_type: &str,
+    filters: CrmRecordFilters,
 ) -> Result<Vec<Value>> {
     let endpoint = match record_type {
         "tickets" => "task/ticket",
@@ -529,33 +547,34 @@ pub async fn list_crm_records(
     };
     let context = GuiFetchContext { config };
     let statuses = load_status_options_with_context(client, &context).await?;
-    let status_ids = statuses
-        .get(record_type)
-        .map(|items| items.iter().map(|item| item.id.clone()).collect::<Vec<_>>())
-        .unwrap_or_default();
-    if status_ids.is_empty() {
-        anyhow::bail!("CRM returned no active {} statuses", record_type);
-    }
+    let available_statuses = statuses.get(record_type).map(Vec::as_slice).unwrap_or(&[]);
+    let status_ids = if filters.status_ids.is_empty() {
+        available_statuses.iter().map(|item| item.id.clone()).collect::<Vec<_>>()
+    } else {
+        let mut selected = Vec::new();
+        for requested in &filters.status_ids {
+            let matched = available_statuses.iter().find(|item| item.id == *requested)
+                .with_context(|| format!("Selected {} status is no longer available", record_type))?;
+            if !selected.contains(&matched.id) { selected.push(matched.id.clone()); }
+        }
+        selected
+    };
+    if status_ids.is_empty() { anyhow::bail!("CRM returned no active {} statuses", record_type); }
+    let branch_ids = if filters.branch_ids.is_empty() {
+        Vec::new()
+    } else {
+        let available = load_branch_options_with_context(client, &context).await?;
+        resolve_selected_branch_ids(&available, &filters.branch_ids)?
+    };
+    let from_date = if filters.from_date.trim().is_empty() { from_date } else { filters.from_date };
+    let to_date = if filters.to_date.trim().is_empty() { to_date } else { filters.to_date };
     fetch_all_statuses_for_branches(
-        client,
-        &context,
-        &base_url,
-        &account_id,
-        &application_id,
-        &timezone,
+        client, &context, &base_url, &account_id, &application_id, &timezone,
         endpoint,
-        if record_type == "tickets" {
-            ticket_page_size
-        } else {
-            LEAD_PAGE_SIZE
-        },
+        if record_type == "tickets" { ticket_page_size } else { LEAD_PAGE_SIZE },
         date_query(&from_date, &to_date),
-        &status_ids,
-        record_type == "tickets",
-        &[],
-    )
-    .await
-    .with_context(|| format!("Failed to fetch CRM {} records", record_type))
+        &status_ids, record_type == "tickets", &branch_ids,
+    ).await.with_context(|| format!("Failed to fetch CRM {} records", record_type))
 }
 pub async fn fetch_reports(
     config: Arc<Mutex<AppConfig>>,
