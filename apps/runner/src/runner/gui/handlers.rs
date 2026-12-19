@@ -15,7 +15,7 @@ use tracing::{error, info, warn};
 static CRM_RECORD_CANCELLATIONS: std::sync::OnceLock<
     tokio::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>,
 > = std::sync::OnceLock::new();
-static CRM_RECORD_CANCELLATION_NOTIFY: tokio::sync::OnceLock<tokio::sync::Notify> =
+static CRM_RECORD_CANCELLATION_NOTIFY: std::sync::OnceLock<tokio::sync::Notify> =
     std::sync::OnceLock::new();
 fn crm_record_cancellations(
 ) -> &'static tokio::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>> {
@@ -1168,10 +1168,6 @@ pub(crate) async fn handle_api_crm_users(
     {
         Ok(response) => response,
         Err(error) => {
-            if is_record_query {
-                crm_record_cancellations().lock().await.remove(&request_id);
-                crm_record_cancellation_notify().notify_one();
-            }
             if error.code == "backend_cancelled" {
                 return Ok((409, "application/json", serde_json::json!({"success": false, "error": {"code": "backend_cancelled", "message": "CRM query was cancelled"}}).to_string()));
             }
@@ -1200,14 +1196,6 @@ pub(crate) async fn handle_api_crm_users(
             ));
         }
     };
-    if is_record_query {
-        crm_record_cancellations().lock().await.remove(&request_id);
-        crm_record_cancellation_notify().notify_waiters();
-    }
-    if is_record_query {
-        crm_record_cancellations().lock().await.remove(&request_id);
-        crm_record_cancellation_notify().notify_one();
-    }
     if !response.ok {
         let code = response
             .error
