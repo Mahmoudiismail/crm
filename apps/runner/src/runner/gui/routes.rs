@@ -230,8 +230,6 @@ async fn route_request_inner(
         || route_path.starts_with("/working-hours/update/")
         || route_path.starts_with("/working-hours/delete/")
         || route_path == "/api/crm/calls/report"
-        || route_path == "/api/crm/assignment-rules"
-        || route_path.starts_with("/api/crm/assignment-rules/")
         || route_path.starts_with("/api/crm/facebook/forms/")
         || route_path == "/api/webex/users/create"
         || route_path == "/api/webex/users/update"
