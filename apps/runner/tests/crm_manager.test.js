@@ -23,7 +23,8 @@ function createManager() {
         window: { confirm: () => true },
         fetch: async (url) => {
             calls.push(url);
-            const body = responses[url];
+            const parsedUrl = new URL(url, "http://runner.local");
+            const body = responses[parsedUrl.pathname];
             if (!body) throw new Error("Unexpected request: " + url);
             return { ok: true, json: async () => body };
         },
@@ -129,7 +130,9 @@ test("Tickets and Leads tabs load CRM.exe records lazily", async () => {
     assert.equal(manager.ticketRecords.length, 1);
     await manager.selectManagerTab("leads");
     assert.equal(manager.leadRecords.length, 1);
-    assert.deepEqual(calls, ["/api/crm/users", "/api/crm/tickets", "/api/crm/leads"]);
+    assert.deepEqual(calls.map((url) => new URL(url, "http://runner.local").pathname), ["/api/crm/users", "/api/crm/tickets", "/api/crm/leads"]);
+    assert.match(calls[1], /request_id=crm-tickets-/);
+    assert.match(calls[2], /request_id=crm-leads-/);
 });
 
 test("Calls tab generates the existing CSV report through CRM.exe", async () => {
@@ -167,4 +170,21 @@ test("Users & Agents contains separate CRM and WxCC subtabs", () => {
     assert.match(template, /WxCC Users & Agents/);
     assert.match(template, /selectTab\('crm'\)/);
     assert.match(template, /selectTab\('webex'\)/);
+});
+
+test("record filters are sent to CRM.exe and reloads use a new request generation", async () => {
+    const { manager, calls } = createManager();
+    await manager.init();
+    manager.recordFilters.tickets.from_date = "2026-01-01";
+    manager.recordFilters.tickets.to_date = "2026-12-31";
+    manager.recordFilters.tickets.branch_ids = "branch-a,branch-b";
+    await manager.selectManagerTab("tickets");
+    const request = new URL(calls.at(-1), "http://runner.local");
+    assert.equal(request.searchParams.get("from_date"), "2026-01-01");
+    assert.equal(request.searchParams.get("to_date"), "2026-12-31");
+    assert.equal(request.searchParams.get("branch_ids"), "branch-a,branch-b");
+    const firstRequestId = request.searchParams.get("request_id");
+    await manager.reloadRecords("tickets");
+    const secondRequest = new URL(calls.at(-1), "http://runner.local");
+    assert.notEqual(secondRequest.searchParams.get("request_id"), firstRequestId);
 });
