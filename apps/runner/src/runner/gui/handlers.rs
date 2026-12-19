@@ -1250,7 +1250,12 @@ pub(crate) async fn handle_api_crm_records(
 pub(crate) async fn handle_api_crm_calls_report(
     handle: &RunnerHandle,
 ) -> Result<(u16, &'static str, String)> {
-    handle_api_crm_operation(handle, "crm-calls-report", std::time::Duration::from_secs(900)).await
+    handle_api_crm_operation(
+        handle,
+        "crm-calls-report",
+        std::time::Duration::from_secs(900),
+    )
+    .await
 }
 
 async fn handle_api_crm_operation(
@@ -1356,8 +1361,11 @@ async fn handle_api_crm_operation(
     } else {
         let result_count = response.data.as_ref().and_then(|data| {
             data.as_array()
-                .or_else(|| data.get("records").and_then(serde_json::Value::as_array)
-                .or_else(|| data.get("files").and_then(serde_json::Value::as_array)))
+                .or_else(|| {
+                    data.get("records")
+                        .and_then(serde_json::Value::as_array)
+                        .or_else(|| data.get("files").and_then(serde_json::Value::as_array))
+                })
                 .map(Vec::len)
         });
         super::routes::write_crm_manager_log(serde_json::json!({
@@ -1400,7 +1408,6 @@ async fn handle_api_crm_operation(
     ))
 }
 
-
 pub(crate) async fn handle_api_crm_calls_download(
     handle: &RunnerHandle,
     file_name: &str,
@@ -1419,28 +1426,44 @@ pub(crate) async fn handle_api_crm_calls_download(
     }
 
     let cfg = load_runner_config(handle).await?;
-    let Some(app) = cfg.registered_apps.iter().find(|app| is_crm_backend_app(app)) else {
+    let Some(app) = cfg
+        .registered_apps
+        .iter()
+        .find(|app| is_crm_backend_app(app))
+    else {
         return Ok((404, "application/json", serde_json::json!({
             "success": false,
             "error": {"code": "crm_backend_not_registered", "message": "Register crm.exe in Runner Applications first."}
         }).to_string()));
     };
     let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
-    let exe_dir = executable.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let exe_dir = executable
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
     let config_path = if app.config_path.trim().is_empty() {
         None
     } else {
         Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
     };
-    let custom_folder = config_path.as_deref()
+    let custom_folder = config_path
+        .as_deref()
         .and_then(|path| std::fs::read_to_string(path).ok())
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-        .and_then(|value| value.get("custom_download_folder").and_then(serde_json::Value::as_str).map(str::to_owned))
+        .and_then(|value| {
+            value
+                .get("custom_download_folder")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
         .filter(|path| !path.trim().is_empty());
     let download_dir = match custom_folder {
         Some(path) => {
             let configured = std::path::PathBuf::from(path);
-            if configured.is_absolute() { configured } else { exe_dir.join(configured) }
+            if configured.is_absolute() {
+                configured
+            } else {
+                exe_dir.join(configured)
+            }
         }
         None => exe_dir.join("Downloads"),
     };

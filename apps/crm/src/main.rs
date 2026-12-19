@@ -125,11 +125,13 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                 }
             }
         }
-        "crm-users-list" | "crm-tickets-list" | "crm-leads-list" | "crm-calls-report" => ProcessResponse::failure(
-            request.request_id,
-            "invalid_payload",
-            "CRM list operations do not accept payload fields",
-        ),
+        "crm-users-list" | "crm-tickets-list" | "crm-leads-list" | "crm-calls-report" => {
+            ProcessResponse::failure(
+                request.request_id,
+                "invalid_payload",
+                "CRM list operations do not accept payload fields",
+            )
+        }
         _ => ProcessResponse::failure(
             request.request_id,
             "unsupported_operation",
@@ -208,19 +210,30 @@ async fn fetch_crm_calls_report(config_arg: Option<&str>) -> Result<Vec<String>>
     let config_path_str = config_path.to_string_lossy();
     let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
         .context("Failed to load CRM configuration")?;
-    config.validate().context("CRM configuration validation failed")?;
+    config
+        .validate()
+        .context("CRM configuration validation failed")?;
     if !config.download_csv {
         anyhow::bail!("CRM download_csv must be enabled to generate a Calls report");
     }
 
-    let download_dir = match config.custom_download_folder.as_deref().filter(|path| !path.trim().is_empty()) {
+    let download_dir = match config
+        .custom_download_folder
+        .as_deref()
+        .filter(|path| !path.trim().is_empty())
+    {
         Some(path) => {
             let configured = std::path::PathBuf::from(path);
-            if configured.is_absolute() { configured } else { exe_dir.join(configured) }
+            if configured.is_absolute() {
+                configured
+            } else {
+                exe_dir.join(configured)
+            }
         }
         None => exe_dir.join("Downloads"),
     };
-    tokio::fs::create_dir_all(&download_dir).await
+    tokio::fs::create_dir_all(&download_dir)
+        .await
         .context("Failed to create CRM report download directory")?;
 
     let mut builder = reqwest::Client::builder();
@@ -229,7 +242,8 @@ async fn fetch_crm_calls_report(config_arg: Option<&str>) -> Result<Vec<String>>
     }
     let client = builder.build().context("Failed to build CRM HTTP client")?;
     crm_app::crm::auth::ensure_authenticated(&mut config, &client, false)
-        .await.context("CRM authentication failed")?;
+        .await
+        .context("CRM authentication failed")?;
     config.save(&config_path_str)?;
 
     let shared_config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
@@ -241,14 +255,17 @@ async fn fetch_crm_calls_report(config_arg: Option<&str>) -> Result<Vec<String>>
         &[],
         &[],
         &[],
-    ).await.context("Failed to fetch the existing CRM Calls report")?;
+    )
+    .await
+    .context("Failed to fetch the existing CRM Calls report")?;
 
     let refreshed_config = shared_config.lock().await;
     refreshed_config.save(&config_path_str)?;
     drop(refreshed_config);
 
     let mut files = Vec::new();
-    let mut entries = tokio::fs::read_dir(&download_dir).await
+    let mut entries = tokio::fs::read_dir(&download_dir)
+        .await
         .context("Failed to list CRM report download directory")?;
     while let Some(entry) = entries.next_entry().await? {
         let file_name = entry.file_name().to_string_lossy().into_owned();
