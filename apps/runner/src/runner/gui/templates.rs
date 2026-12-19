@@ -1342,15 +1342,15 @@ pub(crate) fn render_crm_manager_page() -> String {
       <label class="text-xs font-medium text-gray-600">To date<input type="date" x-model="recordFilters[mainTab].to_date" @change="reloadRecords(mainTab)" class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 text-sm"></label>
       <label class="text-xs font-medium text-gray-600">Branch IDs (comma-separated)<input type="text" x-model="recordFilters[mainTab].branch_ids" @change="reloadRecords(mainTab)" placeholder="All branches" class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 text-sm"></label>
     </div>
-    <div x-show="loading" class="mt-4 text-sm text-gray-500">Loading CRM records…</div>
+    <div x-show="recordLoading[mainTab]" class="mt-4 text-sm text-gray-500">Loading CRM records…</div>
     <div x-show="error" x-text="error" role="alert" class="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
-    <div class="mt-4 overflow-x-auto" x-show="!loading && visibleRecords.length">
+    <div class="mt-4 overflow-x-auto" x-show="!recordLoading[mainTab] && visibleRecords.length">
       <table class="min-w-full divide-y divide-gray-200 text-xs">
         <thead class="bg-gray-50 text-left uppercase tracking-wide text-gray-500"><tr><template x-for="column in recordColumns" :key="column"><th class="whitespace-nowrap px-3 py-3" x-text="column"></th></template></tr></thead>
         <tbody class="divide-y divide-gray-100"><template x-for="(record,index) in visibleRecords" :key="record.id || record._id || index"><tr class="hover:bg-gray-50"><template x-for="column in recordColumns" :key="column"><td class="max-w-xs whitespace-nowrap px-3 py-2 text-gray-700" x-text="typeof record[column] === 'object' && record[column] !== null ? JSON.stringify(record[column]) : (record[column] ?? '')"></td></template></tr></template></tbody>
       </table>
     </div>
-    <div x-show="!loading && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
+    <div x-show="!recordLoading[mainTab] && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
   </section>
   <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
