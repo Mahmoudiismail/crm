@@ -262,7 +262,7 @@ jobs:
           }
       - name: Test Runner JavaScript validation
         if: needs.detect-packages.outputs.runner_javascript == 'true'
-        run: node --test apps/runner/tests/validation.test.js
+        run: node --test apps/runner/tests/validation.test.js apps/runner/tests/crm_manager.test.js
 
   powershell-validation:
     name: PowerShell Validation
