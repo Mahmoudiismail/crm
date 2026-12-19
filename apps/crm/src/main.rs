@@ -269,10 +269,11 @@ async fn fetch_crm_calls_report(config_arg: Option<&str>) -> Result<Vec<String>>
         .context("Failed to list CRM report download directory")?;
     while let Some(entry) = entries.next_entry().await? {
         let file_name = entry.file_name().to_string_lossy().into_owned();
-        if file_name.starts_with("call_logs_") && file_name.to_ascii_lowercase().ends_with(".csv") {
-            if entry.file_type().await?.is_file() {
-                files.push(file_name);
-            }
+        if file_name.starts_with("call_logs_")
+            && file_name.to_ascii_lowercase().ends_with(".csv")
+            && entry.file_type().await?.is_file()
+        {
+            files.push(file_name);
         }
     }
     files.sort();
