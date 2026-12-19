@@ -26,7 +26,7 @@ jobs:
       source_sha: ${{ steps.vars.outputs.source_sha }}
       started_at: ${{ steps.vars.outputs.started_at }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: main
       - id: vars
@@ -60,19 +60,19 @@ jobs:
       BUILD_DATE: ${{ needs.prepare.outputs.build_date }}
       BINARY_INPUT: ${{ inputs.binary }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
           fetch-depth: 0
       # Existing version tags are allowed: the ZIP filename contains a unique UTC
       # build timestamp and overwrite_files=false preserves every prior asset.
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@v1
         if: success()
         with:
           targets: x86_64-pc-windows-msvc
       - name: Rust Cache
         if: success()
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           shared-key: rust-repo-windows
           key: release
@@ -153,7 +153,7 @@ jobs:
       - name: Publish GitHub Release
         id: publish
         if: success()
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.0.6
         with:
           tag_name: v${{ env.VERSION }}
           name: Release v${{ env.VERSION }}
@@ -169,7 +169,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload Artifact
         if: success()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: crm_tool_windows_zip
           path: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
@@ -216,7 +216,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: main
           persist-credentials: true
