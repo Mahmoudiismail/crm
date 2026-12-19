@@ -641,10 +641,13 @@ async fn send_gui_json(
             .header("app-timezone-plus-minutes", &timezone)
             .header("application_id", &application_id)
             .header("auth-type", "cognito")
-            .bearer_auth(&token)
             .header("content-type", "application/json")
             .header("accept", "*/*");
-        if social { request = request.header("social_token", "null"); }
+        request = if social {
+            request.header("authorization", &token).header("social_token", "null")
+        } else {
+            request.bearer_auth(&token)
+        };
         if let Some(body) = payload { request = request.json(body); }
         let started = Instant::now();
         let response = request.send().await.context("CRM GUI API request failed")?;
