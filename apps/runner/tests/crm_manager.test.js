@@ -18,6 +18,7 @@ function createManager() {
         "/api/crm/calls": { success: true, data: { count: 1, records: [{ id: "call-1", status: "open" }] } },
         "/api/crm/assignment-rules": { success: true, data: [{ id: "rule-1", group_order: 1 }] },
         "/api/crm/facebook/forms": { success: true, data: [{ form_id: "form-1", form_name: "Test form" }] },
+        "/api/crm/logs": { success: true, data: [{ event: "crm_api_request", method: "GET", endpoint: "/medi-crm/vault/v1/task/ticket" }] },
         "/api/crm/records/cancel": { success: true, data: { cancelled: true } },
         "/api/crm/calls/report": { success: true, data: { count: 2, files: ["call_logs_2026-12-18.csv", "call_logs_2026-12-19.csv"] } },
         "/api/webex/users": { success: true, data: { users: [{ id: "webex-1", email: "agent@example.com" }, { id: "webex-2", email: "person@example.com" }] } },
@@ -217,4 +218,12 @@ test("Calls tab loads the paginated JSON inventory independently from CSV export
     await manager.selectManagerTab("calls");
     assert.equal(manager.callRecords.length, 1);
     assert.ok(calls.some((url) => new URL(url, "http://runner.local").pathname === "/api/crm/calls"));
+});
+
+test("API Log tab loads redacted Runner and CRM API diagnostics", async () => {
+    const { manager, calls } = createManager();
+    await manager.init();
+    await manager.selectManagerTab("apilog");
+    assert.match(manager.apiLogText, /crm_api_request/);
+    assert.ok(calls.some((url) => new URL(url, "http://runner.local").pathname === "/api/crm/logs"));
 });
