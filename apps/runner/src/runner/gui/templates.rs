@@ -1361,6 +1361,10 @@ pub(crate) fn render_crm_manager_page() -> String {
 
   <div x-show="mainTab==='users'" x-cloak>
   <div class="rounded-lg border border-gray-200 bg-white p-4">
+    <div class="mb-4 flex flex-wrap gap-2 border-b border-gray-200" role="tablist" aria-label="User categories">
+      <button type="button" role="tab" @click="selectTab('crm')" :aria-selected="activeTab==='crm'" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-4 py-2 text-sm font-semibold">CRM Users & Agents</button>
+      <button type="button" role="tab" @click="selectTab('webex')" :aria-selected="activeTab==='webex'" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-4 py-2 text-sm font-semibold">WxCC Users & Agents</button>
+    </div>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 class="font-semibold text-gray-900" x-text="tabTitle"></h3>
@@ -1383,7 +1387,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
             <th class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(user.id || user.userId))" aria-label="Select all visible users"></th>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex' || activeTab==='wxcc'">Actions</th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
