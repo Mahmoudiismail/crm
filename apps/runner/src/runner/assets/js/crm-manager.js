@@ -88,7 +88,13 @@ window.crmManager = function () {
         },
 
         get currentRecords() { return this.mainTab === "tickets" ? this.ticketRecords : (this.mainTab === "calls" ? this.callRecords : this.leadRecords); },
-        get recordColumns() { return this.currentRecords.length ? Object.keys(this.currentRecords[0]).slice(0, 16) : []; },
+        get recordColumns() {
+            return ({
+                tickets: ["displayId", "subject", "statusName", "priorityName", "patientName", "branchName", "deptName", "typeName", "subTypeName", "categoryName", "teamName", "assignedUserName", "createdAt", "updatedAt"],
+                leads: ["displayId", "subject", "statusName", "priorityName", "contactName", "branchName", "svcTypeName", "svcSubTypeName", "formName", "campaignName", "teamName", "assignedUserName", "createdAt", "updatedAt"],
+                calls: ["callId", "queueStatus", "callStatusName", "callType", "eventType", "callerName", "phone", "branchName", "assignedUserName", "duration", "callDateFmt", "startTimeFmt"]
+            })[this.mainTab] || [];
+        },
         get visibleRecords() {
             const query = this.recordFilter.trim().toLowerCase();
             return query ? this.currentRecords.filter((record) => JSON.stringify(record).toLowerCase().includes(query)) : this.currentRecords;
@@ -159,6 +165,100 @@ window.crmManager = function () {
         },
 
 
+        lookupName(collection, id) {
+            if (!id) return "-";
+            const item = (this.masterMenus[collection] || []).find((entry) => entry.id === id);
+            return item?.name || id;
+        },
+
+        fullName(person) {
+            if (!person || typeof person !== "object") return "-";
+            const name = [person.first_name, person.last_name].filter((part) => String(part || "").trim()).join(" ").trim();
+            return name || person.display_name || person.name || "-";
+        },
+
+        fmtDate(value) {
+            if (!value) return "-";
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("en-GB");
+        },
+
+        fmtDateOnly(value) {
+            if (!value) return "-";
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("en-GB");
+        },
+
+        fmtTimeOnly(value) {
+            if (!value) return "-";
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+        },
+
+        fmtPhone(contact) {
+            if (!contact) return "-";
+            const phone = contact.phone || contact.mobile || "";
+            if (!phone) return "-";
+            const country = contact.country_code || "";
+            return [country, phone].filter(Boolean).join(" ").trim();
+        },
+
+        normalizeTicket(ticket) {
+            const branchName = ticket.branch?.name || this.lookupName("branches", ticket.branch_id);
+            const deptName = ticket.department?.name || this.lookupName("departments", ticket.department_id);
+            const teamName = ticket.assigned_team?.name || this.lookupName("teams", ticket.assigned_team_id);
+            const contact = ticket.contact || {};
+            return {
+                raw: ticket, id: ticket.id, displayId: ticket.display_id || "-",
+                subject: ticket.display_name || ticket.title || "-",
+                statusName: ticket.status?.name || "-", priorityName: ticket.priority?.name || "-",
+                patientName: this.fullName(contact), phone: this.fmtPhone(contact), uhid: contact.uhid || "-",
+                branchName, deptName, teamName,
+                typeName: ticket.type?.name || this.lookupName("types", ticket.type_id),
+                subTypeName: ticket.sub_type?.name || this.lookupName("subtypes", ticket.sub_type_id),
+                categoryName: ticket.category?.name || this.lookupName("categories", ticket.category_id),
+                assignedUserName: this.fullName(ticket.assigned_user),
+                createdAt: this.fmtDate(ticket.created_at), updatedAt: this.fmtDate(ticket.updated_at),
+            };
+        },
+
+        normalizeLead(lead) {
+            const branchName = lead.branch?.name || this.lookupName("branches", lead.branch_id);
+            const deptName = lead.department?.name || this.lookupName("departments", lead.department_id);
+            const teamName = lead.assigned_team?.name || this.lookupName("teams", lead.assigned_team_id);
+            const contact = lead.contact || {};
+            const meta = lead.meta || {};
+            const display = meta.display_data || {};
+            return {
+                raw: lead, id: lead.id, displayId: lead.display_id || "-",
+                subject: lead.display_name || "-", statusName: lead.status?.name || "-",
+                priorityName: lead.priority?.name || "-", contactName: this.fullName(contact),
+                phone: this.fmtPhone(contact), email: contact.email || "-",
+                branchName, deptName, teamName,
+                svcTypeName: lead.svc_type?.name || "-", svcSubTypeName: lead.svc_sub_type?.name || "-",
+                formName: meta.form_name || display.form_name || "-",
+                campaignName: meta.campaign_name || display.campaign_name || "-",
+                assignedUserName: this.fullName(lead.assigned_user),
+                createdAt: this.fmtDate(lead.created_at), updatedAt: this.fmtDate(lead.updated_at),
+            };
+        },
+
+        normalizeCall(call, queueStatus) {
+            const contact = call.contact || {};
+            return {
+                raw: call, id: call.id, callId: call.call_id || "-",
+                queueStatus, callStatusName: call.status?.name || call.status__name || "-",
+                callType: String(call.call_type || "-").trim() || "-",
+                eventType: call.event_type || "-", callerName: this.fullName(contact) !== "-" ? this.fullName(contact) : this.fullName(call),
+                phone: this.fmtPhone({ phone: call.phone || contact.phone, country_code: call.country_code || contact.country_code }),
+                branchName: call.branch || this.lookupName("branches", call.branch_id),
+                assignedUserName: this.fullName(call.assigned_user),
+                duration: call.call_duration || "00:00:00",
+                callDateFmt: call.call_date ? this.fmtDateOnly(call.call_date) : this.fmtDate(call.call_start_time),
+                startTimeFmt: this.fmtTimeOnly(call.call_start_time),
+            };
+        },
+
         async cancelRecordRequest(tab, request) {
             if (!request?.requestId) return;
             if (!request.cancelPromise) {
@@ -210,9 +310,9 @@ window.crmManager = function () {
                 const data = await this.loadJson("/api/crm/" + tab + "?" + params.toString());
                 if (this.recordGenerations[tab] !== generation) return;
                 const rows = Array.isArray(data.records) ? data.records : [];
-                if (tab === "tickets") this.ticketRecords = rows;
-                else if (tab === "leads") this.leadRecords = rows;
-                else this.callRecords = rows;
+                if (tab === "tickets") this.ticketRecords = rows.map((row) => this.normalizeTicket(row));
+                else if (tab === "leads") this.leadRecords = rows.map((row) => this.normalizeLead(row));
+                else this.callRecords = rows.map((row) => this.normalizeCall(row, row._queue_status || row.status?.name || "open"));
                 this.loadedTabs[tab] = true;
             } catch (error) {
                 if (this.recordGenerations[tab] !== generation || error.message === "CRM query was cancelled") return;
