@@ -114,6 +114,9 @@ window.crmManager = function () {
                 } else if (tab === "forms") {
                     const rows = await this.loadJson("/api/crm/facebook/forms");
                     this.facebookForms = Array.isArray(rows) ? rows : [];
+                } else if (tab === "apilog") {
+                    const events = await this.loadJson("/api/crm/logs");
+                    this.apiLogText = JSON.stringify(Array.isArray(events) ? events : [], null, 2);
                 } else if (tab === "webex") {
                     const inventory = await this.loadJson("/api/wxcc/inventory");
                     this.wxccUsers = Array.isArray(inventory.users) ? inventory.users : [];
@@ -243,7 +246,7 @@ window.crmManager = function () {
             } else if (tab === "rules" || tab === "forms") {
                 await this.loadTab(tab);
             } else if (tab === "apilog") {
-                this.apiLogText = "API Log capture is available in Runner diagnostics; upstream CRM/Webex transport integration is pending.";
+                await this.loadTab("apilog", true);
             }
         },
 
