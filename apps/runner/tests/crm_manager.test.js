@@ -137,7 +137,7 @@ test("Tickets and Leads tabs load CRM.exe records lazily", async () => {
     assert.equal(manager.ticketRecords.length, 1);
     await manager.selectManagerTab("leads");
     assert.equal(manager.leadRecords.length, 1);
-    assert.deepEqual(calls.map((url) => new URL(url, "http://runner.local").pathname), ["/api/crm/users", "/api/crm/tickets", "/api/crm/leads"]);
+    assert.deepEqual(calls.map((url) => new URL(url, "http://runner.local").pathname), ["/api/crm/users", "/api/crm/master-menus", "/api/crm/tickets", "/api/crm/leads"]);
     assert.match(calls[1], /request_id=crm-tickets-/);
     assert.match(calls[2], /request_id=crm-leads-/);
 });
@@ -190,7 +190,7 @@ test("record filters are sent to CRM.exe and reloads use a new request generatio
     assert.equal(request.searchParams.get("from_date"), "2026-01-01");
     assert.equal(request.searchParams.get("to_date"), "2026-12-31");
     assert.equal(request.searchParams.get("branch_ids"), "branch-a,branch-b");
-    assert.equal(request.searchParams.get("status_ids"), manager.recordFilters.tickets.status_ids);
+    assert.equal(request.searchParams.get("status_ids"), manager.recordFilters.tickets.status_ids.join(","));
     const firstRequestId = request.searchParams.get("request_id");
     manager.recordRequests.tickets = { requestId: "crm-tickets-old" };
     await manager.reloadRecords("tickets");
