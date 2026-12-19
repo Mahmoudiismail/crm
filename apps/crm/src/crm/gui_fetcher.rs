@@ -13,6 +13,15 @@ const LEAD_PAGE_SIZE: usize = 1000;
 const USER_PAGE_SIZE: usize = 500;
 const MAX_PAGES: usize = 10_000;
 const FOLLOW_UP_STATUS_ID: &str = "f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0";
+const V6_DEFAULT_TICKET_STATUS_IDS: [&str; 3] = [
+    "275688a4-df41-4725-ae56-fd2deab9c1c9",
+    FOLLOW_UP_STATUS_ID,
+    "a1405c6e-50eb-4c65-a1ac-d2142c190bb0",
+];
+const V6_DEFAULT_LEAD_STATUS_IDS: [&str; 2] = [
+    "18475e12-5da6-4680-aa76-6bf94703c0a6",
+    "eabeb5a3-b853-40ae-b7b4-927964cc993a",
+];
 
 #[cfg(test)]
 const TICKET_STATUS_IDS: [&str; 5] = [
@@ -549,7 +558,8 @@ pub async fn list_crm_records_with_filters(
     let statuses = load_status_options_with_context(client, &context).await?;
     let available_statuses = statuses.get(record_type).map(Vec::as_slice).unwrap_or(&[]);
     let status_ids = if filters.status_ids.is_empty() {
-        available_statuses.iter().map(|item| item.id.clone()).collect::<Vec<_>>()
+        let defaults: &[&str] = if record_type == "tickets" { &V6_DEFAULT_TICKET_STATUS_IDS } else { &V6_DEFAULT_LEAD_STATUS_IDS };
+        available_statuses.iter().filter(|item| defaults.contains(&item.id.as_str())).map(|item| item.id.clone()).collect::<Vec<_>>()
     } else {
         let mut selected = Vec::new();
         for requested in &filters.status_ids {
