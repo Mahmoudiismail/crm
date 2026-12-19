@@ -32,6 +32,7 @@ async fn detect_plugin_api_version(executable_path: &str) -> Option<u32> {
 
     let executable = crate::runner::engine::validation::resolve_executable(executable_path);
     let mut command = tokio::process::Command::new(executable);
+    crate::runner::engine::process::configure_hidden_console(command.as_std_mut());
     command
         .arg("--manifest")
         .stdout(std::process::Stdio::piped())
@@ -826,6 +827,7 @@ pub(crate) async fn handle_wxcc_login(
 
     let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
     let mut command = tokio::process::Command::new(&executable);
+    crate::runner::engine::process::configure_hidden_console(command.as_std_mut());
     if !app.config_path.trim().is_empty() {
         command.arg("--config").arg(&app.config_path);
     }
@@ -1882,6 +1884,7 @@ fn build_app_manifest_command(
 ) {
     let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
     let mut command = tokio::process::Command::new(&executable);
+    crate::runner::engine::process::configure_hidden_console(command.as_std_mut());
     let mut args = vec![std::ffi::OsString::from("--manifest")];
 
     let executable_name = std::path::Path::new(&app.executable_path)
