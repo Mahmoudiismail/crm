@@ -1348,8 +1348,16 @@ pub(crate) fn render_crm_manager_page() -> String {
     <div x-show="!loading && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
   </section>
   <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
-    <h3 class="text-lg font-semibold text-gray-900">Calls</h3><p class="mt-1 text-sm text-gray-500">Call history, queue status, duration, branch, and agent details.</p>
-    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">The existing Calls contract is <code>task/download-call-log-data</code>, which returns a downloadable report through the current signed-URL flow. It does not expose a paginated JSON table contract.</div>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div><h3 class="text-lg font-semibold text-gray-900">Calls</h3><p class="mt-1 text-sm text-gray-500">Generate and download the existing CRM call-log CSV report. The report uses the date range and download settings already saved in CRM.exe.</p></div>
+      <button type="button" @click="generateCallsReport()" :disabled="loading" class="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50" x-text="loading ? 'Generating…' : 'Generate Calls Report'"></button>
+    </div>
+    <div x-show="error" x-text="error" role="alert" class="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+    <div x-show="callsReportFile" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+      <div><p class="text-sm font-semibold text-emerald-900">Report ready</p><p class="mt-1 break-all text-xs text-emerald-800" x-text="callsReportFile"></p></div>
+      <a :href="'/api/crm/calls/download?file=' + encodeURIComponent(callsReportFile)" :download="callsReportFile" class="rounded-md border border-emerald-700 px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Download CSV</a>
+    </div>
+    <p class="mt-4 text-xs text-gray-500">Calls continues to use the original <code>task/download-call-log-data</code> signed-URL and CSV download pipeline. It is not represented as a paginated JSON table.</p>
   </section>
   <section x-show="mainTab==='apilog'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <h3 class="text-lg font-semibold text-gray-900">API Log</h3>
