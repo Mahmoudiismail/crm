@@ -45,6 +45,7 @@ pub async fn run_backend_process(
     request: &ProcessRequest,
     timeout: Duration,
     config_path: Option<&Path>,
+    mut cancellation: tokio::sync::watch::Receiver<bool>,
 ) -> std::result::Result<ProcessResponse, BackendProcessError> {
     request
         .validate()
@@ -132,23 +133,20 @@ pub async fn run_backend_process(
         Ok::<Vec<u8>, anyhow::Error>(response_bytes)
     };
 
-    let response_bytes = match tokio::time::timeout(timeout, exchange).await {
-        Ok(Ok(bytes)) => bytes,
-        Ok(Err(_)) => {
-            return Err(BackendProcessError::new(
-                "backend_exchange_failed",
-                "Backend process did not complete a valid request/response exchange",
-                true,
-            ));
-        }
-        Err(_) => {
+    let response_bytes = tokio::select! {
+        _ = cancellation.changed() => {
             let _ = child.kill().await;
             let _ = child.wait().await;
-            return Err(BackendProcessError::new(
-                "backend_timeout",
-                "Backend process timed out; the operation outcome may be unknown",
-                true,
-            ));
+            return Err(BackendProcessError::new("backend_cancelled", "Backend operation was cancelled because its query was superseded", false));
+        }
+        result = tokio::time::timeout(timeout, exchange) => match result {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(_)) => return Err(BackendProcessError::new("backend_exchange_failed", "Backend process did not complete a valid request/response exchange", true)),
+            Err(_) => {
+                let _ = child.kill().await;
+                let _ = child.wait().await;
+                return Err(BackendProcessError::new("backend_timeout", "Backend process timed out; the operation outcome may be unknown", true));
+            }
         }
     };
 
