@@ -24,7 +24,10 @@ window.crmManager = function () {
         error: "",
         crmUsers: [],
         assignmentRules: [],
+        masterMenus: { branches: [], teams: [], departments: [], types: [], subtypes: [], categories: [] },
+        newRuleForm: { branchIds: [], category: "", type: "", subtype: "", routes: [{ team_id: "", department: "ALL", priority: "ALL" }] },
         ruleDetail: null,
+        ruleRoutesJson: "[]",
         facebookForms: [],
         ticketRecords: [],
         leadRecords: [],
@@ -109,8 +112,12 @@ window.crmManager = function () {
                 } else if (tab === "tickets" || tab === "leads" || tab === "calls") {
                     await this.loadRecordTab(tab);
                 } else if (tab === "rules") {
-                    const rows = await this.loadJson("/api/crm/assignment-rules");
+                    const [rows, menus] = await Promise.all([
+                        this.loadJson("/api/crm/assignment-rules"),
+                        this.loadJson("/api/crm/master-menus"),
+                    ]);
                     this.assignmentRules = Array.isArray(rows) ? rows : [];
+                    this.masterMenus = menus || this.masterMenus;
                 } else if (tab === "forms") {
                     const rows = await this.loadJson("/api/crm/facebook/forms");
                     this.facebookForms = Array.isArray(rows) ? rows : [];
@@ -253,6 +260,70 @@ window.crmManager = function () {
         async openRuleDetails(rule) {
             if (!rule?.id) return;
             this.ruleDetail = await this.loadJson("/api/crm/assignment-rules/" + encodeURIComponent(rule.id));
+            this.ruleRoutesJson = JSON.stringify(this.ruleDetail?.data?.routes || [], null, 2);
+        },
+
+        ruleSubtypes() {
+            return (this.masterMenus.subtypes || []).filter((item) => !this.newRuleForm.type || item.type?.id === this.newRuleForm.type);
+        },
+
+        ruleCategories() {
+            return (this.masterMenus.categories || []).filter((item) => {
+                if (this.newRuleForm.subtype) return item.sub_type?.id === this.newRuleForm.subtype;
+                if (this.newRuleForm.type) return item.sub_type?.type?.id === this.newRuleForm.type;
+                return true;
+            });
+        },
+
+        onRuleCategoryChange() {
+            const item = (this.masterMenus.categories || []).find((entry) => entry.id === this.newRuleForm.category);
+            if (!item) return;
+            this.newRuleForm.type = item.sub_type?.type?.id || "";
+            this.newRuleForm.subtype = item.sub_type?.id || "";
+        },
+
+        addRuleRoute() {
+            this.newRuleForm.routes.push({ team_id: "", department: "ALL", priority: "ALL" });
+        },
+
+        removeRuleRoute(index) {
+            if (this.newRuleForm.routes.length > 1) this.newRuleForm.routes.splice(index, 1);
+        },
+
+        async createAssignmentRule() {
+            const form = this.newRuleForm;
+            const routes = form.routes.filter((route) => route.team_id).map((route) => ({
+                department: route.department || "ALL",
+                priority: route.priority || "ALL",
+                assignee_teams: route.team_id,
+            }));
+            if (!form.branchIds.length || !form.category || !form.type || !form.subtype || !routes.length) {
+                this.error = "Select Branch, Category, Type, Sub Type, and at least one routed Team.";
+                return;
+            }
+            this.error = "";
+            try {
+                await this.saveAssignmentRule({
+                    routes, mode: "ticket", source: "ALL",
+                    branch: form.branchIds.join(","),
+                    type: form.type, subtype: form.subtype, category: form.category,
+                });
+                this.newRuleForm = { branchIds: [], category: "", type: "", subtype: "", routes: [{ team_id: "", department: "ALL", priority: "ALL" }] };
+            } catch (error) {
+                this.error = error.message || "Could not create Assignment Rule";
+            }
+        },
+
+        async saveRuleDetailRoutes() {
+            if (!this.ruleDetail?.data?.id && !this.ruleDetail?.id) return;
+            try {
+                const routes = JSON.parse(this.ruleRoutesJson);
+                if (!Array.isArray(routes)) throw new Error("Routes must be a JSON array");
+                const id = this.ruleDetail.data?.id || this.ruleDetail.id;
+                await this.updateAssignmentRuleRoutes({ id }, routes);
+            } catch (error) {
+                this.error = error.message || "Could not update Assignment Rule routes";
+            }
         },
 
         async saveAssignmentRule(payload) {
