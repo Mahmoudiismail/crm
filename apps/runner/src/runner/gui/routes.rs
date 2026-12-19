@@ -230,6 +230,9 @@ async fn route_request_inner(
         || route_path.starts_with("/working-hours/update/")
         || route_path.starts_with("/working-hours/delete/")
         || route_path == "/api/crm/calls/report"
+        || route_path == "/api/crm/assignment-rules"
+        || route_path.starts_with("/api/crm/assignment-rules/")
+        || route_path.starts_with("/api/crm/facebook/forms/")
         || route_path == "/api/webex/users/create"
         || route_path == "/api/webex/users/update"
         || route_path == "/api/webex/users/status"
@@ -375,6 +378,38 @@ async fn route_request_inner(
         let payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
         let request_id = payload.get("request_id").and_then(serde_json::Value::as_str).unwrap_or("");
         return handle_api_crm_records_cancel(request_id).await;
+    }
+    if request.method == "GET" && route_path == "/api/crm/assignment-rules" {
+        return handle_api_crm_aux_operation(handle, "crm-assignment-rules-list", serde_json::json!({})).await;
+    }
+    if request.method == "GET" && route_path.starts_with("/api/crm/assignment-rules/") {
+        let id = route_path.trim_start_matches("/api/crm/assignment-rules/");
+        return handle_api_crm_aux_operation(handle, "crm-assignment-rule-get", serde_json::json!({"id": id})).await;
+    }
+    if request.method == "POST" && route_path == "/api/crm/assignment-rules" {
+        let payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        return handle_api_crm_aux_operation(handle, "crm-assignment-rule-create", payload).await;
+    }
+    if request.method == "PUT" && route_path.starts_with("/api/crm/assignment-rules/") {
+        let id = route_path.trim_start_matches("/api/crm/assignment-rules/");
+        let mut payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        if let Some(object) = payload.as_object_mut() { object.insert("id".to_string(), serde_json::Value::String(id.to_string())); }
+        return handle_api_crm_aux_operation(handle, "crm-assignment-rule-update", payload).await;
+    }
+    if request.method == "GET" && route_path == "/api/crm/facebook/forms" {
+        return handle_api_crm_aux_operation(handle, "crm-facebook-forms-list", serde_json::json!({})).await;
+    }
+    if request.method == "PATCH" && route_path.starts_with("/api/crm/facebook/forms/") {
+        let suffix = route_path.trim_start_matches("/api/crm/facebook/forms/");
+        let payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        if let Some(id) = suffix.strip_suffix("/toggle-enabled") {
+            let enabled = payload.get("is_enabled").and_then(serde_json::Value::as_bool).unwrap_or(false);
+            return handle_api_crm_aux_operation(handle, "crm-facebook-form-toggle", serde_json::json!({"form_id": id, "is_enabled": enabled})).await;
+        }
+        if let Some(id) = suffix.strip_suffix("/branch") {
+            let branch_id = payload.get("branch_id").cloned().unwrap_or(serde_json::Value::Null);
+            return handle_api_crm_aux_operation(handle, "crm-facebook-form-branch", serde_json::json!({"form_id": id, "branch_id": branch_id})).await;
+        }
     }
     if request.method == "POST" && route_path == "/api/crm/calls/report" {
         return handle_api_crm_calls_report(handle).await;
