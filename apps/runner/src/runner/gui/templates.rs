@@ -1325,8 +1325,28 @@ pub(crate) fn render_crm_manager_page() -> String {
   <section x-show="mainTab==='rules'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex items-center justify-between gap-3"><div><h3 class="text-lg font-semibold text-gray-900">Assignment Rules</h3><p class="mt-1 text-sm text-gray-500">V6 assignment-rule-groups API with paginated inventory and route details.</p></div><button type="button" @click="loadTab('rules', true)" class="rounded bg-slate-100 px-3 py-2 text-sm">Refresh</button></div>
     <div x-show="error" x-text="error" class="mt-3 text-sm text-red-700"></div>
+    <div class="mt-4 rounded-md border border-gray-200 p-4">
+      <h4 class="text-sm font-semibold text-gray-800">Create Assignment Rule</h4>
+      <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-4">
+        <label class="text-xs text-gray-600">Branches (multi-select)<select multiple x-model="newRuleForm.branchIds" class="mt-1 block min-h-24 w-full rounded border px-2 py-2"><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></label>
+        <label class="text-xs text-gray-600">Type<select x-model="newRuleForm.type" class="mt-1 block w-full rounded border px-2 py-2"><option value="">Select type</option><template x-for="item in masterMenus.types" :key="item.id"><option :value="item.id" x-text="item.name"></option></template></select></label>
+        <label class="text-xs text-gray-600">Sub Type<select x-model="newRuleForm.subtype" class="mt-1 block w-full rounded border px-2 py-2"><option value="">Select subtype</option><template x-for="item in ruleSubtypes()" :key="item.id"><option :value="item.id" x-text="item.name"></option></template></select></label>
+        <label class="text-xs text-gray-600">Category<select x-model="newRuleForm.category" @change="onRuleCategoryChange()" class="mt-1 block w-full rounded border px-2 py-2"><option value="">Select category</option><template x-for="item in ruleCategories()" :key="item.id"><option :value="item.id" x-text="item.name"></option></template></select></label>
+      </div>
+      <div class="mt-3 space-y-2"><template x-for="(route,index) in newRuleForm.routes" :key="index"><div class="grid grid-cols-1 gap-2 md:grid-cols-4">
+        <select x-model="route.team_id" class="rounded border px-2 py-2 text-xs"><option value="">Select team</option><template x-for="team in masterMenus.teams" :key="team.id"><option :value="team.id" x-text="team.name"></option></template></select>
+        <input x-model="route.department" class="rounded border px-2 py-2 text-xs" placeholder="Department (ALL)">
+        <input x-model="route.priority" class="rounded border px-2 py-2 text-xs" placeholder="Priority (ALL)">
+        <button type="button" @click="removeRuleRoute(index)" class="text-xs text-red-700 underline">Remove route</button>
+      </div></template></div>
+      <div class="mt-3 flex gap-2"><button type="button" @click="addRuleRoute()" class="rounded bg-slate-100 px-3 py-2 text-xs">Add route</button><button type="button" @click="createAssignmentRule()" class="rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Create rule</button></div>
+    </div>
     <div class="mt-4 overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 text-xs"><thead><tr class="text-left text-gray-500"><th class="p-2">Order</th><th class="p-2">Branch</th><th class="p-2">Category</th><th class="p-2">Type</th><th class="p-2">Sub Type</th><th class="p-2">Routes</th><th class="p-2"></th></tr></thead><tbody><template x-for="rule in assignmentRules" :key="rule.id"><tr class="border-t"><td class="p-2" x-text="rule.group_order"></td><td class="p-2" x-text="rule.branch"></td><td class="p-2" x-text="rule.category?.name || rule.category"></td><td class="p-2" x-text="rule.type?.name || rule.type"></td><td class="p-2" x-text="rule.subtype?.name || rule.subtype"></td><td class="p-2" x-text="rule.route_count"></td><td class="p-2"><button type="button" @click="openRuleDetails(rule)" class="text-emerald-700 underline">Routes</button></td></tr></template></tbody></table></div>
-    <pre x-show="ruleDetail" class="mt-4 max-h-80 overflow-auto rounded bg-gray-950 p-3 text-xs text-gray-100" x-text="JSON.stringify(ruleDetail, null, 2)"></pre>
+    <div x-show="ruleDetail" class="mt-4 rounded-md border border-gray-200 p-3">
+      <h4 class="text-sm font-semibold">Assignment Rule Routes</h4>
+      <textarea x-model="ruleRoutesJson" rows="8" class="mt-2 w-full rounded border border-gray-300 p-2 font-mono text-xs"></textarea>
+      <button type="button" @click="saveRuleDetailRoutes()" class="mt-2 rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Save routes</button>
+    </div>
   </section>
   <section x-show="mainTab==='forms'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex items-center justify-between gap-3"><div><h3 class="text-lg font-semibold text-gray-900">Facebook Forms</h3><p class="mt-1 text-sm text-gray-500">V6 profile-page/forms endpoint with enable/disable and branch PATCH operations.</p></div><button type="button" @click="loadTab('forms', true)" class="rounded bg-slate-100 px-3 py-2 text-sm">Refresh</button></div>
