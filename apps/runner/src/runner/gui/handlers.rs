@@ -1164,6 +1164,13 @@ pub(crate) async fn handle_api_crm_users(
     {
         Ok(response) => response,
         Err(error) => {
+            if is_record_query {
+                crm_record_cancellations().lock().await.remove(&request_id);
+                crm_record_cancellation_notify().notify_one();
+            }
+            if error.code == "backend_cancelled" {
+                return Ok((409, "application/json", serde_json::json!({"success": false, "error": {"code": "backend_cancelled", "message": "CRM query was cancelled"}}).to_string()));
+            }
             let status = if error.code == "backend_timeout" {
                 504
             } else {
@@ -1396,6 +1403,10 @@ async fn handle_api_crm_operation(
             ));
         }
     };
+    if is_record_query {
+        crm_record_cancellations().lock().await.remove(&request_id);
+        crm_record_cancellation_notify().notify_one();
+    }
     if !response.ok {
         let code = response
             .error
