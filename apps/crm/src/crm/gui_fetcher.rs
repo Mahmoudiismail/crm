@@ -665,7 +665,9 @@ async fn send_gui_json(
 
 /// V6 Assignment Rules inventory, preserving the original 200-row offset/limit pagination.
 fn extract_master_menu_items(value: &Value) -> Value {
-    value.get("data").and_then(|data| data.get("items").or_else(|| data.get("list")))
+    value.get("data")
+        .and_then(|data| data.get("items").or_else(|| data.get("rows")).or_else(|| data.get("list")))
+        .or_else(|| value.get("items"))
         .or_else(|| value.get("data"))
         .cloned()
         .unwrap_or_else(|| Value::Array(Vec::new()))
@@ -1364,7 +1366,7 @@ fn append_unique_records(
 fn response_items(payload: &Value) -> Option<&Vec<Value>> {
     payload
         .get("data")
-        .and_then(|data| data.get("items").or_else(|| data.get("list")))
+        .and_then(|data| data.get("items").or_else(|| data.get("rows")).or_else(|| data.get("list")))
         .and_then(Value::as_array)
         .or_else(|| payload.get("items").and_then(Value::as_array))
         .or_else(|| payload.get("data").and_then(Value::as_array))
