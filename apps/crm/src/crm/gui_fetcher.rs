@@ -601,8 +601,8 @@ pub async fn list_crm_records_with_filters(
         let available = load_branch_options_with_context(client, &context).await?;
         resolve_selected_branch_ids(&available, &filters.branch_ids)?
     };
-    let from_date = if filters.from_date.trim().is_empty() { from_date } else { filters.from_date };
-    let to_date = if filters.to_date.trim().is_empty() { to_date } else { filters.to_date };
+    let from_date = filters.from_date;
+    let to_date = filters.to_date;
     fetch_all_statuses_for_branches(
         client, &context, &base_url, &account_id, &application_id, &timezone,
         endpoint,
@@ -766,9 +766,9 @@ pub struct CrmCallFilters {
 
 /// V6 call-log inventory: fetch every page for each selected status and branch.
 pub async fn list_crm_calls(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, filters: CrmCallFilters) -> Result<Vec<Value>> {
-    let (base_url, account_id, application_id, timezone, config_from, config_to) = {
+    let (base_url, account_id, application_id, timezone) = {
         let cfg = config.lock().await;
-        (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone(), cfg.from_date.clone(), cfg.to_date.clone())
+        (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone())
     };
     let context = GuiFetchContext { config };
     let branches = if filters.branch_ids.is_empty() {
@@ -781,8 +781,8 @@ pub async fn list_crm_calls(config: Arc<Mutex<AppConfig>>, client: &reqwest::Cli
     if statuses.iter().any(|status| !matches!(status.as_str(), "open" | "closed")) {
         anyhow::bail!("Unsupported CRM Calls status");
     }
-    let from_date = if filters.from_date.trim().is_empty() { config_from } else { filters.from_date };
-    let to_date = if filters.to_date.trim().is_empty() { config_to } else { filters.to_date };
+    let from_date = filters.from_date;
+    let to_date = filters.to_date;
     let branch_targets = if branches.is_empty() { vec![None] } else { branches.iter().map(|id| Some(id.as_str())).collect() };
     let mut records = Vec::new();
     let mut seen = HashSet::new();
