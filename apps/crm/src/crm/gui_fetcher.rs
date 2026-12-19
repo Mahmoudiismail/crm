@@ -597,7 +597,8 @@ async fn send_gui_json(
         let cfg = context.config.lock().await;
         (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone())
     };
-    let url = format!("{}{}", base_url.trim_end_matches('/'), if path.starts_with('/') { path.to_string() } else { format!("/{}", path) });
+    let origin = reqwest::Url::parse(&base_url).context("CRM base_url is invalid")?.origin().ascii_serialization();
+    let url = format!("{}{}", origin, if path.starts_with('/') { path.to_string() } else { format!("/{}", path) });
     let mut token = context.token().await;
     for attempt in 0..2 {
         let mut request = client.request(method.clone(), &url)
@@ -639,18 +640,18 @@ pub async fn list_crm_assignment_rules(config: Arc<Mutex<AppConfig>>, client: &r
 pub async fn get_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, id: &str) -> Result<Value> {
     validate_crm_api_id(id)?;
     let context = GuiFetchContext { config };
-    send_gui_json(client, &context, &format!("/assignment-rule-groups/{}", id), reqwest::Method::GET, None, false).await
+    send_gui_json(client, &context, &format!("/medi-crm/vault/v1/assignment-rule-groups/{}", id), reqwest::Method::GET, None, false).await
 }
 
 pub async fn create_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, payload: &Value) -> Result<Value> {
     let context = GuiFetchContext { config };
-    send_gui_json(client, &context, "/assignment-rule-groups", reqwest::Method::POST, Some(payload), false).await
+    send_gui_json(client, &context, "/medi-crm/vault/v1/assignment-rule-groups", reqwest::Method::POST, Some(payload), false).await
 }
 
 pub async fn update_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, id: &str, routes: &Value) -> Result<Value> {
     validate_crm_api_id(id)?;
     let context = GuiFetchContext { config };
-    send_gui_json(client, &context, &format!("/assignment-rule-groups/{}", id), reqwest::Method::PUT, Some(routes), false).await
+    send_gui_json(client, &context, &format!("/medi-crm/vault/v1/assignment-rule-groups/{}", id), reqwest::Method::PUT, Some(routes), false).await
 }
 
 /// V6 Facebook Forms profile/page lookup and its two PATCH mutations.
