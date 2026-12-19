@@ -15,6 +15,10 @@ function createManager() {
         "/api/crm/users": { success: true, data: { users: [{ id: "crm-1", email: "crm@example.com" }] } },
         "/api/crm/tickets": { success: true, data: { count: 1, records: [{ id: "ticket-1", subject: "Test ticket" }] } },
         "/api/crm/leads": { success: true, data: { count: 1, records: [{ id: "lead-1", subject: "Test lead" }] } },
+        "/api/crm/calls": { success: true, data: { count: 1, records: [{ id: "call-1", status: "open" }] } },
+        "/api/crm/assignment-rules": { success: true, data: [{ id: "rule-1", group_order: 1 }] },
+        "/api/crm/facebook/forms": { success: true, data: [{ form_id: "form-1", form_name: "Test form" }] },
+        "/api/crm/records/cancel": { success: true, data: { cancelled: true } },
         "/api/crm/calls/report": { success: true, data: { count: 2, files: ["call_logs_2026-12-18.csv", "call_logs_2026-12-19.csv"] } },
         "/api/webex/users": { success: true, data: { users: [{ id: "webex-1", email: "agent@example.com" }, { id: "webex-2", email: "person@example.com" }] } },
         "/api/wxcc/inventory": { success: true, data: { users: [{ id: "agent-1", email: "agent@example.com", contactCenterEnabled: true, siteName: "Cairo" }], sites: [], teams: [] } },
@@ -184,8 +188,33 @@ test("record filters are sent to CRM.exe and reloads use a new request generatio
     assert.equal(request.searchParams.get("from_date"), "2026-01-01");
     assert.equal(request.searchParams.get("to_date"), "2026-12-31");
     assert.equal(request.searchParams.get("branch_ids"), "branch-a,branch-b");
+    assert.equal(request.searchParams.get("status_ids"), manager.recordFilters.tickets.status_ids);
     const firstRequestId = request.searchParams.get("request_id");
+    manager.recordRequests.tickets = { requestId: "crm-tickets-old" };
     await manager.reloadRecords("tickets");
+    assert.ok(calls.some((url) => new URL(url, "http://runner.local").pathname === "/api/crm/records/cancel"));
     const secondRequest = new URL(calls.at(-1), "http://runner.local");
     assert.notEqual(secondRequest.searchParams.get("request_id"), firstRequestId);
+});
+
+test("Assignment Rules and Facebook Forms use CRM.exe-backed V6 routes", async () => {
+    const { manager, calls } = createManager();
+    await manager.init();
+    await manager.selectManagerTab("rules");
+    assert.equal(manager.assignmentRules.length, 1);
+    await manager.selectManagerTab("forms");
+    assert.equal(manager.facebookForms.length, 1);
+    assert.deepEqual(calls.map((url) => new URL(url, "http://runner.local").pathname), [
+        "/api/crm/users",
+        "/api/crm/assignment-rules",
+        "/api/crm/facebook/forms",
+    ]);
+});
+
+test("Calls tab loads the paginated JSON inventory independently from CSV export", async () => {
+    const { manager, calls } = createManager();
+    await manager.init();
+    await manager.selectManagerTab("calls");
+    assert.equal(manager.callRecords.length, 1);
+    assert.ok(calls.some((url) => new URL(url, "http://runner.local").pathname === "/api/crm/calls"));
 });
