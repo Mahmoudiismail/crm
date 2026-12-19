@@ -12,9 +12,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tracing::{error, info, warn};
 
-static CRM_RECORD_CANCELLATIONS: std::sync::OnceLock<tokio::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>> = std::sync::OnceLock::new();
-static CRM_RECORD_CANCELLATION_NOTIFY: tokio::sync::OnceLock<tokio::sync::Notify> = std::sync::OnceLock::new();
-fn crm_record_cancellations() -> &'static tokio::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>> {
+static CRM_RECORD_CANCELLATIONS: std::sync::OnceLock<
+    tokio::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>,
+> = std::sync::OnceLock::new();
+static CRM_RECORD_CANCELLATION_NOTIFY: tokio::sync::OnceLock<tokio::sync::Notify> =
+    std::sync::OnceLock::new();
+fn crm_record_cancellations(
+) -> &'static tokio::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>> {
     CRM_RECORD_CANCELLATIONS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()))
 }
 fn crm_record_cancellation_notify() -> &'static tokio::sync::Notify {
@@ -1271,8 +1275,13 @@ pub(crate) async fn handle_api_crm_logs(
         paths.push(("runner", directory.join("logs").join("crm_manager.log")));
     }
     if let Ok(config) = load_runner_config(handle).await {
-        if let Some(app) = config.registered_apps.iter().find(|app| is_crm_backend_app(app)) {
-            let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+        if let Some(app) = config
+            .registered_apps
+            .iter()
+            .find(|app| is_crm_backend_app(app))
+        {
+            let executable =
+                crate::runner::engine::validation::resolve_executable(&app.executable_path);
             if let Some(directory) = executable.parent() {
                 paths.push(("crm", directory.join("logs").join("crm_api.log")));
             }
@@ -1280,13 +1289,20 @@ pub(crate) async fn handle_api_crm_logs(
     }
     let mut events = Vec::new();
     for (source, path) in paths {
-        let Ok(contents) = tokio::fs::read_to_string(path).await else { continue; };
+        let Ok(contents) = tokio::fs::read_to_string(path).await else {
+            continue;
+        };
         for line in contents.lines().rev().take(500) {
-            let Ok(mut event) = serde_json::from_str::<serde_json::Value>(line) else { continue; };
+            let Ok(mut event) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
             if let Some(object) = event.as_object_mut() {
                 object.remove("request_body");
                 object.remove("response_body");
-                object.insert("source".to_string(), serde_json::Value::String(source.to_string()));
+                object.insert(
+                    "source".to_string(),
+                    serde_json::Value::String(source.to_string()),
+                );
             }
             super::routes::redact_crm_manager_log_value(&mut event);
             events.push(event);
@@ -1297,7 +1313,11 @@ pub(crate) async fn handle_api_crm_logs(
         let excess = events.len() - 500;
         events.drain(..excess);
     }
-    Ok((200, "application/json", serde_json::json!({"success": true, "data": events}).to_string()))
+    Ok((
+        200,
+        "application/json",
+        serde_json::json!({"success": true, "data": events}).to_string(),
+    ))
 }
 
 pub(crate) async fn handle_api_crm_records(
@@ -1305,7 +1325,18 @@ pub(crate) async fn handle_api_crm_records(
     record_type: &str,
     query: &HashMap<String, String>,
 ) -> Result<(u16, &'static str, String)> {
-    let split = |key: &str| query.get(key).map(|v| v.split(',').map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
+    let split = |key: &str| {
+        query
+            .get(key)
+            .map(|v| {
+                v.split(',')
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
     let payload = if record_type == "calls" {
         serde_json::json!({
             "from_date": query.get("from_date").cloned().unwrap_or_default(),
@@ -1322,23 +1353,46 @@ pub(crate) async fn handle_api_crm_records(
         })
     };
     let request_id = query.get("request_id").cloned().unwrap_or_default();
-    handle_api_crm_operation(handle, &format!("crm-{}-list", record_type), payload, request_id, std::time::Duration::from_secs(900)).await
+    handle_api_crm_operation(
+        handle,
+        &format!("crm-{}-list", record_type),
+        payload,
+        request_id,
+        std::time::Duration::from_secs(900),
+    )
+    .await
 }
 
-pub(crate) async fn handle_api_crm_records_cancel(request_id: &str) -> Result<(u16, &'static str, String)> {
+pub(crate) async fn handle_api_crm_records_cancel(
+    request_id: &str,
+) -> Result<(u16, &'static str, String)> {
     if request_id.trim().is_empty() || request_id.len() > 128 {
         return Ok((400, "application/json", serde_json::json!({"success": false, "error": {"code": "invalid_request_id", "message": "Invalid CRM request ID."}}).to_string()));
     }
-    let sender = crm_record_cancellations().lock().await.get(request_id).cloned();
+    let sender = crm_record_cancellations()
+        .lock()
+        .await
+        .get(request_id)
+        .cloned();
     if let Some(sender) = sender {
         let _ = sender.send(true);
         loop {
             let notified = crm_record_cancellation_notify().notified();
-            if !crm_record_cancellations().lock().await.contains_key(request_id) { break; }
+            if !crm_record_cancellations()
+                .lock()
+                .await
+                .contains_key(request_id)
+            {
+                break;
+            }
             notified.await;
         }
     }
-    Ok((200, "application/json", serde_json::json!({"success": true, "cancelled": true}).to_string()))
+    Ok((
+        200,
+        "application/json",
+        serde_json::json!({"success": true, "cancelled": true}).to_string(),
+    ))
 }
 
 pub(crate) async fn handle_api_crm_aux_operation(
@@ -1346,7 +1400,14 @@ pub(crate) async fn handle_api_crm_aux_operation(
     operation: &str,
     payload: serde_json::Value,
 ) -> Result<(u16, &'static str, String)> {
-    handle_api_crm_operation(handle, operation, payload, String::new(), std::time::Duration::from_secs(180)).await
+    handle_api_crm_operation(
+        handle,
+        operation,
+        payload,
+        String::new(),
+        std::time::Duration::from_secs(180),
+    )
+    .await
 }
 
 pub(crate) async fn handle_api_crm_calls_report(
@@ -1395,11 +1456,28 @@ async fn handle_api_crm_operation(
     };
     static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let request_id = if requested_id.trim().is_empty() {
-        format!("runner-crm-{}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos(), REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
-    } else { requested_id };
-    let is_record_query = matches!(operation, "crm-tickets-list" | "crm-leads-list" | "crm-calls-list");
+        format!(
+            "runner-crm-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+            REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        )
+    } else {
+        requested_id
+    };
+    let is_record_query = matches!(
+        operation,
+        "crm-tickets-list" | "crm-leads-list" | "crm-calls-list"
+    );
     let (cancel_sender, cancel_receiver) = tokio::sync::watch::channel(false);
-    if is_record_query { crm_record_cancellations().lock().await.insert(request_id.clone(), cancel_sender); }
+    if is_record_query {
+        crm_record_cancellations()
+            .lock()
+            .await
+            .insert(request_id.clone(), cancel_sender);
+    }
     let request = crm_tool::process_contract::ProcessRequest {
         protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
         request_id: request_id.clone(),

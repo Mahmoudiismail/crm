@@ -75,37 +75,91 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
             }
         }
         "crm-tickets-list" | "crm-leads-list" => {
-            let record_type = if request.operation == "crm-tickets-list" { "tickets" } else { "leads" };
-            match serde_json::from_value::<crm_app::crm::gui_fetcher::CrmRecordFilters>(request.payload.clone()) {
+            let record_type = if request.operation == "crm-tickets-list" {
+                "tickets"
+            } else {
+                "leads"
+            };
+            match serde_json::from_value::<crm_app::crm::gui_fetcher::CrmRecordFilters>(
+                request.payload.clone(),
+            ) {
                 Ok(filters) => match fetch_crm_records(config_arg, record_type, filters).await {
-                    Ok(records) => ProcessResponse::success(request.request_id, serde_json::json!({"count": records.len(), "records": records})),
+                    Ok(records) => ProcessResponse::success(
+                        request.request_id,
+                        serde_json::json!({"count": records.len(), "records": records}),
+                    ),
                     Err(error) => {
-                        tracing::error!("CRM {} inventory operation failed: {:#}", record_type, error);
-                        ProcessResponse::failure(request.request_id, "operation_failed", "CRM record listing operation failed")
+                        tracing::error!(
+                            "CRM {} inventory operation failed: {:#}",
+                            record_type,
+                            error
+                        );
+                        ProcessResponse::failure(
+                            request.request_id,
+                            "operation_failed",
+                            "CRM record listing operation failed",
+                        )
                     }
                 },
-                Err(_) => ProcessResponse::failure(request.request_id, "invalid_payload", "CRM record filters are invalid"),
+                Err(_) => ProcessResponse::failure(
+                    request.request_id,
+                    "invalid_payload",
+                    "CRM record filters are invalid",
+                ),
             }
         }
         "crm-calls-list" => {
-            match serde_json::from_value::<crm_app::crm::gui_fetcher::CrmCallFilters>(request.payload.clone()) {
+            match serde_json::from_value::<crm_app::crm::gui_fetcher::CrmCallFilters>(
+                request.payload.clone(),
+            ) {
                 Ok(filters) => match fetch_crm_calls_inventory(config_arg, filters).await {
-                    Ok(records) => ProcessResponse::success(request.request_id, serde_json::json!({"count": records.len(), "records": records})),
+                    Ok(records) => ProcessResponse::success(
+                        request.request_id,
+                        serde_json::json!({"count": records.len(), "records": records}),
+                    ),
                     Err(error) => {
                         tracing::error!("CRM Calls inventory operation failed: {:#}", error);
-                        ProcessResponse::failure(request.request_id, "operation_failed", "CRM Calls inventory operation failed")
+                        ProcessResponse::failure(
+                            request.request_id,
+                            "operation_failed",
+                            "CRM Calls inventory operation failed",
+                        )
                     }
                 },
-                Err(_) => ProcessResponse::failure(request.request_id, "invalid_payload", "CRM Calls filters are invalid"),
+                Err(_) => ProcessResponse::failure(
+                    request.request_id,
+                    "invalid_payload",
+                    "CRM Calls filters are invalid",
+                ),
             }
         }
-        "crm-master-menus-list" | "crm-assignment-rules-list" | "crm-assignment-rule-get" | "crm-assignment-rule-create" | "crm-assignment-rule-update"
-        | "crm-facebook-forms-list" | "crm-facebook-form-toggle" | "crm-facebook-form-branch" => {
-            match fetch_crm_auxiliary_operation(config_arg, request.operation.as_str(), &request.payload).await {
+        "crm-master-menus-list"
+        | "crm-assignment-rules-list"
+        | "crm-assignment-rule-get"
+        | "crm-assignment-rule-create"
+        | "crm-assignment-rule-update"
+        | "crm-facebook-forms-list"
+        | "crm-facebook-form-toggle"
+        | "crm-facebook-form-branch" => {
+            match fetch_crm_auxiliary_operation(
+                config_arg,
+                request.operation.as_str(),
+                &request.payload,
+            )
+            .await
+            {
                 Ok(data) => ProcessResponse::success(request.request_id, data),
                 Err(error) => {
-                    tracing::error!("CRM Manager operation {} failed: {:#}", request.operation, error);
-                    ProcessResponse::failure(request.request_id, "operation_failed", "CRM Manager API operation failed")
+                    tracing::error!(
+                        "CRM Manager operation {} failed: {:#}",
+                        request.operation,
+                        error
+                    );
+                    ProcessResponse::failure(
+                        request.request_id,
+                        "operation_failed",
+                        "CRM Manager API operation failed",
+                    )
                 }
             }
         }
@@ -130,13 +184,11 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                 }
             }
         }
-        "crm-users-list" | "crm-calls-report" => {
-            ProcessResponse::failure(
-                request.request_id,
-                "invalid_payload",
-                "CRM list operations do not accept payload fields",
-            )
-        }
+        "crm-users-list" | "crm-calls-report" => ProcessResponse::failure(
+            request.request_id,
+            "invalid_payload",
+            "CRM list operations do not accept payload fields",
+        ),
         _ => ProcessResponse::failure(
             request.request_id,
             "unsupported_operation",
@@ -203,9 +255,13 @@ async fn fetch_crm_records(
         .context("CRM authentication failed")?;
     config.save(&config_path_str)?;
     let shared_config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
-    let records =
-        crm_app::crm::gui_fetcher::list_crm_records_with_filters(shared_config.clone(), &client, record_type, filters)
-            .await?;
+    let records = crm_app::crm::gui_fetcher::list_crm_records_with_filters(
+        shared_config.clone(),
+        &client,
+        record_type,
+        filters,
+    )
+    .await?;
     let refreshed_config = shared_config.lock().await;
     refreshed_config.save(&config_path_str)?;
     Ok(records)
@@ -217,16 +273,26 @@ async fn fetch_crm_calls_inventory(
     let exe_dir = executable_dir()?;
     let config_path = resolve_config_path(config_arg, &exe_dir);
     let config_path_str = config_path.to_string_lossy();
-    let mut config = crm_app::crm::config::AppConfig::load(&config_path_str).context("Failed to load CRM configuration")?;
-    config.validate().context("CRM configuration validation failed")?;
-    if !config.gui { anyhow::bail!("CRM GUI API mode must be enabled to list Calls"); }
+    let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
+        .context("Failed to load CRM configuration")?;
+    config
+        .validate()
+        .context("CRM configuration validation failed")?;
+    if !config.gui {
+        anyhow::bail!("CRM GUI API mode must be enabled to list Calls");
+    }
     let mut builder = reqwest::Client::builder();
-    if config.no_verify_ssl { builder = builder.danger_accept_invalid_certs(true); }
+    if config.no_verify_ssl {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
     let client = builder.build().context("Failed to build CRM HTTP client")?;
-    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false).await.context("CRM authentication failed")?;
+    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false)
+        .await
+        .context("CRM authentication failed")?;
     config.save(&config_path_str)?;
     let shared = std::sync::Arc::new(tokio::sync::Mutex::new(config));
-    let records = crm_app::crm::gui_fetcher::list_crm_calls(shared.clone(), &client, filters).await?;
+    let records =
+        crm_app::crm::gui_fetcher::list_crm_calls(shared.clone(), &client, filters).await?;
     let refreshed = shared.lock().await;
     refreshed.save(&config_path_str)?;
     Ok(records)
@@ -242,49 +308,101 @@ async fn fetch_crm_auxiliary_operation(
     let config_path_str = config_path.to_string_lossy();
     let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
         .context("Failed to load CRM configuration")?;
-    config.validate().context("CRM configuration validation failed")?;
-    if !config.gui { anyhow::bail!("CRM GUI API mode must be enabled for CRM Manager operations"); }
+    config
+        .validate()
+        .context("CRM configuration validation failed")?;
+    if !config.gui {
+        anyhow::bail!("CRM GUI API mode must be enabled for CRM Manager operations");
+    }
     let mut builder = reqwest::Client::builder();
-    if config.no_verify_ssl { builder = builder.danger_accept_invalid_certs(true); }
+    if config.no_verify_ssl {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
     let client = builder.build().context("Failed to build CRM HTTP client")?;
-    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false).await
+    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false)
+        .await
         .context("CRM authentication failed")?;
     config.save(&config_path_str)?;
     let shared = std::sync::Arc::new(tokio::sync::Mutex::new(config));
     let result = match operation {
         "crm-master-menus-list" => {
-            if !payload.as_object().is_some_and(|o| o.is_empty()) { anyhow::bail!("Master menu lookup does not accept filters"); }
+            if !payload.as_object().is_some_and(|o| o.is_empty()) {
+                anyhow::bail!("Master menu lookup does not accept filters");
+            }
             crm_app::crm::gui_fetcher::list_crm_master_menus(shared.clone(), &client).await?
         }
         "crm-assignment-rules-list" => {
-            if !payload.as_object().is_some_and(|o| o.is_empty()) { anyhow::bail!("Assignment Rules list does not accept filters"); }
-            serde_json::Value::Array(crm_app::crm::gui_fetcher::list_crm_assignment_rules(shared.clone(), &client).await?)
+            if !payload.as_object().is_some_and(|o| o.is_empty()) {
+                anyhow::bail!("Assignment Rules list does not accept filters");
+            }
+            serde_json::Value::Array(
+                crm_app::crm::gui_fetcher::list_crm_assignment_rules(shared.clone(), &client)
+                    .await?,
+            )
         }
         "crm-assignment-rule-get" => {
-            let id = payload.get("id").and_then(serde_json::Value::as_str).context("Assignment Rule ID is required")?;
+            let id = payload
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .context("Assignment Rule ID is required")?;
             crm_app::crm::gui_fetcher::get_crm_assignment_rule(shared.clone(), &client, id).await?
         }
         "crm-assignment-rule-create" => {
-            crm_app::crm::gui_fetcher::create_crm_assignment_rule(shared.clone(), &client, payload).await?
+            crm_app::crm::gui_fetcher::create_crm_assignment_rule(shared.clone(), &client, payload)
+                .await?
         }
         "crm-assignment-rule-update" => {
-            let id = payload.get("id").and_then(serde_json::Value::as_str).context("Assignment Rule ID is required")?;
-            let routes = payload.get("routes").context("Assignment Rule routes are required")?;
-            crm_app::crm::gui_fetcher::update_crm_assignment_rule(shared.clone(), &client, id, &serde_json::json!({"routes": routes})).await?
+            let id = payload
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .context("Assignment Rule ID is required")?;
+            let routes = payload
+                .get("routes")
+                .context("Assignment Rule routes are required")?;
+            crm_app::crm::gui_fetcher::update_crm_assignment_rule(
+                shared.clone(),
+                &client,
+                id,
+                &serde_json::json!({"routes": routes}),
+            )
+            .await?
         }
         "crm-facebook-forms-list" => {
-            if !payload.as_object().is_some_and(|o| o.is_empty()) { anyhow::bail!("Facebook Forms list does not accept filters"); }
+            if !payload.as_object().is_some_and(|o| o.is_empty()) {
+                anyhow::bail!("Facebook Forms list does not accept filters");
+            }
             crm_app::crm::gui_fetcher::list_crm_facebook_forms(shared.clone(), &client).await?
         }
         "crm-facebook-form-toggle" => {
-            let id = payload.get("form_id").and_then(serde_json::Value::as_str).context("Facebook form ID is required")?;
-            let enabled = payload.get("is_enabled").and_then(serde_json::Value::as_bool).context("Facebook form enabled state is required")?;
-            crm_app::crm::gui_fetcher::toggle_crm_facebook_form(shared.clone(), &client, id, enabled).await?
+            let id = payload
+                .get("form_id")
+                .and_then(serde_json::Value::as_str)
+                .context("Facebook form ID is required")?;
+            let enabled = payload
+                .get("is_enabled")
+                .and_then(serde_json::Value::as_bool)
+                .context("Facebook form enabled state is required")?;
+            crm_app::crm::gui_fetcher::toggle_crm_facebook_form(
+                shared.clone(),
+                &client,
+                id,
+                enabled,
+            )
+            .await?
         }
         "crm-facebook-form-branch" => {
-            let id = payload.get("form_id").and_then(serde_json::Value::as_str).context("Facebook form ID is required")?;
+            let id = payload
+                .get("form_id")
+                .and_then(serde_json::Value::as_str)
+                .context("Facebook form ID is required")?;
             let branch = payload.get("branch_id").and_then(serde_json::Value::as_str);
-            crm_app::crm::gui_fetcher::set_crm_facebook_form_branch(shared.clone(), &client, id, branch).await?
+            crm_app::crm::gui_fetcher::set_crm_facebook_form_branch(
+                shared.clone(),
+                &client,
+                id,
+                branch,
+            )
+            .await?
         }
         _ => anyhow::bail!("Unsupported CRM Manager operation"),
     };

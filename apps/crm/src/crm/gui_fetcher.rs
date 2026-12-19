@@ -12,11 +12,23 @@ use crate::crm::config::AppConfig;
 
 static CRM_API_LOG_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
 
-async fn write_crm_api_log(method: &str, url: &str, status: u16, duration_ms: u128, response_bytes: u64) {
-    let Ok(directory) = crm_tool::utils::executable_dir() else { return; };
+async fn write_crm_api_log(
+    method: &str,
+    url: &str,
+    status: u16,
+    duration_ms: u128,
+    response_bytes: u64,
+) {
+    let Ok(directory) = crm_tool::utils::executable_dir() else {
+        return;
+    };
     let log_dir = directory.join("logs");
-    if tokio::fs::create_dir_all(&log_dir).await.is_err() { return; }
-    let endpoint = reqwest::Url::parse(url).map(|parsed| parsed.path().to_string()).unwrap_or_else(|_| "/".to_string());
+    if tokio::fs::create_dir_all(&log_dir).await.is_err() {
+        return;
+    }
+    let endpoint = reqwest::Url::parse(url)
+        .map(|parsed| parsed.path().to_string())
+        .unwrap_or_else(|_| "/".to_string());
     let event = serde_json::json!({
         "timestamp_unix": SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
         "event": "crm_api_request",
@@ -26,11 +38,20 @@ async fn write_crm_api_log(method: &str, url: &str, status: u16, duration_ms: u1
         "duration_ms": duration_ms,
         "response_bytes": response_bytes
     });
-    let Ok(mut line) = serde_json::to_vec(&event) else { return; };
+    let Ok(mut line) = serde_json::to_vec(&event) else {
+        return;
+    };
     line.push(b'\n');
     let lock = CRM_API_LOG_LOCK.get_or_init(|| Mutex::const_new(()));
     let _guard = lock.lock().await;
-    let Ok(mut file) = tokio::fs::OpenOptions::new().create(true).append(true).open(log_dir.join("crm_api.log")).await else { return; };
+    let Ok(mut file) = tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_dir.join("crm_api.log"))
+        .await
+    else {
+        return;
+    };
     let _ = file.write_all(&line).await;
 }
 
@@ -554,10 +575,14 @@ fn resolve_selected_status_ids(
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CrmRecordFilters {
-    #[serde(default)] pub from_date: String,
-    #[serde(default)] pub to_date: String,
-    #[serde(default)] pub branch_ids: Vec<String>,
-    #[serde(default)] pub status_ids: Vec<String>,
+    #[serde(default)]
+    pub from_date: String,
+    #[serde(default)]
+    pub to_date: String,
+    #[serde(default)]
+    pub branch_ids: Vec<String>,
+    #[serde(default)]
+    pub status_ids: Vec<String>,
 }
 
 pub async fn list_crm_records(
@@ -594,7 +619,11 @@ pub async fn list_crm_records_with_filters(
     } else {
         (&V6_ALL_LEAD_STATUS_IDS, &V6_DEFAULT_LEAD_STATUS_IDS)
     };
-    let selected_statuses = if filters.status_ids.is_empty() { default_statuses } else { &[] };
+    let selected_statuses = if filters.status_ids.is_empty() {
+        default_statuses
+    } else {
+        &[]
+    };
     let requested_statuses: Vec<&str> = if filters.status_ids.is_empty() {
         selected_statuses.to_vec()
     } else {
@@ -605,7 +634,10 @@ pub async fn list_crm_records_with_filters(
         if !allowed_statuses.contains(&requested) {
             anyhow::bail!("Unsupported {} status ID", record_type);
         }
-        if !status_ids.iter().any(|selected: &String| selected == requested) {
+        if !status_ids
+            .iter()
+            .any(|selected: &String| selected == requested)
+        {
             status_ids.push(requested.to_string());
         }
     }
@@ -618,17 +650,35 @@ pub async fn list_crm_records_with_filters(
     let from_date = filters.from_date;
     let to_date = filters.to_date;
     fetch_all_statuses_for_branches(
-        client, &context, &base_url, &account_id, &application_id, &timezone,
+        client,
+        &context,
+        &base_url,
+        &account_id,
+        &application_id,
+        &timezone,
         endpoint,
-        if record_type == "tickets" { TICKET_PAGE_SIZE } else { LEAD_PAGE_SIZE },
+        if record_type == "tickets" {
+            TICKET_PAGE_SIZE
+        } else {
+            LEAD_PAGE_SIZE
+        },
         date_query(&from_date, &to_date),
-        &status_ids, record_type == "tickets", &branch_ids,
-    ).await.with_context(|| format!("Failed to fetch CRM {} records", record_type))
+        &status_ids,
+        record_type == "tickets",
+        &branch_ids,
+    )
+    .await
+    .with_context(|| format!("Failed to fetch CRM {} records", record_type))
 }
 const FACEBOOK_FORMS_PATH: &str = "/social-media-dsfhj/vault/v1/facebook/dsfhj/profile-page/forms/100996132720964/4158082397852028";
 
 fn validate_crm_api_id(id: &str) -> Result<()> {
-    if id.is_empty() || id.len() > 128 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+    if id.is_empty()
+        || id.len() > 128
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
         anyhow::bail!("Invalid CRM resource ID");
     }
     Ok(())
@@ -644,13 +694,30 @@ async fn send_gui_json(
 ) -> Result<Value> {
     let (base_url, account_id, application_id, timezone) = {
         let cfg = context.config.lock().await;
-        (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone())
+        (
+            cfg.base_url.clone(),
+            cfg.account_id.clone(),
+            cfg.application_id.clone(),
+            cfg.app_timezone_plus_minutes.clone(),
+        )
     };
-    let origin = reqwest::Url::parse(&base_url).context("CRM base_url is invalid")?.origin().ascii_serialization();
-    let url = format!("{}{}", origin, if path.starts_with('/') { path.to_string() } else { format!("/{}", path) });
+    let origin = reqwest::Url::parse(&base_url)
+        .context("CRM base_url is invalid")?
+        .origin()
+        .ascii_serialization();
+    let url = format!(
+        "{}{}",
+        origin,
+        if path.starts_with('/') {
+            path.to_string()
+        } else {
+            format!("/{}", path)
+        }
+    );
     let mut token = context.token().await;
     for attempt in 0..2 {
-        let mut request = client.request(method.clone(), &url)
+        let mut request = client
+            .request(method.clone(), &url)
             .header("account_id", &account_id)
             .header("app-timezone-plus-minutes", &timezone)
             .header("application_id", &application_id)
@@ -658,11 +725,15 @@ async fn send_gui_json(
             .header("content-type", "application/json")
             .header("accept", "*/*");
         request = if social {
-            request.header("authorization", &token).header("social_token", "null")
+            request
+                .header("authorization", &token)
+                .header("social_token", "null")
         } else {
             request.bearer_auth(&token)
         };
-        if let Some(body) = payload { request = request.json(body); }
+        if let Some(body) = payload {
+            request = request.json(body);
+        }
         let started = Instant::now();
         let response = request.send().await.context("CRM GUI API request failed")?;
         if response.status() == reqwest::StatusCode::UNAUTHORIZED && attempt == 0 {
@@ -670,10 +741,23 @@ async fn send_gui_json(
             continue;
         }
         let status = response.status();
-        let body = response.text().await.context("Failed to read CRM GUI API response")?;
-        let parsed = serde_json::from_str::<Value>(&body).context("CRM GUI API returned invalid JSON")?;
-        write_crm_api_log(method.as_str(), &url, status.as_u16(), started.elapsed().as_millis(), body.len() as u64).await;
-        if !status.is_success() { anyhow::bail!("CRM GUI API returned HTTP {}", status); }
+        let body = response
+            .text()
+            .await
+            .context("Failed to read CRM GUI API response")?;
+        let parsed =
+            serde_json::from_str::<Value>(&body).context("CRM GUI API returned invalid JSON")?;
+        write_crm_api_log(
+            method.as_str(),
+            &url,
+            status.as_u16(),
+            started.elapsed().as_millis(),
+            body.len() as u64,
+        )
+        .await;
+        if !status.is_success() {
+            anyhow::bail!("CRM GUI API returned HTTP {}", status);
+        }
         return Ok(parsed);
     }
     anyhow::bail!("CRM GUI API authentication retry was exhausted")
@@ -681,15 +765,23 @@ async fn send_gui_json(
 
 /// V6 Assignment Rules inventory, preserving the original 200-row offset/limit pagination.
 fn extract_master_menu_items(value: &Value) -> Value {
-    value.get("data")
-        .and_then(|data| data.get("items").or_else(|| data.get("rows")).or_else(|| data.get("list")))
+    value
+        .get("data")
+        .and_then(|data| {
+            data.get("items")
+                .or_else(|| data.get("rows"))
+                .or_else(|| data.get("list"))
+        })
         .or_else(|| value.get("items"))
         .or_else(|| value.get("data"))
         .cloned()
         .unwrap_or_else(|| Value::Array(Vec::new()))
 }
 
-pub async fn list_crm_master_menus(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client) -> Result<Value> {
+pub async fn list_crm_master_menus(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+) -> Result<Value> {
     let context = GuiFetchContext { config };
     let paths = [
         "/medi-crm/vault/v1/branches",
@@ -700,12 +792,54 @@ pub async fn list_crm_master_menus(config: Arc<Mutex<AppConfig>>, client: &reqwe
         "/medi-crm/vault/v1/master/task-category",
     ];
     let (branches, teams, departments, types, subtypes, categories) = tokio::try_join!(
-        send_gui_json(client, &context, paths[0], reqwest::Method::GET, None, false),
-        send_gui_json(client, &context, paths[1], reqwest::Method::GET, None, false),
-        send_gui_json(client, &context, paths[2], reqwest::Method::GET, None, false),
-        send_gui_json(client, &context, paths[3], reqwest::Method::GET, None, false),
-        send_gui_json(client, &context, paths[4], reqwest::Method::GET, None, false),
-        send_gui_json(client, &context, paths[5], reqwest::Method::GET, None, false),
+        send_gui_json(
+            client,
+            &context,
+            paths[0],
+            reqwest::Method::GET,
+            None,
+            false
+        ),
+        send_gui_json(
+            client,
+            &context,
+            paths[1],
+            reqwest::Method::GET,
+            None,
+            false
+        ),
+        send_gui_json(
+            client,
+            &context,
+            paths[2],
+            reqwest::Method::GET,
+            None,
+            false
+        ),
+        send_gui_json(
+            client,
+            &context,
+            paths[3],
+            reqwest::Method::GET,
+            None,
+            false
+        ),
+        send_gui_json(
+            client,
+            &context,
+            paths[4],
+            reqwest::Method::GET,
+            None,
+            false
+        ),
+        send_gui_json(
+            client,
+            &context,
+            paths[5],
+            reqwest::Method::GET,
+            None,
+            false
+        ),
     )?;
     Ok(serde_json::json!({
         "branches": extract_master_menu_items(&branches),
@@ -717,74 +851,189 @@ pub async fn list_crm_master_menus(config: Arc<Mutex<AppConfig>>, client: &reqwe
     }))
 }
 
-pub async fn list_crm_assignment_rules(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client) -> Result<Vec<Value>> {
+pub async fn list_crm_assignment_rules(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+) -> Result<Vec<Value>> {
     let context = GuiFetchContext { config };
     let (base_url, account_id, application_id, timezone) = {
         let cfg = context.config.lock().await;
-        (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone())
+        (
+            cfg.base_url.clone(),
+            cfg.account_id.clone(),
+            cfg.application_id.clone(),
+            cfg.app_timezone_plus_minutes.clone(),
+        )
     };
-    let mut rules = fetch_all_pages(client, &context, &base_url, &account_id, &application_id, &timezone,
-        "assignment-rule-groups", 200, Vec::new()).await?;
+    let mut rules = fetch_all_pages(
+        client,
+        &context,
+        &base_url,
+        &account_id,
+        &application_id,
+        &timezone,
+        "assignment-rule-groups",
+        200,
+        Vec::new(),
+    )
+    .await?;
     rules.sort_by_key(|rule| rule.get("group_order").and_then(Value::as_i64).unwrap_or(0));
     Ok(rules)
 }
 
-pub async fn get_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, id: &str) -> Result<Value> {
+pub async fn get_crm_assignment_rule(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    id: &str,
+) -> Result<Value> {
     validate_crm_api_id(id)?;
     let context = GuiFetchContext { config };
-    send_gui_json(client, &context, &format!("/medi-crm/vault/v1/assignment-rule-groups/{}", id), reqwest::Method::GET, None, false).await
+    send_gui_json(
+        client,
+        &context,
+        &format!("/medi-crm/vault/v1/assignment-rule-groups/{}", id),
+        reqwest::Method::GET,
+        None,
+        false,
+    )
+    .await
 }
 
-pub async fn create_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, payload: &Value) -> Result<Value> {
+pub async fn create_crm_assignment_rule(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    payload: &Value,
+) -> Result<Value> {
     let context = GuiFetchContext { config };
-    send_gui_json(client, &context, "/medi-crm/vault/v1/assignment-rule-groups", reqwest::Method::POST, Some(payload), false).await
+    send_gui_json(
+        client,
+        &context,
+        "/medi-crm/vault/v1/assignment-rule-groups",
+        reqwest::Method::POST,
+        Some(payload),
+        false,
+    )
+    .await
 }
 
-pub async fn update_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, id: &str, routes: &Value) -> Result<Value> {
+pub async fn update_crm_assignment_rule(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    id: &str,
+    routes: &Value,
+) -> Result<Value> {
     validate_crm_api_id(id)?;
     let context = GuiFetchContext { config };
-    send_gui_json(client, &context, &format!("/medi-crm/vault/v1/assignment-rule-groups/{}", id), reqwest::Method::PUT, Some(routes), false).await
+    send_gui_json(
+        client,
+        &context,
+        &format!("/medi-crm/vault/v1/assignment-rule-groups/{}", id),
+        reqwest::Method::PUT,
+        Some(routes),
+        false,
+    )
+    .await
 }
 
 /// V6 Facebook Forms profile/page lookup and its two PATCH mutations.
-pub async fn list_crm_facebook_forms(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client) -> Result<Value> {
+pub async fn list_crm_facebook_forms(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+) -> Result<Value> {
     let context = GuiFetchContext { config };
-    let response = send_gui_json(client, &context, FACEBOOK_FORMS_PATH, reqwest::Method::GET, None, true).await?;
+    let response = send_gui_json(
+        client,
+        &context,
+        FACEBOOK_FORMS_PATH,
+        reqwest::Method::GET,
+        None,
+        true,
+    )
+    .await?;
     let forms = extract_master_menu_items(&response);
-    if forms.is_array() { Ok(forms) } else { anyhow::bail!("Facebook Forms response is not an array") }
+    if forms.is_array() {
+        Ok(forms)
+    } else {
+        anyhow::bail!("Facebook Forms response is not an array")
+    }
 }
 
-pub async fn toggle_crm_facebook_form(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, form_id: &str, enabled: bool) -> Result<Value> {
+pub async fn toggle_crm_facebook_form(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    form_id: &str,
+    enabled: bool,
+) -> Result<Value> {
     validate_crm_api_id(form_id)?;
     let context = GuiFetchContext { config };
     let payload = serde_json::json!({"is_enabled": enabled});
-    send_gui_json(client, &context, &format!("/social-media-dsfhj/vault/v1/facebook/dsfhj/form/{}/toggle-enabled", form_id),
-        reqwest::Method::PATCH, Some(&payload), true).await
+    send_gui_json(
+        client,
+        &context,
+        &format!(
+            "/social-media-dsfhj/vault/v1/facebook/dsfhj/form/{}/toggle-enabled",
+            form_id
+        ),
+        reqwest::Method::PATCH,
+        Some(&payload),
+        true,
+    )
+    .await
 }
 
-pub async fn set_crm_facebook_form_branch(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, form_id: &str, branch_id: Option<&str>) -> Result<Value> {
+pub async fn set_crm_facebook_form_branch(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    form_id: &str,
+    branch_id: Option<&str>,
+) -> Result<Value> {
     validate_crm_api_id(form_id)?;
-    if let Some(id) = branch_id { validate_crm_api_id(id)?; }
+    if let Some(id) = branch_id {
+        validate_crm_api_id(id)?;
+    }
     let context = GuiFetchContext { config };
     let payload = serde_json::json!({"branch_id": branch_id});
-    send_gui_json(client, &context, &format!("/social-media-dsfhj/vault/v1/facebook/dsfhj/form/{}/branch", form_id),
-        reqwest::Method::PATCH, Some(&payload), true).await
+    send_gui_json(
+        client,
+        &context,
+        &format!(
+            "/social-media-dsfhj/vault/v1/facebook/dsfhj/form/{}/branch",
+            form_id
+        ),
+        reqwest::Method::PATCH,
+        Some(&payload),
+        true,
+    )
+    .await
 }
 
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CrmCallFilters {
-    #[serde(default)] pub from_date: String,
-    #[serde(default)] pub to_date: String,
-    #[serde(default)] pub branch_ids: Vec<String>,
-    #[serde(default)] pub statuses: Vec<String>,
+    #[serde(default)]
+    pub from_date: String,
+    #[serde(default)]
+    pub to_date: String,
+    #[serde(default)]
+    pub branch_ids: Vec<String>,
+    #[serde(default)]
+    pub statuses: Vec<String>,
 }
 
 /// V6 call-log inventory: fetch every page for each selected status and branch.
-pub async fn list_crm_calls(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, filters: CrmCallFilters) -> Result<Vec<Value>> {
+pub async fn list_crm_calls(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    filters: CrmCallFilters,
+) -> Result<Vec<Value>> {
     let (base_url, account_id, application_id, timezone) = {
         let cfg = config.lock().await;
-        (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone())
+        (
+            cfg.base_url.clone(),
+            cfg.account_id.clone(),
+            cfg.application_id.clone(),
+            cfg.app_timezone_plus_minutes.clone(),
+        )
     };
     let context = GuiFetchContext { config };
     let branches = if filters.branch_ids.is_empty() {
@@ -793,24 +1042,51 @@ pub async fn list_crm_calls(config: Arc<Mutex<AppConfig>>, client: &reqwest::Cli
         let available = load_branch_options_with_context(client, &context).await?;
         resolve_selected_branch_ids(&available, &filters.branch_ids)?
     };
-    let statuses = if filters.statuses.is_empty() { vec!["open".to_string(), "closed".to_string()] } else { filters.statuses };
-    if statuses.iter().any(|status| !matches!(status.as_str(), "open" | "closed")) {
+    let statuses = if filters.statuses.is_empty() {
+        vec!["open".to_string(), "closed".to_string()]
+    } else {
+        filters.statuses
+    };
+    if statuses
+        .iter()
+        .any(|status| !matches!(status.as_str(), "open" | "closed"))
+    {
         anyhow::bail!("Unsupported CRM Calls status");
     }
     let from_date = filters.from_date;
     let to_date = filters.to_date;
-    let branch_targets = if branches.is_empty() { vec![None] } else { branches.iter().map(|id| Some(id.as_str())).collect() };
+    let branch_targets = if branches.is_empty() {
+        vec![None]
+    } else {
+        branches.iter().map(|id| Some(id.as_str())).collect()
+    };
     let mut records = Vec::new();
     let mut seen = HashSet::new();
     for status in statuses {
         for branch in &branch_targets {
             let mut query = vec![("status".to_string(), status.clone())];
-            if !from_date.is_empty() { query.push(("from_date".to_string(), from_date.clone())); }
-            if !to_date.is_empty() { query.push(("to_date".to_string(), to_date.clone())); }
-            if let Some(id) = branch { query.push(("branch_id".to_string(), (*id).to_string())); }
-            let mut page = fetch_all_pages(client, &context, &base_url, &account_id, &application_id, &timezone,
-                "task/call-log", 10_000, query).await
-                .with_context(|| format!("Failed to fetch CRM Calls status {}", status))?;
+            if !from_date.is_empty() {
+                query.push(("from_date".to_string(), from_date.clone()));
+            }
+            if !to_date.is_empty() {
+                query.push(("to_date".to_string(), to_date.clone()));
+            }
+            if let Some(id) = branch {
+                query.push(("branch_id".to_string(), (*id).to_string()));
+            }
+            let mut page = fetch_all_pages(
+                client,
+                &context,
+                &base_url,
+                &account_id,
+                &application_id,
+                &timezone,
+                "task/call-log",
+                10_000,
+                query,
+            )
+            .await
+            .with_context(|| format!("Failed to fetch CRM Calls status {}", status))?;
             for item in &mut page {
                 if let Some(object) = item.as_object_mut() {
                     object.insert("_queue_status".to_string(), Value::String(status.clone()));
@@ -1044,9 +1320,19 @@ async fn fetch_all_statuses_for_branches(
         append_branch_filter(&mut query, Some(branch_id));
     }
     fetch_all_statuses(
-        client, context, base_url, account_id, application_id, timezone,
-        endpoint, page_size, query, status_ids, sort_follow_up,
-    ).await
+        client,
+        context,
+        base_url,
+        account_id,
+        application_id,
+        timezone,
+        endpoint,
+        page_size,
+        query,
+        status_ids,
+        sort_follow_up,
+    )
+    .await
 }
 
 fn append_branch_filter(query: &mut Vec<(String, String)>, branch_id: Option<&str>) {
@@ -1289,7 +1575,14 @@ async fn send_get(
         .send()
         .await
         .context("GUI API HTTP request failed")?;
-    write_crm_api_log("GET", url, response.status().as_u16(), started.elapsed().as_millis(), response.content_length().unwrap_or(0)).await;
+    write_crm_api_log(
+        "GET",
+        url,
+        response.status().as_u16(),
+        started.elapsed().as_millis(),
+        response.content_length().unwrap_or(0),
+    )
+    .await;
     Ok(response)
 }
 
@@ -1361,7 +1654,11 @@ fn append_unique_records(
 fn response_items(payload: &Value) -> Option<&Vec<Value>> {
     payload
         .get("data")
-        .and_then(|data| data.get("items").or_else(|| data.get("rows")).or_else(|| data.get("list")))
+        .and_then(|data| {
+            data.get("items")
+                .or_else(|| data.get("rows"))
+                .or_else(|| data.get("list"))
+        })
         .and_then(Value::as_array)
         .or_else(|| payload.get("items").and_then(Value::as_array))
         .or_else(|| payload.get("data").and_then(Value::as_array))
