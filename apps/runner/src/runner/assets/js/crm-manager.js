@@ -42,17 +42,12 @@ window.crmManager = function () {
         get tabTitle() {
             return {
                 crm: "CRM Users",
-                webex: "Webex Organization Users",
-                wxcc: "WxCC Contact Center Agents",
+                webex: "Webex Users",
             }[this.activeTab];
         },
 
         get visibleUsers() {
-            const rows = this.activeTab === "crm"
-                ? this.crmUsers
-                : this.activeTab === "webex"
-                    ? this.webexUsers
-                    : this.wxccUsers;
+            const rows = this.activeTab === "crm" ? this.crmUsers : this.webexUsers;
             const query = (this.filters[this.activeTab] || "").trim().toLowerCase();
             if (!query) return rows;
             return rows.filter((user) =>
@@ -61,8 +56,69 @@ window.crmManager = function () {
             );
         },
 
+        loadedTabs: {},
         async init() {
-            await this.refresh();
+            await this.loadTab("crm");
+        },
+
+        async loadTab(tab, force = false) {
+            if (this.loadedTabs[tab] && !force) return;
+            this.loading = true;
+            this.error = "";
+            try {
+                if (tab === "crm") {
+                    const data = await this.loadJson("/api/crm/users");
+                    this.crmUsers = Array.isArray(data.users) ? data.users : [];
+                } else if (tab === "webex") {
+                    const results = await Promise.allSettled([
+                        this.loadJson("/api/webex/users"),
+                        this.loadJson("/api/wxcc/inventory"),
+                    ]);
+                    if (results[0].status === "rejected") throw results[0].reason;
+                    this.webexUsers = Array.isArray(results[0].value.users) ? results[0].value.users : [];
+                    if (results[1].status === "fulfilled") {
+                        const inventory = results[1].value;
+                        this.wxccUsers = Array.isArray(inventory.users) ? inventory.users : [];
+                        this.wxccSites = Array.isArray(inventory.sites) ? inventory.sites : [];
+                        this.wxccTeams = Array.isArray(inventory.teams) ? inventory.teams : [];
+                        this.wxccSkillProfiles = Array.isArray(inventory.skill_profiles) ? inventory.skill_profiles : [];
+                        this.wxccAgentProfiles = Array.isArray(inventory.agent_profiles) ? inventory.agent_profiles : [];
+                        this.wxccMultimediaProfiles = Array.isArray(inventory.multimedia_profiles) ? inventory.multimedia_profiles : [];
+                        this.mergeWxccAgentsIntoWebexUsers();
+                    } else {
+                        this.error = "WxCC agent details unavailable: " + results[1].reason.message;
+                    }
+                }
+                this.loadedTabs[tab] = true;
+            } catch (error) {
+                this.error = error.message || "Could not load CRM Manager data";
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        mergeWxccAgentsIntoWebexUsers() {
+            const byEmail = new Map(this.wxccUsers.map((user) => [
+                this.userEmail(user).trim().toLowerCase(), user,
+            ]).filter(([email]) => email));
+            const byId = new Map(this.wxccUsers.map((user) => [
+                String(user.id || user.userId || ""), user,
+            ]).filter(([id]) => id));
+            this.webexUsers = this.webexUsers.map((user) => {
+                const agent = byId.get(String(user.id || user.userId || "")) ||
+                    byEmail.get(this.userEmail(user).trim().toLowerCase());
+                return agent ? {
+                    ...user,
+                    isWxccAgent: true,
+                    wxccUserId: agent.id || agent.userId,
+                    siteName: agent.siteName || agent.site?.name || "",
+                    teamName: agent.teamName || agent.team?.name || "",
+                    contactCenterEnabled: agent.contactCenterEnabled,
+                    agentCapabilitiesEnabled: agent.agentCapabilitiesEnabled,
+                    supervisorCapabilitiesEnabled: agent.supervisorCapabilitiesEnabled,
+                    agentStatus: agent.status || agent.agentStatus || "",
+                } : { ...user, isWxccAgent: false };
+            });
         },
 
         async loadJson(path) {
@@ -76,46 +132,13 @@ window.crmManager = function () {
         },
 
         async refresh() {
-            this.loading = true;
-            this.error = "";
-            const results = await Promise.allSettled([
-                this.loadJson("/api/crm/users"),
-                this.loadJson("/api/webex/users"),
-                this.loadJson("/api/wxcc/inventory"),
-                this.loadJson("/api/webex/licenses"),
-                this.loadJson("/api/webex/locations"),
-                this.loadJson("/api/webex/workspaces"),
-                this.loadJson("/api/webex/places"),
-            ]);
-            const failures = [];
-            if (results[0].status === "fulfilled") {
-                this.crmUsers = Array.isArray(results[0].value.users) ? results[0].value.users : [];
-            } else failures.push("CRM: " + results[0].reason.message);
-            if (results[1].status === "fulfilled") {
-                this.webexUsers = Array.isArray(results[1].value.users) ? results[1].value.users : [];
-            } else failures.push("Webex: " + results[1].reason.message);
-            if (results[2].status === "fulfilled") {
-                this.wxccUsers = Array.isArray(results[2].value.users) ? results[2].value.users : [];
-                this.wxccSites = Array.isArray(results[2].value.sites) ? results[2].value.sites : [];
-                this.wxccTeams = Array.isArray(results[2].value.teams) ? results[2].value.teams : [];
-                this.wxccSkillProfiles = Array.isArray(results[2].value.skill_profiles) ? results[2].value.skill_profiles : [];
-                this.wxccAgentProfiles = Array.isArray(results[2].value.agent_profiles) ? results[2].value.agent_profiles : [];
-                this.wxccMultimediaProfiles = Array.isArray(results[2].value.multimedia_profiles) ? results[2].value.multimedia_profiles : [];
-            } else failures.push("WxCC: " + results[2].reason.message);
-            if (results[3].status === "fulfilled") {
-                this.webexLicenses = Array.isArray(results[3].value.licenses) ? results[3].value.licenses : [];
-            } else failures.push("Webex licenses: " + results[3].reason.message);
-            if (results[4].status === "fulfilled") {
-                this.webexLocations = Array.isArray(results[4].value.items) ? results[4].value.items : [];
-            } else failures.push("Webex locations: " + results[4].reason.message);
-            if (results[5].status === "fulfilled") {
-                this.webexWorkspaces = Array.isArray(results[5].value.items) ? results[5].value.items : [];
-            } else failures.push("Webex workspaces: " + results[5].reason.message);
-            if (results[6].status === "fulfilled") {
-                this.webexPlaces = Array.isArray(results[6].value.items) ? results[6].value.items : [];
-            } else failures.push("Webex places: " + results[6].reason.message);
-            this.error = failures.join(" | ");
-            this.loading = false;
+            await this.loadTab(this.activeTab, true);
+        },
+
+        async selectTab(tab) {
+            this.activeTab = tab;
+            this.selectedUserIds = [];
+            await this.loadTab(tab);
         },
 
         userName(user) {
