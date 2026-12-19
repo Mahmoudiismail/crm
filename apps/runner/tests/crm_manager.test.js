@@ -17,6 +17,7 @@ function createManager() {
         "/api/crm/leads": { success: true, data: { count: 1, records: [{ id: "lead-1", subject: "Test lead" }] } },
         "/api/crm/calls": { success: true, data: { count: 1, records: [{ id: "call-1", status: "open" }] } },
         "/api/crm/assignment-rules": { success: true, data: [{ id: "rule-1", group_order: 1 }] },
+        "/api/crm/master-menus": { success: true, data: { branches: [{ id: "branch-1", name: "Branch 1" }], teams: [{ id: "team-1", name: "Team 1" }], departments: [], types: [], subtypes: [], categories: [] } },
         "/api/crm/facebook/forms": { success: true, data: [{ form_id: "form-1", form_name: "Test form" }] },
         "/api/crm/logs": { success: true, data: [{ event: "crm_api_request", method: "GET", endpoint: "/medi-crm/vault/v1/task/ticket" }] },
         "/api/crm/records/cancel": { success: true, data: { cancelled: true } },
@@ -208,6 +209,7 @@ test("Assignment Rules and Facebook Forms use CRM.exe-backed V6 routes", async (
     assert.deepEqual(calls.map((url) => new URL(url, "http://runner.local").pathname), [
         "/api/crm/users",
         "/api/crm/assignment-rules",
+        "/api/crm/master-menus",
         "/api/crm/facebook/forms",
     ]);
 });
