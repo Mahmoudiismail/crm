@@ -1369,7 +1369,7 @@ pub(crate) fn render_crm_manager_page() -> String {
   <section x-show="mainTab==='apilog'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <h3 class="text-lg font-semibold text-gray-900">API Log</h3>
     <p class="mt-1 text-sm text-gray-500">Request and response diagnostics for CRM Manager, CRM, Webex, and WxCC.</p>
-    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">API Log UI restored. Full upstream request/response stream integration is still pending.</div>
+    <div class="mt-4 flex items-center justify-between"><p class="text-sm text-gray-500">Recent Runner and CRM transport events. Personal request/response bodies are intentionally omitted.</p><button type="button" @click="loadTab('apilog', true)" class="rounded bg-slate-100 px-3 py-2 text-sm">Refresh</button></div>
     <pre class="mt-3 max-h-96 overflow-auto rounded bg-gray-950 p-3 text-xs text-gray-100" x-text="apiLogText || 'No API events captured in this session.'"></pre>
   </section>
 
