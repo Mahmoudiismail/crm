@@ -251,7 +251,7 @@ window.crmManager = function () {
                 callType: String(call.call_type || "-").trim() || "-",
                 eventType: call.event_type || "-", callerName: this.fullName(contact) !== "-" ? this.fullName(contact) : this.fullName(call),
                 phone: this.fmtPhone({ phone: call.phone || contact.phone, country_code: call.country_code || contact.country_code }),
-                branchName: call.branch || this.lookupName("branches", call.branch_id),
+                branchName: (typeof call.branch === "object" ? call.branch?.name : call.branch) || this.lookupName("branches", call.branch_id),
                 assignedUserName: this.fullName(call.assigned_user),
                 duration: call.call_duration || "00:00:00",
                 callDateFmt: call.call_date ? this.fmtDateOnly(call.call_date) : this.fmtDate(call.call_start_time),
