@@ -225,5 +225,7 @@ test("API Log tab loads redacted Runner and CRM API diagnostics", async () => {
     await manager.init();
     await manager.selectManagerTab("apilog");
     assert.match(manager.apiLogText, /crm_api_request/);
+    const routes = fs.readFileSync(path.join(__dirname, "../src/runner/gui/routes.rs"), "utf8");
+    assert.match(routes, /route_path == "\/api\/crm\/logs"/);
     assert.ok(calls.some((url) => new URL(url, "http://runner.local").pathname === "/api/crm/logs"));
 });
