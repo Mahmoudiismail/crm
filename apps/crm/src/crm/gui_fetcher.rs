@@ -1027,17 +1027,10 @@ async fn fetch_all_statuses_for_branches(
     for branch_id in branch_ids {
         append_branch_filter(&mut query, Some(branch_id));
     }
-    let records = fetch_all_statuses(
+    fetch_all_statuses(
         client, context, base_url, account_id, application_id, timezone,
         endpoint, page_size, query, status_ids, sort_follow_up,
-    ).await?;
-    let mut merged = Vec::with_capacity(records.len());
-    let mut seen_records = HashSet::new();
-    for record in records {
-        let identity = record.get("id").map(Value::to_string).unwrap_or_else(|| record.to_string());
-        if seen_records.insert(identity) { merged.push(record); }
-    }
-    Ok(merged)
+    ).await
 }
 
 fn append_branch_filter(query: &mut Vec<(String, String)>, branch_id: Option<&str>) {
