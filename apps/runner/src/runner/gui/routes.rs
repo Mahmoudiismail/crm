@@ -364,6 +364,12 @@ async fn route_request_inner(
     if request.method == "GET" && route_path == "/api/crm/users" {
         return handle_api_crm_users(handle).await;
     }
+    if request.method == "GET" && route_path == "/api/crm/tickets" {
+        return handle_api_crm_records(handle, "tickets").await;
+    }
+    if request.method == "GET" && route_path == "/api/crm/leads" {
+        return handle_api_crm_records(handle, "leads").await;
+    }
     if request.method == "GET" && route_path == "/api/wxcc/inventory" {
         return handle_api_wxcc_inventory(handle).await;
     }
