@@ -170,7 +170,7 @@ window.crmManager = function () {
             this.wxccEditLoading = true;
             this.wxccEditOpen = true;
             try {
-                const detail = await this.loadJson("/api/wxcc/users/" + encodeURIComponent(user.id || user.userId));
+                const detail = await this.loadJson("/api/wxcc/users/" + encodeURIComponent(user.wxccUserId || user.id || user.userId));
                 this.wxccEditForm = {
                     user_id: detail.id || user.id || user.userId || "",
                     site_id: detail.siteId || "",
@@ -399,8 +399,17 @@ window.crmManager = function () {
             }
         },
 
-        openCreate() {
+        async openCreate() {
             this.operationError = "";
+            if (!this.loadedTabs.webexLicenses) {
+                try {
+                    const data = await this.loadJson("/api/webex/licenses");
+                    this.webexLicenses = Array.isArray(data.licenses) ? data.licenses : [];
+                    this.loadedTabs.webexLicenses = true;
+                } catch (error) {
+                    this.operationError = "Could not load Webex licenses: " + error.message;
+                }
+            }
             this.operationUnknown = false;
             this.createForm = { full_name: "", email: "", assign_licenses: false, license_ids: [], provision_wxcc: false, site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "" };
             this.operationSteps = [];
@@ -542,7 +551,7 @@ window.crmManager = function () {
 
 
         async setWxccUserStatus(user, enabled) {
-            const userId = user.id || user.userId;
+            const userId = user.wxccUserId || user.id || user.userId;
             if (!userId) return;
             const label = enabled ? "activate Contact Center for" : "deactivate Contact Center for";
             if (!window.confirm("Are you sure you want to " + label + " " + this.userEmail(user) + "?")) return;
