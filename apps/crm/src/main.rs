@@ -74,34 +74,17 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                 }
             }
         }
-        "crm-tickets-list" | "crm-leads-list"
-            if request
-                .payload
-                .as_object()
-                .is_some_and(|payload| payload.is_empty()) =>
-        {
-            let record_type = if request.operation == "crm-tickets-list" {
-                "tickets"
-            } else {
-                "leads"
-            };
-            match fetch_crm_records(config_arg, record_type).await {
-                Ok(records) => ProcessResponse::success(
-                    request.request_id,
-                    serde_json::json!({"count": records.len(), "records": records}),
-                ),
-                Err(error) => {
-                    tracing::error!(
-                        "CRM {} inventory operation failed: {:#}",
-                        record_type,
-                        error
-                    );
-                    ProcessResponse::failure(
-                        request.request_id,
-                        "operation_failed",
-                        "CRM record listing operation failed",
-                    )
-                }
+        "crm-tickets-list" | "crm-leads-list" => {
+            let record_type = if request.operation == "crm-tickets-list" { "tickets" } else { "leads" };
+            match serde_json::from_value::<crm_app::crm::gui_fetcher::CrmRecordFilters>(request.payload.clone()) {
+                Ok(filters) => match fetch_crm_records(config_arg, record_type, filters).await {
+                    Ok(records) => ProcessResponse::success(request.request_id, serde_json::json!({"count": records.len(), "records": records})),
+                    Err(error) => {
+                        tracing::error!("CRM {} inventory operation failed: {:#}", record_type, error);
+                        ProcessResponse::failure(request.request_id, "operation_failed", "CRM record listing operation failed")
+                    }
+                },
+                Err(_) => ProcessResponse::failure(request.request_id, "invalid_payload", "CRM record filters are invalid"),
             }
         }
         "crm-calls-report"
@@ -125,7 +108,7 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                 }
             }
         }
-        "crm-users-list" | "crm-tickets-list" | "crm-leads-list" | "crm-calls-report" => {
+        "crm-users-list" | "crm-calls-report" => {
             ProcessResponse::failure(
                 request.request_id,
                 "invalid_payload",
@@ -175,6 +158,7 @@ async fn fetch_crm_users(config_arg: Option<&str>) -> Result<Vec<serde_json::Val
 async fn fetch_crm_records(
     config_arg: Option<&str>,
     record_type: &str,
+    filters: crm_app::crm::gui_fetcher::CrmRecordFilters,
 ) -> Result<Vec<serde_json::Value>> {
     let exe_dir = executable_dir()?;
     let config_path = resolve_config_path(config_arg, &exe_dir);
@@ -198,7 +182,7 @@ async fn fetch_crm_records(
     config.save(&config_path_str)?;
     let shared_config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
     let records =
-        crm_app::crm::gui_fetcher::list_crm_records(shared_config.clone(), &client, record_type)
+        crm_app::crm::gui_fetcher::list_crm_records_with_filters(shared_config.clone(), &client, record_type, filters)
             .await?;
     let refreshed_config = shared_config.lock().await;
     refreshed_config.save(&config_path_str)?;
