@@ -49,8 +49,8 @@ pub async fn route_request(
                 "outcome": outcome,
                 "duration_ms": elapsed_ms,
                 "error_code": error_code,
-                "request_body": crm_manager_log_payload(&request.body),
-                "response_body": if logged_path == "/api/crm/calls/download" { serde_json::json!({"omitted": true, "bytes": body.len()}) } else { crm_manager_log_payload(body) }
+                "request_body": {"omitted": true, "bytes": request.body.len()},
+                "response_body": {"omitted": true, "bytes": body.len()}
             }))
             .await;
         }
@@ -97,7 +97,7 @@ fn crm_manager_log_payload(raw: &str) -> serde_json::Value {
     }
 }
 
-fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
+pub(super) fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(object) => {
             for (key, child) in object.iter_mut() {
@@ -115,6 +115,20 @@ fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
                     "setcookie",
                     "secret",
                     "credential",
+                    "email",
+                    "phone",
+                    "firstname",
+                    "lastname",
+                    "displayname",
+                    "fullname",
+                    "username",
+                    "contactid",
+                    "patientid",
+                    "uhid",
+                    "patientname",
+                    "agentname",
+                    "userid",
+                    "useremail",
                 ]
                 .iter()
                 .any(|needle| normalized.contains(needle))
