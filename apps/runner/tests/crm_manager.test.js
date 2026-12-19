@@ -139,6 +139,25 @@ test("Calls tab generates the existing CSV report through CRM.exe", async () => 
     assert.deepEqual(calls, ["/api/crm/calls/report"]);
 });
 
+test("Calls tab exposes each CSV through the guarded Runner download route", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    const routes = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/routes.rs"),
+        "utf8",
+    );
+    const handlers = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/handlers.rs"),
+        "utf8",
+    );
+    assert.match(template, /api\/crm\/calls\/download\?file=/);
+    assert.match(routes, /route_path ===? "\/api\/crm\/calls\/download"/);
+    assert.match(handlers, /starts_with\("call_logs_"\)/);
+    assert.match(handlers, /canonical_file/);
+});
+
 test("Users & Agents contains separate CRM and WxCC subtabs", () => {
     const template = fs.readFileSync(
         path.join(__dirname, "../src/runner/gui/templates.rs"),
