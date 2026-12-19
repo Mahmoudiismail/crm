@@ -792,9 +792,14 @@ pub async fn list_crm_calls(config: Arc<Mutex<AppConfig>>, client: &reqwest::Cli
             if !from_date.is_empty() { query.push(("from_date".to_string(), from_date.clone())); }
             if !to_date.is_empty() { query.push(("to_date".to_string(), to_date.clone())); }
             if let Some(id) = branch { query.push(("branch_id".to_string(), (*id).to_string())); }
-            let page = fetch_all_pages(client, &context, &base_url, &account_id, &application_id, &timezone,
+            let mut page = fetch_all_pages(client, &context, &base_url, &account_id, &application_id, &timezone,
                 "task/call-log", 10_000, query).await
                 .with_context(|| format!("Failed to fetch CRM Calls status {}", status))?;
+            for item in &mut page {
+                if let Some(object) = item.as_object_mut() {
+                    object.insert("_queue_status".to_string(), Value::String(status.clone()));
+                }
+            }
             append_unique_records(&page, &mut records, &mut seen);
         }
     }
