@@ -138,8 +138,8 @@ test("Tickets and Leads tabs load CRM.exe records lazily", async () => {
     await manager.selectManagerTab("leads");
     assert.equal(manager.leadRecords.length, 1);
     assert.deepEqual(calls.map((url) => new URL(url, "http://runner.local").pathname), ["/api/crm/users", "/api/crm/master-menus", "/api/crm/tickets", "/api/crm/leads"]);
-    assert.match(calls[1], /request_id=crm-tickets-/);
-    assert.match(calls[2], /request_id=crm-leads-/);
+    assert.match(calls.find((url) => new URL(url, "http://runner.local").pathname === "/api/crm/tickets"), /request_id=crm-tickets-/);
+    assert.match(calls.find((url) => new URL(url, "http://runner.local").pathname === "/api/crm/leads"), /request_id=crm-leads-/);
 });
 
 test("Calls tab generates the existing CSV report through CRM.exe", async () => {
