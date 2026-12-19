@@ -63,7 +63,7 @@ pub async fn route_request(
                 "outcome": "internal_error",
                 "duration_ms": elapsed_ms,
                 "error": "request handler failed",
-                "request_body": crm_manager_log_payload(&request.body)
+                "request_body": {"omitted": true, "bytes": request.body.len()}
             }))
             .await;
         }
@@ -76,25 +76,6 @@ fn is_crm_manager_route(path: &str) -> bool {
         || path.starts_with("/api/crm/")
         || path.starts_with("/api/webex/")
         || path.starts_with("/api/wxcc/")
-}
-
-const CRM_MANAGER_LOG_BODY_LIMIT: usize = 1024 * 1024;
-
-fn crm_manager_log_payload(raw: &str) -> serde_json::Value {
-    let mut value = serde_json::from_str::<serde_json::Value>(raw)
-        .unwrap_or_else(|_| serde_json::Value::String(raw.to_string()));
-    redact_crm_manager_log_value(&mut value);
-    let serialized =
-        serde_json::to_string(&value).unwrap_or_else(|_| "\"[unavailable]\"".to_string());
-    if serialized.len() <= CRM_MANAGER_LOG_BODY_LIMIT {
-        value
-    } else {
-        serde_json::json!({
-            "truncated": true,
-            "original_serialized_bytes": serialized.len(),
-            "preview": serialized.chars().take(CRM_MANAGER_LOG_BODY_LIMIT / 2).collect::<String>()
-        })
-    }
 }
 
 pub(super) fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
