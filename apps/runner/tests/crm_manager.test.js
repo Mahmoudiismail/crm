@@ -83,3 +83,30 @@ test("CRM Manager template removes the unused resources panel and duplicate WxCC
     assert.match(template, /Webex Users/);
     assert.match(template, /user\.isWxccAgent/);
 });
+
+test("CRM Manager restores all seven stable-v6 tabs in the agreed order", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    const script = fs.readFileSync(
+        path.join(__dirname, "../src/runner/assets/js/crm-manager.js"),
+        "utf8",
+    );
+    const expected = [
+        "Assignment Rules",
+        "Facebook Forms",
+        "Tickets",
+        "Leads",
+        "Calls",
+        "Users & Agents",
+        "API Log",
+    ];
+    const positions = expected.map((label) => script.indexOf('label: "' + label + '"'));
+    assert.ok(positions.every((position) => position >= 0));
+    assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+    for (const id of ["rules", "forms", "tickets", "leads", "calls", "users", "apilog"]) {
+        assert.match(template, new RegExp("mainTab==='" + id + "'"));
+    }
+    assert.match(script, /async selectManagerTab\(tab\)/);
+});
