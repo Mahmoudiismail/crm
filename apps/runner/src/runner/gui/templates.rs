@@ -1353,9 +1353,9 @@ pub(crate) fn render_crm_manager_page() -> String {
       <button type="button" @click="generateCallsReport()" :disabled="loading" class="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50" x-text="loading ? 'Generating…' : 'Generate Calls Report'"></button>
     </div>
     <div x-show="error" x-text="error" role="alert" class="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
-    <div x-show="callsReportFile" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
-      <div><p class="text-sm font-semibold text-emerald-900">Report ready</p><p class="mt-1 break-all text-xs text-emerald-800" x-text="callsReportFile"></p></div>
-      <a :href="'/api/crm/calls/download?file=' + encodeURIComponent(callsReportFile)" :download="callsReportFile" class="rounded-md border border-emerald-700 px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Download CSV</a>
+    <div x-show="callsReportFiles.length" class="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+      <p class="text-sm font-semibold text-emerald-900" x-text="callsReportFiles.length + ' report file(s) ready'"></p>
+      <div class="mt-2 divide-y divide-emerald-100"><template x-for="file in callsReportFiles" :key="file"><div class="flex flex-wrap items-center justify-between gap-3 py-2"><span class="break-all text-xs text-emerald-800" x-text="file"></span><a :href="'/api/crm/calls/download?file=' + encodeURIComponent(file)" :download="file" class="rounded-md border border-emerald-700 px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Download CSV</a></div></template></div>
     </div>
     <p class="mt-4 text-xs text-gray-500">Calls continues to use the original <code>task/download-call-log-data</code> signed-URL and CSV download pipeline. It is not represented as a paginated JSON table.</p>
   </section>
