@@ -13,9 +13,9 @@ function createManager() {
     const calls = [];
     const responses = {
         "/api/crm/users": { success: true, data: { users: [{ id: "crm-1", email: "crm@example.com" }] } },
-        "/api/crm/tickets": { success: true, data: { count: 1, records: [{ id: "ticket-1", subject: "Test ticket" }] } },
-        "/api/crm/leads": { success: true, data: { count: 1, records: [{ id: "lead-1", subject: "Test lead" }] } },
-        "/api/crm/calls": { success: true, data: { count: 1, records: [{ id: "call-1", status: "open" }] } },
+        "/api/crm/tickets": { success: true, data: { count: 1, records: [{ id: "ticket-1", display_id: "T-1", display_name: "Test ticket", status: { name: "Open" }, priority: { name: "High" } }] } },
+        "/api/crm/leads": { success: true, data: { count: 1, records: [{ id: "lead-1", display_id: "L-1", display_name: "Test lead", status: { name: "Open Lead" } }] } },
+        "/api/crm/calls": { success: true, data: { count: 1, records: [{ id: "call-1", call_id: "C-1", call_type: "Inbound", _queue_status: "open" }] } },
         "/api/crm/assignment-rules": { success: true, data: [{ id: "rule-1", group_order: 1 }] },
         "/api/crm/master-menus": { success: true, data: { branches: [{ id: "branch-1", name: "Branch 1" }], teams: [{ id: "team-1", name: "Team 1" }], departments: [], types: [], subtypes: [], categories: [] } },
         "/api/crm/facebook/forms": { success: true, data: [{ form_id: "form-1", form_name: "Test form" }] },
@@ -230,4 +230,19 @@ test("API Log tab loads redacted Runner and CRM API diagnostics", async () => {
     const routes = fs.readFileSync(path.join(__dirname, "../src/runner/gui/routes.rs"), "utf8");
     assert.match(routes, /route_path == "\/api\/crm\/logs"/);
     assert.ok(calls.some((url) => new URL(url, "http://runner.local").pathname === "/api/crm/logs"));
+});
+
+test("Tickets, Leads and Calls use V6-normalized table columns", async () => {
+    const { manager } = createManager();
+    await manager.init();
+    await manager.selectManagerTab("tickets");
+    assert.equal(manager.ticketRecords[0].displayId, "T-1");
+    assert.equal(manager.ticketRecords[0].subject, "Test ticket");
+    assert.ok(manager.recordColumns.includes("statusName"));
+    await manager.selectManagerTab("leads");
+    assert.equal(manager.leadRecords[0].displayId, "L-1");
+    assert.equal(manager.leadRecords[0].subject, "Test lead");
+    await manager.selectManagerTab("calls");
+    assert.equal(manager.callRecords[0].callId, "C-1");
+    assert.equal(manager.callRecords[0].queueStatus, "open");
 });
