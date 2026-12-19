@@ -48,6 +48,17 @@ const V6_DEFAULT_LEAD_STATUS_IDS: [&str; 2] = [
     "18475e12-5da6-4680-aa76-6bf94703c0a6",
     "eabeb5a3-b853-40ae-b7b4-927964cc993a",
 ];
+const V6_ALL_TICKET_STATUS_IDS: [&str; 5] = [
+    "275688a4-df41-4725-ae56-fd2deab9c1c9",
+    FOLLOW_UP_STATUS_ID,
+    "a1405c6e-50eb-4c65-a1ac-d2142c190bb0",
+    "399a4f01-af8c-4272-8255-a3c9996066bf",
+    "46282444-7951-42eb-a27e-b2bc65c53727",
+];
+const V6_ALL_LEAD_STATUS_IDS: [&str; 2] = [
+    "18475e12-5da6-4680-aa76-6bf94703c0a6",
+    "eabeb5a3-b853-40ae-b7b4-927964cc993a",
+];
 
 #[cfg(test)]
 const TICKET_STATUS_IDS: [&str; 5] = [
@@ -578,21 +589,26 @@ pub async fn list_crm_records_with_filters(
         )
     };
     let context = GuiFetchContext { config };
-    let statuses = load_status_options_with_context(client, &context).await?;
-    let available_statuses = statuses.get(record_type).map(Vec::as_slice).unwrap_or(&[]);
-    let status_ids = if filters.status_ids.is_empty() {
-        let defaults: &[&str] = if record_type == "tickets" { &V6_DEFAULT_TICKET_STATUS_IDS } else { &V6_DEFAULT_LEAD_STATUS_IDS };
-        available_statuses.iter().filter(|item| defaults.contains(&item.id.as_str())).map(|item| item.id.clone()).collect::<Vec<_>>()
+    let (allowed_statuses, default_statuses): (&[&str], &[&str]) = if record_type == "tickets" {
+        (&V6_ALL_TICKET_STATUS_IDS, &V6_DEFAULT_TICKET_STATUS_IDS)
     } else {
-        let mut selected = Vec::new();
-        for requested in &filters.status_ids {
-            let matched = available_statuses.iter().find(|item| item.id == *requested)
-                .with_context(|| format!("Selected {} status is no longer available", record_type))?;
-            if !selected.contains(&matched.id) { selected.push(matched.id.clone()); }
-        }
-        selected
+        (&V6_ALL_LEAD_STATUS_IDS, &V6_DEFAULT_LEAD_STATUS_IDS)
     };
-    if status_ids.is_empty() { anyhow::bail!("CRM returned no active {} statuses", record_type); }
+    let selected_statuses = if filters.status_ids.is_empty() { default_statuses } else { &[] };
+    let requested_statuses: Vec<&str> = if filters.status_ids.is_empty() {
+        selected_statuses.to_vec()
+    } else {
+        filters.status_ids.iter().map(String::as_str).collect()
+    };
+    let mut status_ids = Vec::with_capacity(requested_statuses.len());
+    for requested in requested_statuses {
+        if !allowed_statuses.contains(&requested) {
+            anyhow::bail!("Unsupported {} status ID", record_type);
+        }
+        if !status_ids.iter().any(|selected: &String| selected == requested) {
+            status_ids.push(requested.to_string());
+        }
+    }
     let branch_ids = if filters.branch_ids.is_empty() {
         Vec::new()
     } else {
