@@ -155,3 +155,8 @@ Loaded tabs are cached for the current page session. Switching back to an alread
 Runner launches protocol-driven backend helper processes without creating extra visible Windows console windows. Standard input/output remain piped to Runner, so the process protocol and diagnostics remain supervised by the parent.
 
 The current CRM process contract exposes read-only CRM Users inventory only. Tickets, Leads, Facebook, and Calls are not yet exposed as CRM Manager data endpoints; the UI must not show fabricated data or placeholder counts for these areas. The exact `crm_manager-stable-v6.html` baseline is not currently present in the repository tree, so pixel-level restoration against that artifact requires the original file to be reattached or committed.
+
+
+### Stable V6 CRM Manager tab navigation
+
+The CRM Manager navigation restores the seven stable-v6 sections in their original order: Assignment Rules, Facebook Forms, Tickets, Leads, Calls, Users & Agents, and API Log. Webex organization users and WxCC agents remain unified under Users & Agents. The five CRM data sections currently render explicit backend-integration status instead of fabricated inventory data; their source contracts and operations must be connected before those tabs can be marked functionally complete. API Log is visible and identifies the current diagnostic capture limitation.
