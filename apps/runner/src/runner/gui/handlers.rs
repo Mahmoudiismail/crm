@@ -12,6 +12,15 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tracing::{error, info, warn};
 
+static CRM_RECORD_CANCELLATIONS: std::sync::OnceLock<tokio::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>> = std::sync::OnceLock::new();
+static CRM_RECORD_CANCELLATION_NOTIFY: tokio::sync::OnceLock<tokio::sync::Notify> = std::sync::OnceLock::new();
+fn crm_record_cancellations() -> &'static tokio::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>> {
+    CRM_RECORD_CANCELLATIONS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()))
+}
+fn crm_record_cancellation_notify() -> &'static tokio::sync::Notify {
+    CRM_RECORD_CANCELLATION_NOTIFY.get_or_init(tokio::sync::Notify::new)
+}
+
 async fn load_runner_config(handle: &RunnerHandle) -> Result<RunnerConfig> {
     crate::runner::engine::dispatcher::helpers::load_config(&handle.runner_config_path).await
 }
@@ -1150,11 +1159,19 @@ pub(crate) async fn handle_api_crm_users(
         &request,
         std::time::Duration::from_secs(180),
         config_path.as_deref(),
+        cancel_receiver,
     )
     .await
     {
         Ok(response) => response,
         Err(error) => {
+            if is_record_query {
+                crm_record_cancellations().lock().await.remove(&request_id);
+                crm_record_cancellation_notify().notify_waiters();
+            }
+            if error.code == "backend_cancelled" {
+                return Ok((409, "application/json", serde_json::json!({"success": false, "error": {"code": "backend_cancelled", "message": "CRM query was cancelled"}}).to_string()));
+            }
             let status = if error.code == "backend_timeout" {
                 504
             } else {
@@ -1180,6 +1197,10 @@ pub(crate) async fn handle_api_crm_users(
             ));
         }
     };
+    if is_record_query {
+        crm_record_cancellations().lock().await.remove(&request_id);
+        crm_record_cancellation_notify().notify_waiters();
+    }
     if !response.ok {
         let code = response
             .error
@@ -1242,9 +1263,33 @@ pub(crate) async fn handle_api_crm_users(
 pub(crate) async fn handle_api_crm_records(
     handle: &RunnerHandle,
     record_type: &str,
+    query: &HashMap<String, String>,
 ) -> Result<(u16, &'static str, String)> {
-    let operation = format!("crm-{}-list", record_type);
-    handle_api_crm_operation(handle, &operation, std::time::Duration::from_secs(180)).await
+    let split = |key: &str| query.get(key).map(|v| v.split(',').map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
+    let payload = serde_json::json!({
+        "from_date": query.get("from_date").cloned().unwrap_or_default(),
+        "to_date": query.get("to_date").cloned().unwrap_or_default(),
+        "branch_ids": split("branch_ids"),
+        "status_ids": split("status_ids")
+    });
+    let request_id = query.get("request_id").cloned().unwrap_or_default();
+    handle_api_crm_operation(handle, &format!("crm-{}-list", record_type), payload, request_id, std::time::Duration::from_secs(900)).await
+}
+
+pub(crate) async fn handle_api_crm_records_cancel(request_id: &str) -> Result<(u16, &'static str, String)> {
+    if request_id.trim().is_empty() || request_id.len() > 128 {
+        return Ok((400, "application/json", serde_json::json!({"success": false, "error": {"code": "invalid_request_id", "message": "Invalid CRM request ID."}}).to_string()));
+    }
+    let sender = crm_record_cancellations().lock().await.get(request_id).cloned();
+    if let Some(sender) = sender {
+        let _ = sender.send(true);
+        loop {
+            let notified = crm_record_cancellation_notify().notified();
+            if !crm_record_cancellations().lock().await.contains_key(request_id) { break; }
+            notified.await;
+        }
+    }
+    Ok((200, "application/json", serde_json::json!({"success": true, "cancelled": true}).to_string()))
 }
 
 pub(crate) async fn handle_api_crm_calls_report(
@@ -1253,6 +1298,8 @@ pub(crate) async fn handle_api_crm_calls_report(
     handle_api_crm_operation(
         handle,
         "crm-calls-report",
+        serde_json::json!({}),
+        String::new(),
         std::time::Duration::from_secs(900),
     )
     .await
@@ -1261,6 +1308,8 @@ pub(crate) async fn handle_api_crm_calls_report(
 async fn handle_api_crm_operation(
     handle: &RunnerHandle,
     operation: &str,
+    payload: serde_json::Value,
+    requested_id: String,
     timeout: std::time::Duration,
 ) -> Result<(u16, &'static str, String)> {
     let cfg = load_runner_config(handle).await?;
@@ -1288,19 +1337,17 @@ async fn handle_api_crm_operation(
         Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
     };
     static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let request_id = format!(
-        "runner-crm-{}-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos(),
-        REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    );
+    let request_id = if requested_id.trim().is_empty() {
+        format!("runner-crm-{}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos(), REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    } else { requested_id };
+    let is_record_query = operation == "crm-tickets-list" || operation == "crm-leads-list";
+    let (cancel_sender, cancel_receiver) = tokio::sync::watch::channel(false);
+    if is_record_query { crm_record_cancellations().lock().await.insert(request_id.clone(), cancel_sender); }
     let request = crm_tool::process_contract::ProcessRequest {
         protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
-        request_id,
+        request_id: request_id.clone(),
         operation: operation.to_string(),
-        payload: serde_json::json!({}),
+        payload,
     };
 
     let operation_started = std::time::Instant::now();
