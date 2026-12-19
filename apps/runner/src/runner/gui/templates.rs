@@ -1311,11 +1311,55 @@ pub(crate) fn render_crm_manager_page() -> String {
     <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">WxCC agents</div><div class="mt-1 text-2xl font-semibold" x-text="wxccUsers.length"></div></div>
   </div>
 
-  <div class="flex flex-wrap gap-2 border-b border-gray-200">
-    <button @click="selectTab('crm')" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">CRM Users <span class="ml-1 text-xs" x-text="'('+crmUsers.length+')'"></span></button>
-    <button @click="selectTab('webex')" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">Webex Users <span class="ml-1 text-xs" x-text="'('+webexUsers.length+')'"></span></button>
+  <div class="flex flex-wrap gap-1 border-b border-gray-200" role="tablist" aria-label="CRM Manager sections">
+    <template x-for="tab in managerTabs" :key="tab.id">
+      <button type="button" role="tab" @click="selectManagerTab(tab.id)"
+        :aria-selected="mainTab===tab.id"
+        :class="mainTab===tab.id ? 'border-b-2 border-emerald-600 text-emerald-700 bg-emerald-50' : 'text-gray-500 hover:bg-gray-50'"
+        class="px-3 py-3 text-sm font-semibold whitespace-nowrap">
+        <span x-text="tab.label"></span>
+      </button>
+    </template>
   </div>
 
+  <section x-show="mainTab==='rules'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Assignment Rules</h3>
+    <p class="mt-1 text-sm text-gray-500">Create and manage CRM ticket assignment rules.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.rules" x-text="sectionStatus.rules"></div>
+    <div class="mt-4 text-sm text-gray-500">Assignment Rules data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='forms'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Facebook Forms</h3>
+    <p class="mt-1 text-sm text-gray-500">Facebook lead forms, form status, questions, and linked leads.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.forms" x-text="sectionStatus.forms"></div>
+    <div class="mt-4 text-sm text-gray-500">Facebook Forms data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='tickets'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Tickets</h3>
+    <p class="mt-1 text-sm text-gray-500">CRM ticket inventory, filters, assignment, status, and details.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.tickets" x-text="sectionStatus.tickets"></div>
+    <div class="mt-4 text-sm text-gray-500">Tickets data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='leads'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Leads</h3>
+    <p class="mt-1 text-sm text-gray-500">CRM leads, branch/date filters, ownership, and lead details.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.leads" x-text="sectionStatus.leads"></div>
+    <div class="mt-4 text-sm text-gray-500">Leads data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Calls</h3>
+    <p class="mt-1 text-sm text-gray-500">Call history, queue status, duration, branch, and agent details.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.calls" x-text="sectionStatus.calls"></div>
+    <div class="mt-4 text-sm text-gray-500">Calls data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='apilog'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">API Log</h3>
+    <p class="mt-1 text-sm text-gray-500">Request and response diagnostics for CRM Manager, CRM, Webex, and WxCC.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">API Log UI restored. Full upstream request/response stream integration is still pending.</div>
+    <pre class="mt-3 max-h-96 overflow-auto rounded bg-gray-950 p-3 text-xs text-gray-100" x-text="apiLogText || 'No API events captured in this session.'"></pre>
+  </section>
+
+  <div x-show="mainTab==='users'" x-cloak>
   <div class="rounded-lg border border-gray-200 bg-white p-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
@@ -1372,6 +1416,8 @@ pub(crate) fn render_crm_manager_page() -> String {
 
 
 
+
+  </div>
 
   <div x-cloak x-show="bulkEditOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="bulkEditOpen=false">
     <section role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
