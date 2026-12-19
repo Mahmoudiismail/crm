@@ -1,6 +1,24 @@
 // Alpine component for the Runner CRM Manager inventory page.
 window.crmManager = function () {
     return {
+        mainTab: "users",
+        managerTabs: [
+            { id: "rules", label: "Assignment Rules" },
+            { id: "forms", label: "Facebook Forms" },
+            { id: "tickets", label: "Tickets" },
+            { id: "leads", label: "Leads" },
+            { id: "calls", label: "Calls" },
+            { id: "users", label: "Users & Agents" },
+            { id: "apilog", label: "API Log" },
+        ],
+        sectionStatus: {
+            rules: "The Assignment Rules backend contract has not yet been connected.",
+            forms: "The Facebook Forms backend contract has not yet been connected.",
+            tickets: "The Tickets backend contract has not yet been connected.",
+            leads: "The Leads backend contract has not yet been connected.",
+            calls: "The Calls backend contract has not yet been connected.",
+        },
+        apiLogText: "",
         activeTab: "crm",
         loading: false,
         error: "",
@@ -139,6 +157,15 @@ window.crmManager = function () {
             this.activeTab = tab;
             this.selectedUserIds = [];
             await this.loadTab(tab);
+        },
+
+        async selectManagerTab(tab) {
+            this.mainTab = tab;
+            if (tab === "users") {
+                await this.loadTab(this.activeTab);
+            } else if (tab === "apilog") {
+                this.apiLogText = "API Log capture is available in Runner diagnostics; upstream CRM/Webex transport integration is pending.";
+            }
         },
 
         userName(user) {
