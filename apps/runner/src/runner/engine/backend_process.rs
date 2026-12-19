@@ -80,8 +80,10 @@ pub async fn run_backend_process(
     // Keep them attached to Runner through stdio while preventing extra Windows console windows.
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        std::os::windows::process::CommandExt::creation_flags(
+            command.as_std_mut(),
+            0x0800_0000,
+        ); // CREATE_NO_WINDOW
     }
 
     let mut child = command.spawn().map_err(|_| {
