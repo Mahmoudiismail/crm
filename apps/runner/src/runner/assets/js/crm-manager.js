@@ -23,6 +23,9 @@ window.crmManager = function () {
         loading: false,
         error: "",
         crmUsers: [],
+        assignmentRules: [],
+        ruleDetail: null,
+        facebookForms: [],
         ticketRecords: [],
         leadRecords: [],
         recordFilter: "",
@@ -104,6 +107,12 @@ window.crmManager = function () {
                     this.crmUsers = Array.isArray(data.users) ? data.users : [];
                 } else if (tab === "tickets" || tab === "leads") {
                     await this.loadRecordTab(tab);
+                } else if (tab === "rules") {
+                    const rows = await this.loadJson("/api/crm/assignment-rules");
+                    this.assignmentRules = Array.isArray(rows) ? rows : [];
+                } else if (tab === "forms") {
+                    const rows = await this.loadJson("/api/crm/facebook/forms");
+                    this.facebookForms = Array.isArray(rows) ? rows : [];
                 } else if (tab === "webex") {
                     const inventory = await this.loadJson("/api/wxcc/inventory");
                     this.wxccUsers = Array.isArray(inventory.users) ? inventory.users : [];
@@ -227,9 +236,39 @@ window.crmManager = function () {
             } else if (tab === "tickets" || tab === "leads") {
                 this.recordFilter = "";
                 await this.loadTab(tab);
+            } else if (tab === "rules" || tab === "forms") {
+                await this.loadTab(tab);
             } else if (tab === "apilog") {
                 this.apiLogText = "API Log capture is available in Runner diagnostics; upstream CRM/Webex transport integration is pending.";
             }
+        },
+
+        async openRuleDetails(rule) {
+            if (!rule?.id) return;
+            this.ruleDetail = await this.loadJson("/api/crm/assignment-rules/" + encodeURIComponent(rule.id));
+        },
+
+        async saveAssignmentRule(payload) {
+            const result = await this.sendMutation("/api/crm/assignment-rules", payload);
+            await this.loadTab("rules", true);
+            return result;
+        },
+
+        async updateAssignmentRuleRoutes(rule, routes) {
+            await this.sendMutation("/api/crm/assignment-rules/" + encodeURIComponent(rule.id), { routes }, "PUT");
+            await this.loadTab("rules", true);
+            this.ruleDetail = null;
+        },
+
+        async toggleFacebookForm(form) {
+            const nextEnabled = !Boolean(form.is_enabled);
+            await this.sendMutation("/api/crm/facebook/forms/" + encodeURIComponent(form.form_id) + "/toggle-enabled", { is_enabled: nextEnabled }, "PATCH");
+            form.is_enabled = nextEnabled;
+        },
+
+        async saveFacebookFormBranch(form) {
+            await this.sendMutation("/api/crm/facebook/forms/" + encodeURIComponent(form.form_id) + "/branch", { branch_id: form._branchDraft || null }, "PATCH");
+            form.branch_id = form._branchDraft || null;
         },
 
         userName(user) {
@@ -522,9 +561,9 @@ window.crmManager = function () {
             this.editOpen = true;
         },
 
-        async sendMutation(path, payload) {
+        async sendMutation(path, payload, method = "POST") {
             const response = await fetch(path, {
-                method: "POST",
+                method,
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
             });
