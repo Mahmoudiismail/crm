@@ -104,7 +104,28 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                 }
             }
         }
-        "crm-users-list" | "crm-tickets-list" | "crm-leads-list" => ProcessResponse::failure(
+        "crm-calls-report"
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
+        {
+            match fetch_crm_calls_report(config_arg).await {
+                Ok(files) => ProcessResponse::success(
+                    request.request_id,
+                    serde_json::json!({"count": files.len(), "files": files}),
+                ),
+                Err(error) => {
+                    tracing::error!("CRM Calls report operation failed: {:#}", error);
+                    ProcessResponse::failure(
+                        request.request_id,
+                        "operation_failed",
+                        "CRM Calls report download failed",
+                    )
+                }
+            }
+        }
+        "crm-users-list" | "crm-tickets-list" | "crm-leads-list" | "crm-calls-report" => ProcessResponse::failure(
             request.request_id,
             "invalid_payload",
             "CRM list operations do not accept payload fields",
@@ -181,6 +202,69 @@ async fn fetch_crm_records(
     refreshed_config.save(&config_path_str)?;
     Ok(records)
 }
+async fn fetch_crm_calls_report(config_arg: Option<&str>) -> Result<Vec<String>> {
+    let exe_dir = executable_dir()?;
+    let config_path = resolve_config_path(config_arg, &exe_dir);
+    let config_path_str = config_path.to_string_lossy();
+    let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
+        .context("Failed to load CRM configuration")?;
+    config.validate().context("CRM configuration validation failed")?;
+    if !config.download_csv {
+        anyhow::bail!("CRM download_csv must be enabled to generate a Calls report");
+    }
+
+    let download_dir = match config.custom_download_folder.as_deref().filter(|path| !path.trim().is_empty()) {
+        Some(path) => {
+            let configured = std::path::PathBuf::from(path);
+            if configured.is_absolute() { configured } else { exe_dir.join(configured) }
+        }
+        None => exe_dir.join("Downloads"),
+    };
+    tokio::fs::create_dir_all(&download_dir).await
+        .context("Failed to create CRM report download directory")?;
+
+    let mut builder = reqwest::Client::builder();
+    if config.no_verify_ssl {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
+    let client = builder.build().context("Failed to build CRM HTTP client")?;
+    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false)
+        .await.context("CRM authentication failed")?;
+    config.save(&config_path_str)?;
+
+    let shared_config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
+    crm_app::crm::fetcher::fetch_reports(
+        shared_config.clone(),
+        &client,
+        vec!["calls".to_string()],
+        &download_dir,
+        &[],
+        &[],
+        &[],
+    ).await.context("Failed to fetch the existing CRM Calls report")?;
+
+    let refreshed_config = shared_config.lock().await;
+    refreshed_config.save(&config_path_str)?;
+    drop(refreshed_config);
+
+    let mut files = Vec::new();
+    let mut entries = tokio::fs::read_dir(&download_dir).await
+        .context("Failed to list CRM report download directory")?;
+    while let Some(entry) = entries.next_entry().await? {
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        if file_name.starts_with("call_logs_") && file_name.to_ascii_lowercase().ends_with(".csv") {
+            if entry.file_type().await?.is_file() {
+                files.push(file_name);
+            }
+        }
+    }
+    files.sort();
+    if files.is_empty() {
+        anyhow::bail!("CRM Calls report completed without a downloadable call_logs_*.csv file");
+    }
+    Ok(files)
+}
+
 async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
     let branch_selection = parse_branch_selection(options.branch.as_deref())?;
     let exe_dir = executable_dir()?;
