@@ -1307,54 +1307,67 @@ pub(crate) fn render_crm_manager_page() -> String {
   <div x-show="error" x-text="error" role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
     <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">CRM users</div><div class="mt-1 text-2xl font-semibold" x-text="crmUsers.length"></div></div>
-    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">Webex licenses</div><div class="mt-1 text-2xl font-semibold" x-text="webexLicenses.length"></div></div>
+    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">Webex users</div><div class="mt-1 text-2xl font-semibold" x-text="webexUsers.length"></div></div>
     <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">WxCC agents</div><div class="mt-1 text-2xl font-semibold" x-text="wxccUsers.length"></div></div>
   </div>
 
-  <section class="rounded-lg border border-gray-200 bg-white p-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h3 class="font-semibold text-gray-900">Webex organization resources</h3>
-        <p class="mt-1 text-xs text-gray-500">Read-only catalogs loaded using the currently granted administrator scopes.</p>
-      </div>
-      <span class="text-xs text-gray-500">Locations, Workspaces and Places</span>
-    </div>
-    <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <div class="rounded-md border border-gray-100 p-3">
-        <div class="flex items-center justify-between"><h4 class="text-sm font-semibold">Locations</h4><span class="text-xs text-gray-500" x-text="webexLocations.length"></span></div>
-        <ul class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-gray-600">
-          <template x-for="item in webexLocations" :key="item.id"><li class="flex justify-between gap-2"><span class="truncate" x-text="item.name || item.displayName || item.id"></span><span class="shrink-0 text-gray-400" x-text="item.id"></span></li></template>
-          <li x-show="!loading && webexLocations.length===0" class="text-gray-400">No locations returned.</li>
-        </ul>
-      </div>
-      <div class="rounded-md border border-gray-100 p-3">
-        <div class="flex items-center justify-between"><h4 class="text-sm font-semibold">Workspaces</h4><span class="text-xs text-gray-500" x-text="webexWorkspaces.length"></span></div>
-        <ul class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-gray-600">
-          <template x-for="item in webexWorkspaces" :key="item.id"><li class="flex justify-between gap-2"><span class="truncate" x-text="item.displayName || item.name || item.id"></span><span class="shrink-0 text-gray-400" x-text="item.id"></span></li></template>
-          <li x-show="!loading && webexWorkspaces.length===0" class="text-gray-400">No workspaces returned.</li>
-        </ul>
-      </div>
-      <div class="rounded-md border border-gray-100 p-3">
-        <div class="flex items-center justify-between"><h4 class="text-sm font-semibold">Places</h4><span class="text-xs text-gray-500" x-text="webexPlaces.length"></span></div>
-        <ul class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-gray-600">
-          <template x-for="item in webexPlaces" :key="item.id"><li class="flex justify-between gap-2"><span class="truncate" x-text="item.displayName || item.name || item.id"></span><span class="shrink-0 text-gray-400" x-text="item.id"></span></li></template>
-          <li x-show="!loading && webexPlaces.length===0" class="text-gray-400">No places returned.</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <div class="flex flex-wrap gap-2 border-b border-gray-200">
-    <button @click="activeTab='crm';selectedUserIds=[]" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">CRM Users <span class="ml-1 text-xs" x-text="'('+crmUsers.length+')'"></span></button>
-    <button @click="activeTab='webex';selectedUserIds=[]" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">Webex Organization Users <span class="ml-1 text-xs" x-text="'('+webexUsers.length+')'"></span></button>
-    <button @click="activeTab='wxcc';selectedUserIds=[]" :class="activeTab==='wxcc' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">WxCC Agents <span class="ml-1 text-xs" x-text="'('+wxccUsers.length+')'"></span></button>
+  <div class="flex flex-wrap gap-1 border-b border-gray-200" role="tablist" aria-label="CRM Manager sections">
+    <template x-for="tab in managerTabs" :key="tab.id">
+      <button type="button" role="tab" @click="selectManagerTab(tab.id)"
+        :aria-selected="mainTab===tab.id"
+        :class="mainTab===tab.id ? 'border-b-2 border-emerald-600 text-emerald-700 bg-emerald-50' : 'text-gray-500 hover:bg-gray-50'"
+        class="px-3 py-3 text-sm font-semibold whitespace-nowrap">
+        <span x-text="tab.label"></span>
+      </button>
+    </template>
   </div>
 
+  <section x-show="mainTab==='rules'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Assignment Rules</h3>
+    <p class="mt-1 text-sm text-gray-500">Create and manage CRM ticket assignment rules.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.rules" x-text="sectionStatus.rules"></div>
+    <div class="mt-4 text-sm text-gray-500">Assignment Rules data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='forms'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Facebook Forms</h3>
+    <p class="mt-1 text-sm text-gray-500">Facebook lead forms, form status, questions, and linked leads.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.forms" x-text="sectionStatus.forms"></div>
+    <div class="mt-4 text-sm text-gray-500">Facebook Forms data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='tickets'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Tickets</h3>
+    <p class="mt-1 text-sm text-gray-500">CRM ticket inventory, filters, assignment, status, and details.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.tickets" x-text="sectionStatus.tickets"></div>
+    <div class="mt-4 text-sm text-gray-500">Tickets data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='leads'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Leads</h3>
+    <p class="mt-1 text-sm text-gray-500">CRM leads, branch/date filters, ownership, and lead details.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.leads" x-text="sectionStatus.leads"></div>
+    <div class="mt-4 text-sm text-gray-500">Leads data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">Calls</h3>
+    <p class="mt-1 text-sm text-gray-500">Call history, queue status, duration, branch, and agent details.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.calls" x-text="sectionStatus.calls"></div>
+    <div class="mt-4 text-sm text-gray-500">Calls data source and operations are awaiting the CRM Manager backend integration.</div>
+  </section>
+  <section x-show="mainTab==='apilog'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <h3 class="text-lg font-semibold text-gray-900">API Log</h3>
+    <p class="mt-1 text-sm text-gray-500">Request and response diagnostics for CRM Manager, CRM, Webex, and WxCC.</p>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">API Log UI restored. Full upstream request/response stream integration is still pending.</div>
+    <pre class="mt-3 max-h-96 overflow-auto rounded bg-gray-950 p-3 text-xs text-gray-100" x-text="apiLogText || 'No API events captured in this session.'"></pre>
+  </section>
+
+  <div x-show="mainTab==='users'" x-cloak>
   <div class="rounded-lg border border-gray-200 bg-white p-4">
+    <div class="mb-4 flex flex-wrap gap-2 border-b border-gray-200" role="tablist" aria-label="User categories">
+      <button type="button" role="tab" @click="selectTab('crm')" :aria-selected="activeTab==='crm'" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-4 py-2 text-sm font-semibold">CRM Users & Agents</button>
+      <button type="button" role="tab" @click="selectTab('webex')" :aria-selected="activeTab==='webex'" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-4 py-2 text-sm font-semibold">WxCC Users & Agents</button>
+    </div>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 class="font-semibold text-gray-900" x-text="tabTitle"></h3>
-        <p class="mt-1 text-xs text-gray-500" x-show="activeTab==='wxcc'">Contact Center agents only; this is not the Webex organization directory.</p>
         <p class="mt-1 text-xs text-amber-700" x-show="activeTab==='crm'">CRM user management is currently read-only. Create, edit, bulk update, activate and deactivate are hidden until a supported CRM API contract is verified; CRM reporting and user inventory remain available.</p>
       </div>
       <input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="w-full max-w-sm rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
@@ -1374,7 +1387,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
             <th class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(user.id || user.userId))" aria-label="Select all visible users"></th>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">License IDs</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='wxcc'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex' || activeTab==='wxcc'">Actions</th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="px-3 py-3" x-show="activeTab==='webex'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
@@ -1384,22 +1397,16 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="user.branch?.name || user.branchName || user.team?.name || user.teamName || '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.active === false ? 'Inactive' : (user.active === true ? 'Active' : (user.accountStatus || '—'))"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="Array.isArray(user.licenses) ? user.licenses.length : '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.siteName || user.teamName || '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='wxcc'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : (user.status || user.agentStatus || '—'))"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.status || user.agentStatus || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.siteName || user.site?.name || user.teamName || user.team?.name || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : '—')"></td>
               <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='webex'">
-                <button type="button" @click="openEdit(user)" class="mr-2 text-emerald-700 hover:underline">Edit</button>
-                <button type="button" @click="openLicenses(user)" class="mr-2 text-indigo-700 hover:underline">Licenses</button>
-                <button type="button" @click="setUserStatus(user, user.active === false)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.active === false ? 'Activate' : 'Deactivate'"></button>
-              </td>
-              <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='wxcc'">
-                <button type="button" @click="openWxccEdit(user)" :disabled="wxccEditLoading" class="mr-2 text-emerald-700 hover:underline disabled:opacity-50">Edit</button>
-                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Deactivate' : 'Activate'"></button>
+                <button type="button" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
+                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button>
               </td>
             </tr>
           </template>
-          <tr x-show="!loading && visibleUsers.length===0"><td colspan="9" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
+          <tr x-show="!loading && visibleUsers.length===0"><td colspan="8" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
         </tbody>
       </table>
     </div>
@@ -1409,6 +1416,8 @@ pub(crate) fn render_crm_manager_page() -> String {
 
 
 
+
+  </div>
 
   <div x-cloak x-show="bulkEditOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="bulkEditOpen=false">
     <section role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl">

@@ -48,7 +48,9 @@ pub async fn route_request(
                 "status": status,
                 "outcome": outcome,
                 "duration_ms": elapsed_ms,
-                "error_code": error_code
+                "error_code": error_code,
+                "request_body": crm_manager_log_payload(&request.body),
+                "response_body": crm_manager_log_payload(body)
             }))
             .await;
         }
@@ -60,7 +62,8 @@ pub async fn route_request(
                 "status": 500,
                 "outcome": "internal_error",
                 "duration_ms": elapsed_ms,
-                "error": "request handler failed"
+                "error": "request handler failed",
+                "request_body": crm_manager_log_payload(&request.body)
             }))
             .await;
         }
@@ -73,6 +76,62 @@ fn is_crm_manager_route(path: &str) -> bool {
         || path.starts_with("/api/crm/")
         || path.starts_with("/api/webex/")
         || path.starts_with("/api/wxcc/")
+}
+
+const CRM_MANAGER_LOG_BODY_LIMIT: usize = 1024 * 1024;
+
+fn crm_manager_log_payload(raw: &str) -> serde_json::Value {
+    let mut value = serde_json::from_str::<serde_json::Value>(raw)
+        .unwrap_or_else(|_| serde_json::Value::String(raw.to_string()));
+    redact_crm_manager_log_value(&mut value);
+    let serialized =
+        serde_json::to_string(&value).unwrap_or_else(|_| "\"[unavailable]\"".to_string());
+    if serialized.len() <= CRM_MANAGER_LOG_BODY_LIMIT {
+        value
+    } else {
+        serde_json::json!({
+            "truncated": true,
+            "original_serialized_bytes": serialized.len(),
+            "preview": serialized.chars().take(CRM_MANAGER_LOG_BODY_LIMIT / 2).collect::<String>()
+        })
+    }
+}
+
+fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(object) => {
+            for (key, child) in object.iter_mut() {
+                let normalized = key.to_ascii_lowercase().replace(['-', '_'], "");
+                if [
+                    "authorization",
+                    "accesstoken",
+                    "refreshtoken",
+                    "idtoken",
+                    "token",
+                    "password",
+                    "clientsecret",
+                    "apikey",
+                    "cookie",
+                    "setcookie",
+                    "secret",
+                    "credential",
+                ]
+                .iter()
+                .any(|needle| normalized.contains(needle))
+                {
+                    *child = serde_json::Value::String("[REDACTED]".to_string());
+                } else {
+                    redact_crm_manager_log_value(child);
+                }
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                redact_crm_manager_log_value(item);
+            }
+        }
+        _ => {}
+    }
 }
 
 pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
@@ -466,7 +525,25 @@ async fn route_request_inner(
 
 #[cfg(test)]
 mod crm_manager_logging_tests {
-    use super::is_crm_manager_route;
+    use super::{crm_manager_log_payload, is_crm_manager_route};
+
+    #[test]
+    fn crm_manager_request_response_log_redacts_secrets_and_preserves_diagnostic_data() {
+        let payload = crm_manager_log_payload(
+            r#"{"user":{"email":"agent@example.com"},"access_token":"secret","status":"ok"}"#,
+        );
+        assert_eq!(payload["user"]["email"], "agent@example.com");
+        assert_eq!(payload["access_token"], "[REDACTED]");
+        assert_eq!(payload["status"], "ok");
+    }
+
+    #[test]
+    fn crm_manager_request_response_log_caps_large_payloads() {
+        let raw = format!(r#"{{"data":"{}"}}"#, "x".repeat(1_100_000));
+        let payload = crm_manager_log_payload(&raw);
+        assert_eq!(payload["truncated"], true);
+        assert!(payload["original_serialized_bytes"].as_u64().unwrap() > 1_048_576);
+    }
 
     #[test]
     fn crm_manager_api_routes_are_logged_without_capturing_other_runner_routes() {

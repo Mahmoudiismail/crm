@@ -1192,10 +1192,11 @@ pub(crate) async fn handle_api_crm_users(
         }))
         .await;
     } else {
-        let result_count = response
-            .data
-            .as_ref()
-            .and_then(|data| data.as_array().map(|items| items.len()));
+        let result_count = response.data.as_ref().and_then(|data| {
+            data.as_array()
+                .or_else(|| data.get("users").and_then(serde_json::Value::as_array))
+                .map(Vec::len)
+        });
         super::routes::write_crm_manager_log(serde_json::json!({
             "event": "backend_operation_completed",
             "operation": operation,

@@ -76,6 +76,14 @@ pub async fn run_backend_process(
         .stderr(Stdio::piped())
         .kill_on_drop(true);
 
+    // Backend helpers are protocol-driven background workers, not interactive consoles.
+    // Keep them attached to Runner through stdio while preventing extra Windows console windows.
+    #[cfg(windows)]
+    {
+        std::os::windows::process::CommandExt::creation_flags(command.as_std_mut(), 0x0800_0000);
+        // CREATE_NO_WINDOW
+    }
+
     let mut child = command.spawn().map_err(|_| {
         BackendProcessError::new(
             "process_spawn_failed",

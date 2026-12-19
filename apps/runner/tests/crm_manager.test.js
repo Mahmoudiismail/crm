@@ -1,0 +1,121 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(
+    path.join(__dirname, "../src/runner/assets/js/crm-manager.js"),
+    "utf8",
+);
+
+function createManager() {
+    const calls = [];
+    const responses = {
+        "/api/crm/users": { success: true, data: { users: [{ id: "crm-1", email: "crm@example.com" }] } },
+        "/api/webex/users": { success: true, data: { users: [{ id: "webex-1", email: "agent@example.com" }, { id: "webex-2", email: "person@example.com" }] } },
+        "/api/wxcc/inventory": { success: true, data: { users: [{ id: "agent-1", email: "agent@example.com", contactCenterEnabled: true, siteName: "Cairo" }], sites: [], teams: [] } },
+    };
+    const context = {
+        window: { confirm: () => true },
+        fetch: async (url) => {
+            calls.push(url);
+            const body = responses[url];
+            if (!body) throw new Error("Unexpected request: " + url);
+            return { ok: true, json: async () => body };
+        },
+        console,
+        Map,
+        Set,
+        Array,
+        String,
+        Boolean,
+        JSON,
+        Blob: class {},
+        URL: { createObjectURL: () => "", revokeObjectURL: () => {} },
+    };
+    vm.runInNewContext(source, context);
+    return { manager: context.window.crmManager(), calls };
+}
+
+test("CRM Manager opens with only the first CRM users request", async () => {
+    const { manager, calls } = createManager();
+    await manager.init();
+    assert.deepEqual(calls, ["/api/crm/users"]);
+    assert.equal(manager.crmUsers.length, 1);
+    assert.equal(manager.webexUsers.length, 0);
+});
+
+test("WxCC subtab loads only WxCC inventory and keeps it separate from CRM users", async () => {
+    const { manager, calls } = createManager();
+    await manager.init();
+    await manager.selectTab("webex");
+    assert.deepEqual(calls, [
+        "/api/crm/users",
+        "/api/wxcc/inventory",
+    ]);
+    assert.equal(manager.crmUsers.length, 1);
+    assert.equal(manager.wxccUsers.length, 1);
+    assert.equal(manager.webexUsers.length, 0);
+    assert.equal(manager.wxccUsers[0].id, "agent-1");
+});
+
+test("returning to a loaded tab reuses cached data until explicit refresh", async () => {
+    const { manager, calls } = createManager();
+    await manager.init();
+    await manager.selectTab("webex");
+    await manager.selectTab("crm");
+    await manager.selectTab("webex");
+    assert.equal(calls.length, 2);
+    await manager.refresh();
+    assert.equal(calls.length, 3);
+});
+
+test("CRM Manager template removes the unused resources panel and duplicate WxCC tab", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    assert.doesNotMatch(template, /Webex organization resources/i);
+    assert.doesNotMatch(template, /activeTab='wxcc'/);
+    assert.match(template, /Webex Users/);
+    assert.match(template, /user\.isWxccAgent/);
+});
+
+test("CRM Manager restores all seven stable-v6 tabs in the agreed order", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    const script = fs.readFileSync(
+        path.join(__dirname, "../src/runner/assets/js/crm-manager.js"),
+        "utf8",
+    );
+    const expected = [
+        "Assignment Rules",
+        "Facebook Forms",
+        "Tickets",
+        "Leads",
+        "Calls",
+        "Users & Agents",
+        "API Log",
+    ];
+    const positions = expected.map((label) => script.indexOf('label: "' + label + '"'));
+    assert.ok(positions.every((position) => position >= 0));
+    assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+    for (const id of ["rules", "forms", "tickets", "leads", "calls", "users", "apilog"]) {
+        assert.match(template, new RegExp("mainTab==='" + id + "'"));
+    }
+    assert.match(script, /async selectManagerTab\(tab\)/);
+});
+
+test("Users & Agents contains separate CRM and WxCC subtabs", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    assert.match(template, /CRM Users & Agents/);
+    assert.match(template, /WxCC Users & Agents/);
+    assert.match(template, /selectTab\('crm'\)/);
+    assert.match(template, /selectTab\('webex'\)/);
+});
