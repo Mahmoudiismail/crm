@@ -81,8 +81,9 @@ jobs:
           python-version: '3.x'
 
       # One cache is restored once and saved once for the complete sequential job.
-      # The commit-specific key allows every new run to save an updated target tree;
-      # restore-keys reuses the newest cache for the same OS/toolchain/lockfile.
+      # PR runs use a PR-specific key; push and manual runs use the selected branch key.
+      # GitHub also enforces cache ref scopes, so PR and branch caches remain isolated.
+      # The commit-specific suffix lets each run save an updated target tree.
       - name: Restore shared Rust cache
         id: rust-cache
         uses: actions/cache/restore@v6.1.0
@@ -90,9 +91,9 @@ jobs:
           path: |
             ~/.cargo
             target
-          key: rust-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          key: rust-${{ runner.os }}-${{ runner.arch }}-stable-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('branch-{0}', github.ref_name) }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
-            rust-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('**/Cargo.lock') }}-
+            rust-${{ runner.os }}-${{ runner.arch }}-stable-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('branch-{0}', github.ref_name) }}-${{ hashFiles('**/Cargo.lock') }}-
 
       - name: Format entire workspace
         shell: pwsh
@@ -251,4 +252,4 @@ jobs:
           path: |
             ~/.cargo
             target
-          key: rust-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          key: rust-${{ runner.os }}-${{ runner.arch }}-stable-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('branch-{0}', github.ref_name) }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
