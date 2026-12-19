@@ -1363,6 +1363,7 @@ pub(crate) fn render_crm_manager_page() -> String {
       <label class="text-xs font-medium text-gray-600">To date<input type="date" x-model="recordFilters[mainTab].to_date" @change="reloadRecords(mainTab)" class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 text-sm"></label>
       <label class="text-xs font-medium text-gray-600">Branch IDs (comma-separated)<input type="text" x-model="recordFilters[mainTab].branch_ids" @change="reloadRecords(mainTab)" placeholder="All branches" class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 text-sm"></label>
       <label x-show="mainTab!=='calls'" class="text-xs font-medium text-gray-600">Status IDs (comma-separated)<input type="text" x-model="recordFilters[mainTab].status_ids" @change="reloadRecords(mainTab)" class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 text-sm"></label>
+      <label x-show="mainTab==='calls'" class="text-xs font-medium text-gray-600">Call statuses (open, closed)<input type="text" x-model="recordFilters.calls.statuses" @change="reloadRecords('calls')" placeholder="open,closed" class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 text-sm"></label>
     </div>
     <div x-show="recordLoading[mainTab]" class="mt-4 text-sm text-gray-500">Loading CRM records…</div>
     <div x-show="error" x-text="error" role="alert" class="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
