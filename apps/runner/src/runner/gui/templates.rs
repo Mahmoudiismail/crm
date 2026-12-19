@@ -1334,8 +1334,13 @@ pub(crate) fn render_crm_manager_page() -> String {
   </section>
   <section x-show="mainTab==='tickets' || mainTab==='leads'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 class="text-lg font-semibold text-gray-900" x-text="mainTab==='tickets' ? 'Tickets' : 'Leads'"></h3><p class="mt-1 text-sm text-gray-500">Live records from the existing CRM GUI JSON endpoints, fetched through CRM.exe.</p></div>
-      <div class="flex items-center gap-3"><span class="text-xs text-gray-500" x-text="visibleRecords.length + ' records'"></span><input type="search" x-model="recordFilter" placeholder="Filter records" class="w-56 rounded-md border border-gray-300 px-3 py-2 text-sm"></div>
+      <div><h3 class="text-lg font-semibold text-gray-900" x-text="mainTab==='tickets' ? 'Tickets' : 'Leads'"></h3><p class="mt-1 text-sm text-gray-500">Complete V6-style inventory: status-based internal pagination with date and branch filters.</p></div>
+      <div class="flex items-center gap-3"><span class="text-xs text-gray-500" x-text="visibleRecords.length + ' records'"></span><input type="search" x-model="recordFilter" placeholder="Filter loaded records" class="w-56 rounded-md border border-gray-300 px-3 py-2 text-sm"></div>
+    </div>
+    <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+      <label class="text-xs font-medium text-gray-600">From date<input type="date" x-model="recordFilters[mainTab].from_date" @change="reloadRecords(mainTab)" class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 text-sm"></label>
+      <label class="text-xs font-medium text-gray-600">To date<input type="date" x-model="recordFilters[mainTab].to_date" @change="reloadRecords(mainTab)" class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 text-sm"></label>
+      <label class="text-xs font-medium text-gray-600">Branch IDs (comma-separated)<input type="text" x-model="recordFilters[mainTab].branch_ids" @change="reloadRecords(mainTab)" placeholder="All branches" class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 text-sm"></label>
     </div>
     <div x-show="loading" class="mt-4 text-sm text-gray-500">Loading CRM records…</div>
     <div x-show="error" x-text="error" role="alert" class="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
