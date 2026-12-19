@@ -1263,6 +1263,40 @@ pub(crate) async fn handle_api_crm_users(
     ))
 }
 
+pub(crate) async fn handle_api_crm_logs(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    let mut paths = Vec::new();
+    if let Ok(directory) = crm_tool::utils::executable_dir() {
+        paths.push(("runner", directory.join("logs").join("crm_manager.log")));
+    }
+    if let Ok(config) = load_runner_config(handle).await {
+        if let Some(app) = config.registered_apps.iter().find(|app| is_crm_backend_app(app)) {
+            let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+            if let Some(directory) = executable.parent() {
+                paths.push(("crm", directory.join("logs").join("crm_api.log")));
+            }
+        }
+    }
+    let mut events = Vec::new();
+    for (source, path) in paths {
+        let Ok(contents) = tokio::fs::read_to_string(path).await else { continue; };
+        for line in contents.lines().rev().take(500) {
+            let Ok(mut event) = serde_json::from_str::<serde_json::Value>(line) else { continue; };
+            if let Some(object) = event.as_object_mut() {
+                object.remove("request_body");
+                object.remove("response_body");
+                object.insert("source".to_string(), serde_json::Value::String(source.to_string()));
+            }
+            super::routes::redact_crm_manager_log_value(&mut event);
+            events.push(event);
+        }
+    }
+    events.reverse();
+    if events.len() > 500 { events.drain(..events.len() - 500); }
+    Ok((200, "application/json", serde_json::json!({"success": true, "data": events}).to_string()))
+}
+
 pub(crate) async fn handle_api_crm_records(
     handle: &RunnerHandle,
     record_type: &str,
