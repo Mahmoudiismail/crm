@@ -1314,7 +1314,6 @@ pub(crate) fn render_crm_manager_page() -> String {
   <div class="flex flex-wrap gap-2 border-b border-gray-200">
     <button @click="selectTab('crm')" :class="activeTab==='crm' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">CRM Users <span class="ml-1 text-xs" x-text="'('+crmUsers.length+')'"></span></button>
     <button @click="selectTab('webex')" :class="activeTab==='webex' ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-gray-500'" class="px-3 py-3 text-sm font-medium">Webex Users <span class="ml-1 text-xs" x-text="'('+webexUsers.length+')'"></span></button>
-    <button  
   </div>
 
   <div class="rounded-lg border border-gray-200 bg-white p-4">
@@ -1357,11 +1356,13 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='webex'">
                 <button type="button" @click="openEdit(user)" class="mr-2 text-emerald-700 hover:underline">Edit</button>
                 <button type="button" @click="openLicenses(user)" class="mr-2 text-indigo-700 hover:underline">Licenses</button>
+                <button type="button" x-show="user.isWxccAgent" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
+                <button type="button" x-show="user.isWxccAgent" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="mr-2 text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button>
                 <button type="button" @click="setUserStatus(user, user.active === false)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.active === false ? 'Activate' : 'Deactivate'"></button>
               </td>
             </tr>
           </template>
-          <tr x-show="!loading && visibleUsers.length===0"><td colspan="9" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
+          <tr x-show="!loading && visibleUsers.length===0"><td colspan="8" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
         </tbody>
       </table>
     </div>
