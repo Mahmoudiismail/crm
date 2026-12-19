@@ -576,6 +576,108 @@ pub async fn list_crm_records_with_filters(
         &status_ids, record_type == "tickets", &branch_ids,
     ).await.with_context(|| format!("Failed to fetch CRM {} records", record_type))
 }
+const FACEBOOK_FORMS_PATH: &str = "/social-media-dsfhj/vault/v1/facebook/dsfhj/profile-page/forms/100996132720964/4158082397852028";
+
+fn validate_crm_api_id(id: &str) -> Result<()> {
+    if id.is_empty() || id.len() > 128 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        anyhow::bail!("Invalid CRM resource ID");
+    }
+    Ok(())
+}
+
+async fn send_gui_json(
+    client: &reqwest::Client,
+    context: &GuiFetchContext,
+    path: &str,
+    method: reqwest::Method,
+    payload: Option<&Value>,
+    social: bool,
+) -> Result<Value> {
+    let (base_url, account_id, application_id, timezone) = {
+        let cfg = context.config.lock().await;
+        (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone())
+    };
+    let url = format!("{}{}", base_url.trim_end_matches('/'), if path.starts_with('/') { path.to_string() } else { format!("/{}", path) });
+    let mut token = context.token().await;
+    for attempt in 0..2 {
+        let mut request = client.request(method.clone(), &url)
+            .header("account_id", &account_id)
+            .header("app-timezone-plus-minutes", &timezone)
+            .header("application_id", &application_id)
+            .header("auth-type", "cognito")
+            .bearer_auth(&token)
+            .header("content-type", "application/json")
+            .header("accept", "*/*");
+        if social { request = request.header("social_token", "null"); }
+        if let Some(body) = payload { request = request.json(body); }
+        let response = request.send().await.context("CRM GUI API request failed")?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED && attempt == 0 {
+            token = context.refresh_token(client, &token).await?;
+            continue;
+        }
+        let status = response.status();
+        let body = response.text().await.context("Failed to read CRM GUI API response")?;
+        if !status.is_success() { anyhow::bail!("CRM GUI API returned HTTP {}", status); }
+        return serde_json::from_str(&body).context("CRM GUI API returned invalid JSON");
+    }
+    anyhow::bail!("CRM GUI API authentication retry was exhausted")
+}
+
+/// V6 Assignment Rules inventory, preserving the original 200-row offset/limit pagination.
+pub async fn list_crm_assignment_rules(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client) -> Result<Vec<Value>> {
+    let context = GuiFetchContext { config };
+    let (base_url, account_id, application_id, timezone) = {
+        let cfg = context.config.lock().await;
+        (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone())
+    };
+    let mut rules = fetch_all_pages(client, &context, &base_url, &account_id, &application_id, &timezone,
+        "assignment-rule-groups", 200, Vec::new()).await?;
+    rules.sort_by_key(|rule| rule.get("group_order").and_then(Value::as_i64).unwrap_or(0));
+    Ok(rules)
+}
+
+pub async fn get_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, id: &str) -> Result<Value> {
+    validate_crm_api_id(id)?;
+    let context = GuiFetchContext { config };
+    send_gui_json(client, &context, &format!("/assignment-rule-groups/{}", id), reqwest::Method::GET, None, false).await
+}
+
+pub async fn create_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, payload: &Value) -> Result<Value> {
+    let context = GuiFetchContext { config };
+    send_gui_json(client, &context, "/assignment-rule-groups", reqwest::Method::POST, Some(payload), false).await
+}
+
+pub async fn update_crm_assignment_rule(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, id: &str, routes: &Value) -> Result<Value> {
+    validate_crm_api_id(id)?;
+    let context = GuiFetchContext { config };
+    send_gui_json(client, &context, &format!("/assignment-rule-groups/{}", id), reqwest::Method::PUT, Some(routes), false).await
+}
+
+/// V6 Facebook Forms profile/page lookup and its two PATCH mutations.
+pub async fn list_crm_facebook_forms(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client) -> Result<Value> {
+    let context = GuiFetchContext { config };
+    let response = send_gui_json(client, &context, FACEBOOK_FORMS_PATH, reqwest::Method::GET, None, true).await?;
+    response.get("data").and_then(Value::as_array).cloned()
+        .map(Value::Array).context("Facebook Forms response is missing data[]")
+}
+
+pub async fn toggle_crm_facebook_form(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, form_id: &str, enabled: bool) -> Result<Value> {
+    validate_crm_api_id(form_id)?;
+    let context = GuiFetchContext { config };
+    let payload = serde_json::json!({"is_enabled": enabled});
+    send_gui_json(client, &context, &format!("/social-media-dsfhj/vault/v1/facebook/dsfhj/form/{}/toggle-enabled", form_id),
+        reqwest::Method::PATCH, Some(&payload), true).await
+}
+
+pub async fn set_crm_facebook_form_branch(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, form_id: &str, branch_id: Option<&str>) -> Result<Value> {
+    validate_crm_api_id(form_id)?;
+    if let Some(id) = branch_id { validate_crm_api_id(id)?; }
+    let context = GuiFetchContext { config };
+    let payload = serde_json::json!({"branch_id": branch_id});
+    send_gui_json(client, &context, &format!("/social-media-dsfhj/vault/v1/facebook/dsfhj/form/{}/branch", form_id),
+        reqwest::Method::PATCH, Some(&payload), true).await
+}
+
 pub async fn fetch_reports(
     config: Arc<Mutex<AppConfig>>,
     client: &reqwest::Client,
