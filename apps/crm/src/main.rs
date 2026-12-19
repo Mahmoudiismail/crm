@@ -53,37 +53,21 @@ async fn main() -> Result<()> {
 async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
     let request = read_request(std::io::stdin().lock())?;
     let response = match request.operation.as_str() {
-        "crm-users-list"
-            if request
-                .payload
-                .as_object()
-                .is_some_and(|payload| payload.is_empty()) =>
-        {
+        "crm-users-list" if request.payload.as_object().is_some_and(|payload| payload.is_empty()) => {
             match fetch_crm_users(config_arg).await {
-                Ok(users) => ProcessResponse::success(
-                    request.request_id,
-                    serde_json::json!({"count": users.len(), "users": users}),
-                ),
-                Err(error) => {
-                    tracing::error!("CRM user inventory operation failed: {:#}", error);
-                    ProcessResponse::failure(
-                        request.request_id,
-                        "operation_failed",
-                        "CRM user inventory operation failed",
-                    )
-                }
+                Ok(users) => ProcessResponse::success(request.request_id, serde_json::json!({"count": users.len(), "users": users})),
+                Err(error) => { tracing::error!("CRM user inventory operation failed: {:#}", error); ProcessResponse::failure(request.request_id, "operation_failed", "CRM user inventory operation failed") }
             }
         }
-        "crm-users-list" => ProcessResponse::failure(
-            request.request_id,
-            "invalid_payload",
-            "crm-users-list does not accept payload fields",
-        ),
-        _ => ProcessResponse::failure(
-            request.request_id,
-            "unsupported_operation",
-            "The requested CRM process operation is not supported",
-        ),
+        "crm-tickets-list" | "crm-leads-list" if request.payload.as_object().is_some_and(|payload| payload.is_empty()) => {
+            let record_type = if request.operation == "crm-tickets-list" { "tickets" } else { "leads" };
+            match fetch_crm_records(config_arg, record_type).await {
+                Ok(records) => ProcessResponse::success(request.request_id, serde_json::json!({"count": records.len(), "records": records})),
+                Err(error) => { tracing::error!("CRM {} inventory operation failed: {:#}", record_type, error); ProcessResponse::failure(request.request_id, "operation_failed", "CRM record listing operation failed") }
+            }
+        }
+        "crm-users-list" | "crm-tickets-list" | "crm-leads-list" => ProcessResponse::failure(request.request_id, "invalid_payload", "CRM list operations do not accept payload fields"),
+        _ => ProcessResponse::failure(request.request_id, "unsupported_operation", "The requested CRM process operation is not supported"),
     };
     write_response(std::io::stdout().lock(), &response)?;
     Ok(())
@@ -119,6 +103,24 @@ async fn fetch_crm_users(config_arg: Option<&str>) -> Result<Vec<serde_json::Val
     Ok(users)
 }
 
+async fn fetch_crm_records(config_arg: Option<&str>, record_type: &str) -> Result<Vec<serde_json::Value>> {
+    let exe_dir = executable_dir()?;
+    let config_path = resolve_config_path(config_arg, &exe_dir);
+    let config_path_str = config_path.to_string_lossy();
+    let mut config = crm_app::crm::config::AppConfig::load(&config_path_str).context("Failed to load CRM configuration")?;
+    config.validate().context("CRM configuration validation failed")?;
+    if !config.gui { anyhow::bail!("CRM GUI API mode must be enabled to list records"); }
+    let mut builder = reqwest::Client::builder();
+    if config.no_verify_ssl { builder = builder.danger_accept_invalid_certs(true); }
+    let client = builder.build().context("Failed to build CRM HTTP client")?;
+    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false).await.context("CRM authentication failed")?;
+    config.save(&config_path_str)?;
+    let shared_config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
+    let records = crm_app::crm::gui_fetcher::list_crm_records(shared_config.clone(), &client, record_type).await?;
+    let refreshed_config = shared_config.lock().await;
+    refreshed_config.save(&config_path_str)?;
+    Ok(records)
+}
 async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
     let branch_selection = parse_branch_selection(options.branch.as_deref())?;
     let exe_dir = executable_dir()?;
