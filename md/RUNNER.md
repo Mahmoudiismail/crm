@@ -144,3 +144,14 @@ The same GUI manifest also exposes an optional multi-select `--branch` list for 
 ## Log build provenance
 
 Runner's top-level log and every per-task log contain a session metadata header with Runner's full embedded Git commit, build timestamp/profile/target, process ID, and per-process session ID. The task header also records task ID and task name. When Runner launches a first-party process plugin, the task log records the target executable name/path and the target's independently probed `--build-info` commit. This keeps Runner's host build identity separate from the child executable's build identity. CRM Manager runs inside Runner and therefore uses Runner's process identity.
+
+
+## CRM Manager data loading and unified Webex users
+
+CRM Manager loads only the CRM Users inventory when the page first opens. Selecting **Webex Users** loads the Webex organization directory and WxCC inventory on demand, then merges WxCC agent attributes into matching Webex users by stable user ID or normalized email. Agent status, site/team details, and Contact Center controls are shown on the unified Webex user row; WxCC agents are not presented as a separate duplicate directory.
+
+Loaded tabs are cached for the current page session. Switching back to an already loaded tab does not issue another inventory request. **Refresh** reloads only the active tab. The Webex license catalog is requested only when the create/provision workflow needs it. The unused Webex organization resources panel and its Locations, Workspaces, and Places requests are removed from the CRM Manager page.
+
+Runner launches protocol-driven backend helper processes without creating extra visible Windows console windows. Standard input/output remain piped to Runner, so the process protocol and diagnostics remain supervised by the parent.
+
+The current CRM process contract exposes read-only CRM Users inventory only. Tickets, Leads, Facebook, and Calls are not yet exposed as CRM Manager data endpoints; the UI must not show fabricated data or placeholder counts for these areas. The exact `crm_manager-stable-v6.html` baseline is not currently present in the repository tree, so pixel-level restoration against that artifact requires the original file to be reattached or committed.
