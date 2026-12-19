@@ -45,6 +45,16 @@ pub async fn run_backend_process(
     request: &ProcessRequest,
     timeout: Duration,
     config_path: Option<&Path>,
+) -> std::result::Result<ProcessResponse, BackendProcessError> {
+    let (_sender, receiver) = tokio::sync::watch::channel(false);
+    run_backend_process_cancellable(executable, request, timeout, config_path, receiver).await
+}
+
+pub async fn run_backend_process_cancellable(
+    executable: &Path,
+    request: &ProcessRequest,
+    timeout: Duration,
+    config_path: Option<&Path>,
     mut cancellation: tokio::sync::watch::Receiver<bool>,
 ) -> std::result::Result<ProcessResponse, BackendProcessError> {
     request
