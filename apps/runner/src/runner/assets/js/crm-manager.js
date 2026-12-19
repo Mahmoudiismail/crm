@@ -26,6 +26,7 @@ window.crmManager = function () {
         ticketRecords: [],
         leadRecords: [],
         recordFilter: "",
+        callsReportFile: "",
         webexUsers: [],
         wxccUsers: [],
         wxccSites: [],
@@ -119,6 +120,31 @@ window.crmManager = function () {
             }
         },
 
+
+        async generateCallsReport() {
+            this.loading = true;
+            this.error = "";
+            this.callsReportFile = "";
+            try {
+                const response = await fetch("/api/crm/calls/report", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: "{}",
+                    cache: "no-store",
+                });
+                const body = await response.json();
+                if (!response.ok || body.success !== true) {
+                    throw new Error(body?.error?.message || "Calls report generation failed");
+                }
+                const files = Array.isArray(body.data?.files) ? body.data.files : [];
+                if (files.length === 0) throw new Error("CRM did not return a downloadable Calls report");
+                this.callsReportFile = files[files.length - 1];
+            } catch (error) {
+                this.error = error.message || "Could not generate Calls report";
+            } finally {
+                this.loading = false;
+            }
+        },
 
         async loadJson(path) {
             const response = await fetch(path, { cache: "no-store" });
