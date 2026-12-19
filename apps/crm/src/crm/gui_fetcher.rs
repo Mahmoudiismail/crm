@@ -679,6 +679,52 @@ pub async fn set_crm_facebook_form_branch(config: Arc<Mutex<AppConfig>>, client:
         reqwest::Method::PATCH, Some(&payload), true).await
 }
 
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CrmCallFilters {
+    #[serde(default)] pub from_date: String,
+    #[serde(default)] pub to_date: String,
+    #[serde(default)] pub branch_ids: Vec<String>,
+    #[serde(default)] pub statuses: Vec<String>,
+}
+
+/// V6 call-log inventory: fetch every page for each selected status and branch.
+pub async fn list_crm_calls(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client, filters: CrmCallFilters) -> Result<Vec<Value>> {
+    let (base_url, account_id, application_id, timezone, config_from, config_to) = {
+        let cfg = config.lock().await;
+        (cfg.base_url.clone(), cfg.account_id.clone(), cfg.application_id.clone(), cfg.app_timezone_plus_minutes.clone(), cfg.from_date.clone(), cfg.to_date.clone())
+    };
+    let context = GuiFetchContext { config };
+    let branches = if filters.branch_ids.is_empty() {
+        Vec::new()
+    } else {
+        let available = load_branch_options_with_context(client, &context).await?;
+        resolve_selected_branch_ids(&available, &filters.branch_ids)?
+    };
+    let statuses = if filters.statuses.is_empty() { vec!["open".to_string(), "closed".to_string()] } else { filters.statuses };
+    if statuses.iter().any(|status| !matches!(status.as_str(), "open" | "closed")) {
+        anyhow::bail!("Unsupported CRM Calls status");
+    }
+    let from_date = if filters.from_date.trim().is_empty() { config_from } else { filters.from_date };
+    let to_date = if filters.to_date.trim().is_empty() { config_to } else { filters.to_date };
+    let branch_targets = if branches.is_empty() { vec![None] } else { branches.iter().map(|id| Some(id.as_str())).collect() };
+    let mut records = Vec::new();
+    let mut seen = HashSet::new();
+    for status in statuses {
+        for branch in &branch_targets {
+            let mut query = vec![("status".to_string(), status.clone())];
+            if !from_date.is_empty() { query.push(("from_date".to_string(), from_date.clone())); }
+            if !to_date.is_empty() { query.push(("to_date".to_string(), to_date.clone())); }
+            if let Some(id) = branch { query.push(("branch_id".to_string(), (*id).to_string())); }
+            let page = fetch_all_pages(client, &context, &base_url, &account_id, &application_id, &timezone,
+                "task/call-log", 10_000, query).await
+                .with_context(|| format!("Failed to fetch CRM Calls status {}", status))?;
+            append_unique_records(&page, &mut records, &mut seen);
+        }
+    }
+    Ok(records)
+}
+
 pub async fn fetch_reports(
     config: Arc<Mutex<AppConfig>>,
     client: &reqwest::Client,
