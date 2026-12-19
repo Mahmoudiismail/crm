@@ -49,110 +49,57 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   RUSTFLAGS: "-Dwarnings"
 
 jobs:
-  detect-packages:
-    name: Detect affected packages
-    runs-on: ubuntu-latest
-    outputs:
-      packages: ${{ steps.detect.outputs.packages }}
-      javascript: ${{ steps.detect.outputs.javascript }}
-      powershell: ${{ steps.detect.outputs.powershell }}
-      runner_javascript: ${{ steps.detect.outputs.runner_javascript }}
-      dependencies: ${{ steps.detect.outputs.dependencies }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - id: detect
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-          PUSH_AFTER_SHA: ${{ github.sha }}
-          BASE_REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch || 'main' }}
-        run: |
-          set -euo pipefail
-
-          if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            BASE_SHA="$PR_BASE_SHA"
-            HEAD_SHA="$PR_HEAD_SHA"
-          elif [[ -n "$PUSH_BEFORE_SHA" && ! "$PUSH_BEFORE_SHA" =~ ^0+$ ]]; then
-            BASE_SHA="$PUSH_BEFORE_SHA"
-            HEAD_SHA="$PUSH_AFTER_SHA"
-          else
-            git fetch origin "$BASE_REF"
-            BASE_SHA="$(git merge-base "origin/$BASE_REF" "$PUSH_AFTER_SHA")"
-            HEAD_SHA="$PUSH_AFTER_SHA"
-          fi
-
-          if [[ -z "$BASE_SHA" || -z "$HEAD_SHA" ]]; then
-            echo "::error::Unable to resolve the exact base/head commits for package detection."
-            exit 1
-          fi
-
-          git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed-files.txt
-          echo "Compared commits: $BASE_SHA...$HEAD_SHA"
-          echo "Changed paths:"
-          cat changed-files.txt
-
-          python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
-          python3 .github/scripts/detect_affected_packages.py changed-files.txt > detection.json
-          PACKAGES="$(python3 -c 'import json; print(json.dumps(json.load(open("detection.json"))["packages"], separators=(",", ":")))' )"
-          JS_CHANGED="$(python3 -c 'import json; print(str(json.load(open("detection.json"))["javascript"]).lower())')"
-          PS_CHANGED="$(python3 -c 'import json; print(str(json.load(open("detection.json"))["powershell"]).lower())')"
-          RUNNER_JS_CHANGED="$(python3 -c 'import json; print(str(json.load(open("detection.json"))["runner_javascript"]).lower())')"
-          DEPENDENCIES_CHANGED="$(python3 -c 'import json; print(str(json.load(open("detection.json"))["dependencies"]).lower())')"
-          printf 'packages=%s\n' "$PACKAGES" >> "$GITHUB_OUTPUT"
-          printf 'javascript=%s\n' "$JS_CHANGED" >> "$GITHUB_OUTPUT"
-          printf 'powershell=%s\n' "$PS_CHANGED" >> "$GITHUB_OUTPUT"
-          printf 'runner_javascript=%s\n' "$RUNNER_JS_CHANGED" >> "$GITHUB_OUTPUT"
-          printf 'dependencies=%s\n' "$DEPENDENCIES_CHANGED" >> "$GITHUB_OUTPUT"
-
-          echo "Package matrix output: $PACKAGES"
-          echo "JavaScript changed: $JS_CHANGED"
-          echo "PowerShell changed: $PS_CHANGED"
-          echo "Runner JavaScript changed: $RUNNER_JS_CHANGED"
-          echo "Dependency files changed: $DEPENDENCIES_CHANGED"
-
-  format:
-    name: Format and Auto-fix
+  ci:
+    name: Format, Validate, Clippy and Test
     runs-on: windows-latest
-    permissions:
-      contents: write
+    timeout-minutes: 120
 
     steps:
-      - name: Checkout PR branch
+      - name: Checkout source
         uses: actions/checkout@v7
         with:
           repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
+          fetch-depth: 0
 
-      - name: Install Rust
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-          components: rustfmt
+          components: rustfmt, clippy
 
-      - name: Refresh Cargo.lock for workspace manifests
-        run: cargo metadata --format-version 1 > $null
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          key: format
-          cache-on-failure: true
+          python-version: '3.x'
 
-      - name: Format Rust files
-        run: cargo fmt
+      # One cache is restored once and saved once for the complete sequential job.
+      # The commit-specific key allows every new run to save an updated target tree;
+      # restore-keys reuses the newest cache for the same OS/toolchain/lockfile.
+      - name: Restore shared Rust cache
+        id: rust-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo
+            target
+          key: rust-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('**/Cargo.lock') }}-
 
-      - name: Commit formatting changes when needed
+      - name: Format entire workspace
+        shell: pwsh
+        run: |
+          cargo fmt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Commit formatting changes when permitted
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: bash
         env:
@@ -169,113 +116,13 @@ jobs:
             echo "Rust files are already formatted."
           fi
 
-      - name: Verify formatting
-        run: cargo fmt -- --check
-
-  clippy:
-    name: Clippy Lints
-    needs: [format, detect-packages]
-    if: needs.detect-packages.outputs.packages != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJson(needs.detect-packages.outputs.packages) }}
-    runs-on: windows-latest
-
-    steps:
-      - name: Checkout formatted source
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
-          persist-credentials: false
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-          components: clippy
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: clippy-${{ matrix.package }}
-          cache-on-failure: true
-
-      - name: Run clippy
-        run: cargo clippy -p ${{ matrix.package }} --all-targets --all-features --locked -- -D warnings
-
-
-
-  test:
-    name: Rust Tests (${{ matrix.package }})
-    needs: [format, clippy, detect-packages]
-    if: needs.detect-packages.outputs.packages != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJson(needs.detect-packages.outputs.packages) }}
-    runs-on: windows-latest
-
-    steps:
-      - name: Checkout formatted source
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
-          persist-credentials: false
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: test-${{ matrix.package }}
-          cache-on-failure: true
-
-      - name: Run package tests
-        run: cargo test -p ${{ matrix.package }} --all-features --locked
-
-      - name: Build affected package in release mode
-        run: cargo build --release -p ${{ matrix.package }} --locked
-
-  javascript-validation:
-    name: JavaScript Validation
-    needs: [detect-packages]
-    if: needs.detect-packages.outputs.javascript == 'true'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
-          persist-credentials: false
-      - name: Check JavaScript syntax
+      - name: Verify workspace formatting
         shell: pwsh
         run: |
-          Get-ChildItem -Path src,apps -Recurse -Filter *.js | ForEach-Object {
-            node --check $_.FullName
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-      - name: Test Runner JavaScript validation
-        if: needs.detect-packages.outputs.runner_javascript == 'true'
-        run: node --test apps/runner/tests/validation.test.js
+          cargo fmt -- --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  powershell-validation:
-    name: PowerShell Validation
-    needs: [detect-packages]
-    if: needs.detect-packages.outputs.powershell == 'true'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
-          persist-credentials: false
-      - name: Check PowerShell syntax
+      - name: Validate PowerShell
         shell: pwsh
         run: |
           $failed = $false
@@ -291,29 +138,116 @@ jobs:
           }
           if ($failed) { exit 1 }
 
-  dependency-audit:
-    name: Dependency Security Audit
-    needs: [detect-packages]
-    if: needs.detect-packages.outputs.dependencies == 'true'
-    runs-on: ubuntu-latest
+      - name: Validate JavaScript
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path src,apps -Recurse -Filter *.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (Test-Path apps/runner/tests/validation.test.js) {
+            node --test apps/runner/tests/validation.test.js
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - name: Detect affected apps
+        id: detect
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          BASE_REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch || 'main' }}
+        run: |
+          if ($env:EVENT_NAME -eq 'pull_request') {
+            $baseSha = $env:PR_BASE_SHA
+          } elseif ($env:PUSH_BEFORE_SHA -and $env:PUSH_BEFORE_SHA -notmatch '^0+$') {
+            $baseSha = $env:PUSH_BEFORE_SHA
+          } else {
+            git fetch origin $env:BASE_REF
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $baseSha = git merge-base "origin/$($env:BASE_REF)" HEAD
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+          if (-not $baseSha) {
+            Write-Error "Unable to resolve the base commit for affected-app detection."
+            exit 1
+          }
+
+          git diff --name-only "$baseSha...HEAD" | Set-Content -Path changed-files.txt -Encoding utf8NoBOM
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          python -m unittest discover -s .github/scripts -p 'test_*.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          python .github/scripts/detect_affected_packages.py changed-files.txt | Set-Content -Path detection.json -Encoding utf8NoBOM
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $detection = Get-Content detection.json -Raw | ConvertFrom-Json
+          $packagesJson = ConvertTo-Json -InputObject @($detection.packages) -Compress
+          "packages=$packagesJson" >> $env:GITHUB_OUTPUT
+          "javascript=$($detection.javascript.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "powershell=$($detection.powershell.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "dependencies=$($detection.dependencies.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+          Write-Host "Affected apps: $packagesJson"
+          Write-Host "Dependency files changed: $($detection.dependencies)"
+
+      - name: Audit dependency changes
+        if: steps.detect.outputs.dependencies == 'true'
+        shell: pwsh
+        run: |
+          cargo install cargo-audit --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo install cargo-deny --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo deny check advisories
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Clippy for affected apps
+        if: steps.detect.outputs.packages != '[]'
+        shell: pwsh
+        env:
+          AFFECTED_PACKAGES: ${{ steps.detect.outputs.packages }}
+        run: |
+          $packages = ConvertFrom-Json $env:AFFECTED_PACKAGES
+          foreach ($package in $packages) {
+            Write-Host "::group::Clippy: $package"
+            cargo clippy -p $package --all-targets --all-features --locked -- -D warnings
+            $exitCode = $LASTEXITCODE
+            Write-Host "::endgroup::"
+            if ($exitCode -ne 0) { exit $exitCode }
+          }
+
+      - name: Test and release-build affected apps
+        if: steps.detect.outputs.packages != '[]'
+        shell: pwsh
+        env:
+          AFFECTED_PACKAGES: ${{ steps.detect.outputs.packages }}
+        run: |
+          $packages = ConvertFrom-Json $env:AFFECTED_PACKAGES
+          foreach ($package in $packages) {
+            Write-Host "::group::Tests: $package"
+            cargo test -p $package --all-features --locked
+            $exitCode = $LASTEXITCODE
+            Write-Host "::endgroup::"
+            if ($exitCode -ne 0) { exit $exitCode }
+
+            Write-Host "::group::Release build: $package"
+            cargo build --release -p $package --locked
+            $exitCode = $LASTEXITCODE
+            Write-Host "::endgroup::"
+            if ($exitCode -ne 0) { exit $exitCode }
+          }
+
+      - name: Save shared Rust cache
+        if: always() && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
         with:
-          persist-credentials: false
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
-
-      - name: Audit RustSec advisories
-        run: cargo audit
-
-      - name: Install cargo-deny
-        run: cargo install cargo-deny --locked
-
-      - name: Check configured advisory policy
-        run: cargo deny check advisories
+          path: |
+            ~/.cargo
+            target
+          key: rust-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
