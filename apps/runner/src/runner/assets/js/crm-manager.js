@@ -277,13 +277,15 @@ window.crmManager = function () {
             if (!request?.requestId) return;
             if (!request.cancelPromise) {
                 request.cancelPromise = (async () => {
-                    try {
-                        await fetch("/api/crm/records/cancel", {
-                            method: "POST", headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ request_id: request.requestId }), cache: "no-store",
-                        });
-                    } catch (_) {}
-                })();
+                    const response = await fetch("/api/crm/records/cancel", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ request_id: request.requestId }), cache: "no-store",
+                    });
+                    if (!response.ok) throw new Error("Could not confirm cancellation of the previous CRM query");
+                })().catch((error) => {
+                    request.cancelPromise = null;
+                    throw error;
+                });
             }
             await request.cancelPromise;
         },
