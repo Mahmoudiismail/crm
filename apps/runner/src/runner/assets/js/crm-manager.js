@@ -33,7 +33,7 @@ window.crmManager = function () {
         leadRecords: [],
         callRecords: [],
         recordFilter: "",
-        recordFilters: { tickets: { from_date: "", to_date: "", branch_ids: "f23eb0c9-9c13-4e93-bec4-6f955168a70c,9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08,c7f957ba-108f-49d9-96c1-34ca14effd0c,74dc9ef0-1f76-4373-97a4-eb0b815caf61,27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a,419990fa-49a8-4c95-b2dc-51d337c8fed3", status_ids: "275688a4-df41-4725-ae56-fd2deab9c1c9,f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0,a1405c6e-50eb-4c65-a1ac-d2142c190bb0" }, leads: { from_date: "", to_date: "", branch_ids: "f23eb0c9-9c13-4e93-bec4-6f955168a70c,9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08,c7f957ba-108f-49d9-96c1-34ca14effd0c,74dc9ef0-1f76-4373-97a4-eb0b815caf61,27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a,419990fa-49a8-4c95-b2dc-51d337c8fed3", status_ids: "18475e12-5da6-4680-aa76-6bf94703c0a6,eabeb5a3-b853-40ae-b7b4-927964cc993a" }, calls: { from_date: "", to_date: "", branch_ids: "f23eb0c9-9c13-4e93-bec4-6f955168a70c,9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08,c7f957ba-108f-49d9-96c1-34ca14effd0c,74dc9ef0-1f76-4373-97a4-eb0b815caf61,27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a,419990fa-49a8-4c95-b2dc-51d337c8fed3" } },
+        recordFilters: { tickets: { from_date: "", to_date: "", branch_ids: "f23eb0c9-9c13-4e93-bec4-6f955168a70c,9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08,c7f957ba-108f-49d9-96c1-34ca14effd0c,74dc9ef0-1f76-4373-97a4-eb0b815caf61,27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a,419990fa-49a8-4c95-b2dc-51d337c8fed3", status_ids: "275688a4-df41-4725-ae56-fd2deab9c1c9,f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0,a1405c6e-50eb-4c65-a1ac-d2142c190bb0" }, leads: { from_date: "", to_date: "", branch_ids: "f23eb0c9-9c13-4e93-bec4-6f955168a70c,9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08,c7f957ba-108f-49d9-96c1-34ca14effd0c,74dc9ef0-1f76-4373-97a4-eb0b815caf61,27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a,419990fa-49a8-4c95-b2dc-51d337c8fed3", status_ids: "18475e12-5da6-4680-aa76-6bf94703c0a6,eabeb5a3-b853-40ae-b7b4-927964cc993a" }, calls: { from_date: "", to_date: "", branch_ids: "f23eb0c9-9c13-4e93-bec4-6f955168a70c,9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08,c7f957ba-108f-49d9-96c1-34ca14effd0c,74dc9ef0-1f76-4373-97a4-eb0b815caf61,27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a,419990fa-49a8-4c95-b2dc-51d337c8fed3", statuses: "" } },
         recordRequests: { tickets: null, leads: null, calls: null },
         recordGenerations: { tickets: 0, leads: 0, calls: 0 },
         recordLoading: { tickets: false, leads: false, calls: false },
@@ -120,7 +120,7 @@ window.crmManager = function () {
                     this.masterMenus = menus || this.masterMenus;
                 } else if (tab === "forms") {
                     const rows = await this.loadJson("/api/crm/facebook/forms");
-                    this.facebookForms = Array.isArray(rows) ? rows : [];
+                    this.facebookForms = Array.isArray(rows) ? rows.map((form) => ({ ...form, _branchDraft: form.branch_id || "" })) : [];
                 } else if (tab === "apilog") {
                     const events = await this.loadJson("/api/crm/logs");
                     this.apiLogText = JSON.stringify(Array.isArray(events) ? events : [], null, 2);
@@ -168,6 +168,8 @@ window.crmManager = function () {
             if (branches.length) params.set("branch_ids", branches.join(","));
             const statuses = String(filters.status_ids || "").split(",").map((v) => v.trim()).filter(Boolean);
             if (statuses.length) params.set("status_ids", statuses.join(","));
+            const callStatuses = String(filters.statuses || "").split(",").map((v) => v.trim()).filter(Boolean);
+            if (callStatuses.length) params.set("statuses", callStatuses.join(","));
             try {
                 const data = await this.loadJson("/api/crm/" + tab + "?" + params.toString());
                 if (this.recordGenerations[tab] !== generation) return;
