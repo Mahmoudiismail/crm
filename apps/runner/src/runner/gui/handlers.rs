@@ -1159,19 +1159,11 @@ pub(crate) async fn handle_api_crm_users(
         &request,
         std::time::Duration::from_secs(180),
         config_path.as_deref(),
-        cancel_receiver,
     )
     .await
     {
         Ok(response) => response,
         Err(error) => {
-            if is_record_query {
-                crm_record_cancellations().lock().await.remove(&request_id);
-                crm_record_cancellation_notify().notify_waiters();
-            }
-            if error.code == "backend_cancelled" {
-                return Ok((409, "application/json", serde_json::json!({"success": false, "error": {"code": "backend_cancelled", "message": "CRM query was cancelled"}}).to_string()));
-            }
             let status = if error.code == "backend_timeout" {
                 504
             } else {
@@ -1357,16 +1349,24 @@ async fn handle_api_crm_operation(
         "executable": executable.file_name().and_then(|name| name.to_str()).unwrap_or("crm.exe")
     }))
     .await;
-    let response = match crate::runner::engine::backend_process::run_backend_process(
+    let response = match crate::runner::engine::backend_process::run_backend_process_cancellable(
         &executable,
         &request,
         timeout,
         config_path.as_deref(),
+        cancel_receiver,
     )
     .await
     {
         Ok(response) => response,
         Err(error) => {
+            if is_record_query {
+                crm_record_cancellations().lock().await.remove(&request_id);
+                crm_record_cancellation_notify().notify_one();
+            }
+            if error.code == "backend_cancelled" {
+                return Ok((409, "application/json", serde_json::json!({"success": false, "error": {"code": "backend_cancelled", "message": "CRM query was cancelled"}}).to_string()));
+            }
             let status = if error.code == "backend_timeout" {
                 504
             } else {
