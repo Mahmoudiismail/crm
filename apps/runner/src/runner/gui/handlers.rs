@@ -1400,6 +1400,73 @@ async fn handle_api_crm_operation(
     ))
 }
 
+
+pub(crate) async fn handle_api_crm_calls_download(
+    handle: &RunnerHandle,
+    file_name: &str,
+) -> Result<(u16, &'static str, String)> {
+    let safe_name = std::path::Path::new(file_name);
+    if file_name.trim().is_empty()
+        || safe_name.components().count() != 1
+        || safe_name.file_name().and_then(std::ffi::OsStr::to_str) != Some(file_name)
+    {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "invalid_report_name", "message": "Invalid Calls report filename."}
+        }).to_string()));
+    }
+
+    let cfg = load_runner_config(handle).await?;
+    let Some(app) = cfg.registered_apps.iter().find(|app| is_crm_backend_app(app)) else {
+        return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "crm_backend_not_registered", "message": "Register crm.exe in Runner Applications first."}
+        }).to_string()));
+    };
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let exe_dir = executable.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let config_path = if app.config_path.trim().is_empty() {
+        None
+    } else {
+        Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
+    };
+    let custom_folder = config_path.as_deref()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|value| value.get("custom_download_folder").and_then(serde_json::Value::as_str).map(str::to_owned))
+        .filter(|path| !path.trim().is_empty());
+    let download_dir = match custom_folder {
+        Some(path) => {
+            let configured = std::path::PathBuf::from(path);
+            if configured.is_absolute() { configured } else { exe_dir.join(configured) }
+        }
+        None => exe_dir.join("Downloads"),
+    };
+    let canonical_dir = match tokio::fs::canonicalize(&download_dir).await {
+        Ok(path) => path,
+        Err(_) => return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "report_directory_missing", "message": "CRM report download directory was not found."}
+        }).to_string())),
+    };
+    let candidate = canonical_dir.join(file_name);
+    let canonical_file = match tokio::fs::canonicalize(&candidate).await {
+        Ok(path) if path.parent() == Some(canonical_dir.as_path()) => path,
+        _ => return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "report_not_found", "message": "The requested Calls report was not found."}
+        }).to_string())),
+    };
+    let bytes = tokio::fs::read(&canonical_file).await?;
+    match String::from_utf8(bytes) {
+        Ok(csv) => Ok((200, "text/csv; charset=utf-8", csv)),
+        Err(_) => Ok((415, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "report_encoding_unsupported", "message": "The Calls report is not UTF-8 encoded."}
+        }).to_string())),
+    }
+}
+
 fn is_wxcc_backend_app(app: &RegisteredApp) -> bool {
     let executable_name = std::path::Path::new(&app.executable_path)
         .file_name()
