@@ -1293,7 +1293,10 @@ pub(crate) async fn handle_api_crm_logs(
         }
     }
     events.reverse();
-    if events.len() > 500 { events.drain(..events.len() - 500); }
+    if events.len() > 500 {
+        let excess = events.len() - 500;
+        events.drain(..excess);
+    }
     Ok((200, "application/json", serde_json::json!({"success": true, "data": events}).to_string()))
 }
 
