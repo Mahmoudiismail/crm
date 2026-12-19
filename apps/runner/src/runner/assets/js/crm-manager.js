@@ -29,6 +29,7 @@ window.crmManager = function () {
         recordFilters: { tickets: { from_date: "", to_date: "", branch_ids: "" }, leads: { from_date: "", to_date: "", branch_ids: "" } },
         recordRequests: { tickets: null, leads: null },
         recordGenerations: { tickets: 0, leads: 0 },
+        recordLoading: { tickets: false, leads: false },
         callsReportFiles: [],
         webexUsers: [],
         wxccUsers: [],
@@ -133,6 +134,7 @@ window.crmManager = function () {
 
         async loadRecordTab(tab) {
             const generation = ++this.recordGenerations[tab];
+            this.recordLoading[tab] = true;
             const previous = this.recordRequests[tab];
             if (previous) await this.cancelRecordRequest(tab, previous.requestId);
             if (this.recordGenerations[tab] !== generation) return;
@@ -155,7 +157,10 @@ window.crmManager = function () {
                 if (this.recordGenerations[tab] !== generation || error.message === "CRM query was cancelled") return;
                 throw error;
             } finally {
-                if (this.recordGenerations[tab] === generation) this.recordRequests[tab] = null;
+                if (this.recordGenerations[tab] === generation) {
+                    this.recordRequests[tab] = null;
+                    this.recordLoading[tab] = false;
+                }
             }
         },
 
