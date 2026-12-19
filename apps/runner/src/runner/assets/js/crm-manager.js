@@ -170,9 +170,19 @@ window.crmManager = function () {
         },
 
         async loadRecordTab(tab) {
+            const filters = this.recordFilters[tab];
+            const queryKey = JSON.stringify({
+                from_date: filters.from_date || "",
+                to_date: filters.to_date || "",
+                branch_ids: [...(filters.branch_ids || [])].sort(),
+                status_ids: [...(filters.status_ids || [])].sort(),
+                statuses: [...(filters.statuses || [])].sort(),
+            });
+            const active = this.recordRequests[tab];
+            if (active && active.queryKey === queryKey) return;
             const generation = ++this.recordGenerations[tab];
             this.recordLoading[tab] = true;
-            const previous = this.recordRequests[tab];
+            const previous = active;
             try {
                 if (previous) await this.cancelRecordRequest(tab, previous.requestId);
                 if (this.recordGenerations[tab] !== generation) return;
@@ -180,7 +190,7 @@ window.crmManager = function () {
                 if (this.recordGenerations[tab] !== generation) return;
                 const requestId = "crm-" + tab + "-" + generation + "-" + Date.now();
                 this.recordRequests[tab] = { requestId, generation };
-                const filters = this.recordFilters[tab];
+                this.recordRequests[tab] = { requestId, generation, queryKey };
                 const params = new URLSearchParams({ request_id: requestId });
                 if (filters.from_date) params.set("from_date", filters.from_date);
                 if (filters.to_date) params.set("to_date", filters.to_date);
