@@ -99,7 +99,7 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                 Err(_) => ProcessResponse::failure(request.request_id, "invalid_payload", "CRM Calls filters are invalid"),
             }
         }
-        "crm-assignment-rules-list" | "crm-assignment-rule-get" | "crm-assignment-rule-create" | "crm-assignment-rule-update"
+        "crm-master-menus-list" | "crm-assignment-rules-list" | "crm-assignment-rule-get" | "crm-assignment-rule-create" | "crm-assignment-rule-update"
         | "crm-facebook-forms-list" | "crm-facebook-form-toggle" | "crm-facebook-form-branch" => {
             match fetch_crm_auxiliary_operation(config_arg, request.operation.as_str(), &request.payload).await {
                 Ok(data) => ProcessResponse::success(request.request_id, data),
@@ -252,6 +252,10 @@ async fn fetch_crm_auxiliary_operation(
     config.save(&config_path_str)?;
     let shared = std::sync::Arc::new(tokio::sync::Mutex::new(config));
     let result = match operation {
+        "crm-master-menus-list" => {
+            if !payload.as_object().is_some_and(|o| o.is_empty()) { anyhow::bail!("Master menu lookup does not accept filters"); }
+            crm_app::crm::gui_fetcher::list_crm_master_menus(shared.clone(), &client).await?
+        }
         "crm-assignment-rules-list" => {
             if !payload.as_object().is_some_and(|o| o.is_empty()) { anyhow::bail!("Assignment Rules list does not accept filters"); }
             serde_json::Value::Array(crm_app::crm::gui_fetcher::list_crm_assignment_rules(shared.clone(), &client).await?)
