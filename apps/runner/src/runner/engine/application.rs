@@ -269,6 +269,7 @@ async fn discover_date_args(
 
     let executable = resolve_executable(&app.executable_path);
     let mut command = tokio::process::Command::new(executable);
+    crate::runner::engine::process::configure_hidden_console(command.as_std_mut());
     command
         .arg("--manifest")
         .stdout(std::process::Stdio::piped())
@@ -372,6 +373,7 @@ async fn validate_process_plugin_compatibility(
     }
 
     let mut command = tokio::process::Command::new(executable);
+    crate::runner::engine::process::configure_hidden_console(command.as_std_mut());
     command
         .arg("--manifest")
         .stdout(std::process::Stdio::piped())
@@ -412,11 +414,9 @@ pub async fn run_external_app(
         ))
         .await;
     if app.plugin_api_version.is_some() {
-        match tokio::process::Command::new(&resolved_executable)
-            .arg("--build-info")
-            .output()
-            .await
-        {
+        let mut command = tokio::process::Command::new(&resolved_executable);
+        crate::runner::engine::process::configure_hidden_console(command.as_std_mut());
+        match command.arg("--build-info").output().await {
             Ok(output) if output.status.success() => {
                 match serde_json::from_slice::<serde_json::Value>(&output.stdout) {
                     Ok(metadata) => {

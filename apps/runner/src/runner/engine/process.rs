@@ -3,6 +3,18 @@ use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
 
+/// Prevent child processes from opening a separate console window on Windows.
+pub(crate) fn configure_hidden_console(command: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
 
@@ -33,6 +45,7 @@ pub async fn run_process(mut ctx: ProcessContext<'_>) -> Result<()> {
     ctx.cmd.stdout(Stdio::piped());
     ctx.cmd.stderr(Stdio::piped());
     ctx.cmd.kill_on_drop(true);
+    configure_hidden_console(ctx.cmd.as_std_mut());
     #[cfg(unix)]
     ctx.cmd.as_std_mut().process_group(0);
 
@@ -161,11 +174,13 @@ impl Drop for ProcessTreeGuard {
         if let Some(pid) = self.child_pid {
             #[cfg(windows)]
             {
-                let _ = std::process::Command::new("taskkill")
+                let mut command = std::process::Command::new("taskkill");
+                command
                     .args(["/F", "/T", "/PID", &pid.to_string()])
                     .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
+                    .stderr(Stdio::null());
+                configure_hidden_console(&mut command);
+                let _ = command.status();
             }
             #[cfg(unix)]
             {
@@ -183,12 +198,13 @@ async fn terminate_process_tree(child_pid: Option<u32>, child: &mut tokio::proce
     if let Some(pid) = child_pid {
         #[cfg(target_os = "windows")]
         {
-            let _ = tokio::process::Command::new("taskkill")
+            let mut command = tokio::process::Command::new("taskkill");
+            command
                 .args(["/F", "/T", "/PID", &pid.to_string()])
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .await;
+                .stderr(Stdio::null());
+            configure_hidden_console(command.as_std_mut());
+            let _ = command.status().await;
         }
 
         #[cfg(unix)]
