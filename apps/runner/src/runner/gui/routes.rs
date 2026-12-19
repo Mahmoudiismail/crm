@@ -101,7 +101,7 @@ fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(object) => {
             for (key, child) in object.iter_mut() {
-                let normalized = key.to_ascii_lowercase().replace('-', "").replace('_', "");
+                let normalized = key.to_ascii_lowercase().replace(['-', '_'], "");
                 if [
                     "authorization",
                     "accesstoken",
