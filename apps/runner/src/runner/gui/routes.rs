@@ -380,6 +380,9 @@ async fn route_request_inner(
     if request.method == "GET" && route_path == "/api/crm/users" {
         return handle_api_crm_users(handle).await;
     }
+    if request.method == "GET" && route_path == "/api/crm/logs" {
+        return handle_api_crm_logs(handle).await;
+    }
     if request.method == "GET" && route_path == "/api/crm/tickets" {
         return handle_api_crm_records(handle, "tickets", &query).await;
     }
