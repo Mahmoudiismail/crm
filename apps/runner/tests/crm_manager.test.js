@@ -46,6 +46,15 @@ test("CRM Manager opens with only the first CRM users request", async () => {
     assert.equal(manager.webexUsers.length, 0);
 });
 
+test("CRM Manager initialization is invoked only once by Alpine", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    assert.match(template, /x-data="crmManager\\(\\)"/);
+    assert.doesNotMatch(template, /x-init=/);
+});
+
 test("WxCC subtab loads only WxCC inventory and keeps it separate from CRM users", async () => {
     const { manager, calls } = createManager();
     await manager.init();
