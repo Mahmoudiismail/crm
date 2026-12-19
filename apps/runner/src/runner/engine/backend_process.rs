@@ -78,11 +78,7 @@ pub async fn run_backend_process(
 
     // Backend helpers are protocol-driven background workers, not interactive consoles.
     // Keep them attached to Runner through stdio while preventing extra Windows console windows.
-    #[cfg(windows)]
-    {
-        std::os::windows::process::CommandExt::creation_flags(command.as_std_mut(), 0x0800_0000);
-        // CREATE_NO_WINDOW
-    }
+    crate::runner::engine::process::configure_hidden_console(command.as_std_mut());
 
     let mut child = command.spawn().map_err(|_| {
         BackendProcessError::new(
