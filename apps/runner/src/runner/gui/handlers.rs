@@ -1243,6 +1243,21 @@ pub(crate) async fn handle_api_crm_records(
     handle: &RunnerHandle,
     record_type: &str,
 ) -> Result<(u16, &'static str, String)> {
+    let operation = format!("crm-{}-list", record_type);
+    handle_api_crm_operation(handle, &operation, std::time::Duration::from_secs(180)).await
+}
+
+pub(crate) async fn handle_api_crm_calls_report(
+    handle: &RunnerHandle,
+) -> Result<(u16, &'static str, String)> {
+    handle_api_crm_operation(handle, "crm-calls-report", std::time::Duration::from_secs(900)).await
+}
+
+async fn handle_api_crm_operation(
+    handle: &RunnerHandle,
+    operation: &str,
+    timeout: std::time::Duration,
+) -> Result<(u16, &'static str, String)> {
     let cfg = load_runner_config(handle).await?;
     let Some(app) = cfg
         .registered_apps
@@ -1279,22 +1294,21 @@ pub(crate) async fn handle_api_crm_records(
     let request = crm_tool::process_contract::ProcessRequest {
         protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
         request_id,
-        operation: format!("crm-{}-list", record_type),
+        operation: operation.to_string(),
         payload: serde_json::json!({}),
     };
 
-    let operation = format!("crm-{}-list", record_type);
     let operation_started = std::time::Instant::now();
     super::routes::write_crm_manager_log(serde_json::json!({
         "event": "backend_operation_started",
-        "operation": operation.as_str(),
+        "operation": operation,
         "executable": executable.file_name().and_then(|name| name.to_str()).unwrap_or("crm.exe")
     }))
     .await;
     let response = match crate::runner::engine::backend_process::run_backend_process(
         &executable,
         &request,
-        std::time::Duration::from_secs(180),
+        timeout,
         config_path.as_deref(),
     )
     .await
@@ -1342,7 +1356,8 @@ pub(crate) async fn handle_api_crm_records(
     } else {
         let result_count = response.data.as_ref().and_then(|data| {
             data.as_array()
-                .or_else(|| data.get("records").and_then(serde_json::Value::as_array))
+                .or_else(|| data.get("records").and_then(serde_json::Value::as_array)
+                .or_else(|| data.get("files").and_then(serde_json::Value::as_array)))
                 .map(Vec::len)
         });
         super::routes::write_crm_manager_log(serde_json::json!({
