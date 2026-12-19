@@ -84,7 +84,8 @@ fn crm_manager_log_payload(raw: &str) -> serde_json::Value {
     let mut value = serde_json::from_str::<serde_json::Value>(raw)
         .unwrap_or_else(|_| serde_json::Value::String(raw.to_string()));
     redact_crm_manager_log_value(&mut value);
-    let serialized = serde_json::to_string(&value).unwrap_or_else(|_| "\"[unavailable]\"".to_string());
+    let serialized =
+        serde_json::to_string(&value).unwrap_or_else(|_| "\"[unavailable]\"".to_string());
     if serialized.len() <= CRM_MANAGER_LOG_BODY_LIMIT {
         value
     } else {
@@ -101,9 +102,22 @@ fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
         serde_json::Value::Object(object) => {
             for (key, child) in object.iter_mut() {
                 let normalized = key.to_ascii_lowercase().replace('-', "").replace('_', "");
-                if ["authorization", "accesstoken", "refreshtoken", "idtoken", "token", "password", "clientsecret", "apikey", "cookie", "setcookie", "secret", "credential"]
-                    .iter()
-                    .any(|needle| normalized.contains(needle))
+                if [
+                    "authorization",
+                    "accesstoken",
+                    "refreshtoken",
+                    "idtoken",
+                    "token",
+                    "password",
+                    "clientsecret",
+                    "apikey",
+                    "cookie",
+                    "setcookie",
+                    "secret",
+                    "credential",
+                ]
+                .iter()
+                .any(|needle| normalized.contains(needle))
                 {
                     *child = serde_json::Value::String("[REDACTED]".to_string());
                 } else {
