@@ -3,11 +3,36 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use tracing::{debug, info};
 
 use crate::crm::config::AppConfig;
+
+static CRM_API_LOG_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
+
+async fn write_crm_api_log(method: &str, url: &str, status: u16, duration_ms: u128, response_bytes: u64) {
+    let Ok(directory) = crm_tool::utils::executable_dir() else { return; };
+    let log_dir = directory.join("logs");
+    if tokio::fs::create_dir_all(&log_dir).await.is_err() { return; }
+    let endpoint = reqwest::Url::parse(url).map(|parsed| parsed.path().to_string()).unwrap_or_else(|_| "/".to_string());
+    let event = serde_json::json!({
+        "timestamp_unix": SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
+        "event": "crm_api_request",
+        "method": method,
+        "endpoint": endpoint,
+        "http_status": status,
+        "duration_ms": duration_ms,
+        "response_bytes": response_bytes
+    });
+    let Ok(mut line) = serde_json::to_vec(&event) else { return; };
+    line.push(b'\n');
+    let lock = CRM_API_LOG_LOCK.get_or_init(|| Mutex::const_new(()));
+    let _guard = lock.lock().await;
+    let Ok(mut file) = tokio::fs::OpenOptions::new().create(true).append(true).open(log_dir.join("crm_api.log")).await else { return; };
+    let _ = file.write_all(&line).await;
+}
 
 const LEAD_PAGE_SIZE: usize = 1000;
 const USER_PAGE_SIZE: usize = 500;
@@ -621,6 +646,7 @@ async fn send_gui_json(
             .header("accept", "*/*");
         if social { request = request.header("social_token", "null"); }
         if let Some(body) = payload { request = request.json(body); }
+        let started = Instant::now();
         let response = request.send().await.context("CRM GUI API request failed")?;
         if response.status() == reqwest::StatusCode::UNAUTHORIZED && attempt == 0 {
             token = context.refresh_token(client, &token).await?;
@@ -628,8 +654,10 @@ async fn send_gui_json(
         }
         let status = response.status();
         let body = response.text().await.context("Failed to read CRM GUI API response")?;
+        let parsed = serde_json::from_str::<Value>(&body).context("CRM GUI API returned invalid JSON")?;
+        write_crm_api_log(method.as_str(), &url, status.as_u16(), started.elapsed().as_millis(), body.len() as u64).await;
         if !status.is_success() { anyhow::bail!("CRM GUI API returned HTTP {}", status); }
-        return serde_json::from_str(&body).context("CRM GUI API returned invalid JSON");
+        return Ok(parsed);
     }
     anyhow::bail!("CRM GUI API authentication retry was exhausted")
 }
@@ -1214,7 +1242,8 @@ async fn send_get(
     timezone: &str,
     token: &str,
 ) -> Result<reqwest::Response> {
-    client
+    let started = Instant::now();
+    let response = client
         .get(url)
         .query(query)
         .header("account_id", account_id)
@@ -1226,7 +1255,9 @@ async fn send_get(
         .header("accept", "*/*")
         .send()
         .await
-        .context("GUI API HTTP request failed")
+        .context("GUI API HTTP request failed")?;
+    write_crm_api_log("GET", url, response.status().as_u16(), started.elapsed().as_millis(), response.content_length().unwrap_or(0)).await;
+    Ok(response)
 }
 
 fn report_scope(from_date: &str, to_date: &str) -> String {
