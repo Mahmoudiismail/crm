@@ -154,7 +154,7 @@ Loaded tabs are cached for the current page session. Switching back to an alread
 
 Runner launches protocol-driven backend helper processes without creating extra visible Windows console windows. Standard input/output remain piped to Runner, so the process protocol and diagnostics remain supervised by the parent.
 
-The current CRM process contract exposes read-only CRM Users inventory only. Tickets, Leads, Facebook, and Calls are not yet exposed as CRM Manager data endpoints; the UI must not show fabricated data or placeholder counts for these areas. The exact `crm_manager-stable-v6.html` baseline is not currently present in the repository tree, so pixel-level restoration against that artifact requires the original file to be reattached or committed.
+The CRM process contract exposes read-only CRM Users, Ticket, and Lead inventory operations, plus the existing Calls CSV report workflow. Assignment Rules and Facebook Forms are not exposed because no source API contracts have been identified; the UI must not show fabricated data or placeholder counts for these areas. The exact `crm_manager-stable-v6.html` baseline is not currently present in the repository tree, so pixel-level restoration against that artifact requires the original file to be reattached or committed.
 
 
 ### Stable V6 CRM Manager tab navigation
