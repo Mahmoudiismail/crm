@@ -663,6 +663,41 @@ async fn send_gui_json(
 }
 
 /// V6 Assignment Rules inventory, preserving the original 200-row offset/limit pagination.
+fn extract_master_menu_items(value: &Value) -> Value {
+    value.get("data").and_then(|data| data.get("items").or_else(|| data.get("list")))
+        .or_else(|| value.get("data"))
+        .cloned()
+        .unwrap_or_else(|| Value::Array(Vec::new()))
+}
+
+pub async fn list_crm_master_menus(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client) -> Result<Value> {
+    let context = GuiFetchContext { config };
+    let paths = [
+        "/medi-crm/vault/v1/branches",
+        "/medi-crm/vault/v1/teams?limit=15000",
+        "/medi-crm/vault/v1/departments",
+        "/medi-crm/vault/v1/master/task-type",
+        "/medi-crm/vault/v1/master/task-sub-type",
+        "/medi-crm/vault/v1/master/task-category",
+    ];
+    let (branches, teams, departments, types, subtypes, categories) = tokio::try_join!(
+        send_gui_json(client, &context, paths[0], reqwest::Method::GET, None, false),
+        send_gui_json(client, &context, paths[1], reqwest::Method::GET, None, false),
+        send_gui_json(client, &context, paths[2], reqwest::Method::GET, None, false),
+        send_gui_json(client, &context, paths[3], reqwest::Method::GET, None, false),
+        send_gui_json(client, &context, paths[4], reqwest::Method::GET, None, false),
+        send_gui_json(client, &context, paths[5], reqwest::Method::GET, None, false),
+    )?;
+    Ok(serde_json::json!({
+        "branches": extract_master_menu_items(&branches),
+        "teams": extract_master_menu_items(&teams),
+        "departments": extract_master_menu_items(&departments),
+        "types": extract_master_menu_items(&types),
+        "subtypes": extract_master_menu_items(&subtypes),
+        "categories": extract_master_menu_items(&categories)
+    }))
+}
+
 pub async fn list_crm_assignment_rules(config: Arc<Mutex<AppConfig>>, client: &reqwest::Client) -> Result<Vec<Value>> {
     let context = GuiFetchContext { config };
     let (base_url, account_id, application_id, timezone) = {
