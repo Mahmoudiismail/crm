@@ -1307,7 +1307,7 @@ pub(crate) fn render_crm_manager_page() -> String {
   <div x-show="error" x-text="error" role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
     <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">CRM users</div><div class="mt-1 text-2xl font-semibold" x-text="crmUsers.length"></div></div>
-    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">Webex licenses</div><div class="mt-1 text-2xl font-semibold" x-text="webexLicenses.length"></div></div>
+    <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">Webex users</div><div class="mt-1 text-2xl font-semibold" x-text="webexUsers.length"></div></div>
     <div class="rounded-lg border border-gray-200 bg-white p-4"><div class="text-xs text-gray-500">WxCC agents</div><div class="mt-1 text-2xl font-semibold" x-text="wxccUsers.length"></div></div>
   </div>
 
