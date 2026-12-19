@@ -46,20 +46,18 @@ test("CRM Manager opens with only the first CRM users request", async () => {
     assert.equal(manager.webexUsers.length, 0);
 });
 
-test("Webex tab loads Webex and WxCC data on demand and merges agent status by email", async () => {
+test("WxCC subtab loads only WxCC inventory and keeps it separate from CRM users", async () => {
     const { manager, calls } = createManager();
     await manager.init();
     await manager.selectTab("webex");
     assert.deepEqual(calls, [
         "/api/crm/users",
-        "/api/webex/users",
         "/api/wxcc/inventory",
     ]);
-    assert.equal(manager.webexUsers.length, 2);
-    assert.equal(manager.webexUsers[0].isWxccAgent, true);
-    assert.equal(manager.webexUsers[0].wxccUserId, "agent-1");
-    assert.equal(manager.webexUsers[0].contactCenterEnabled, true);
-    assert.equal(manager.webexUsers[1].isWxccAgent, false);
+    assert.equal(manager.crmUsers.length, 1);
+    assert.equal(manager.wxccUsers.length, 1);
+    assert.equal(manager.webexUsers.length, 0);
+    assert.equal(manager.wxccUsers[0].id, "agent-1");
 });
 
 test("returning to a loaded tab reuses cached data until explicit refresh", async () => {
@@ -68,9 +66,9 @@ test("returning to a loaded tab reuses cached data until explicit refresh", asyn
     await manager.selectTab("webex");
     await manager.selectTab("crm");
     await manager.selectTab("webex");
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 2);
     await manager.refresh();
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 3);
 });
 
 test("CRM Manager template removes the unused resources panel and duplicate WxCC tab", () => {
@@ -109,4 +107,15 @@ test("CRM Manager restores all seven stable-v6 tabs in the agreed order", () => 
         assert.match(template, new RegExp("mainTab==='" + id + "'"));
     }
     assert.match(script, /async selectManagerTab\(tab\)/);
+});
+
+test("Users & Agents contains separate CRM and WxCC subtabs", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    assert.match(template, /CRM Users & Agents/);
+    assert.match(template, /WxCC Users & Agents/);
+    assert.match(template, /selectTab\('crm'\)/);
+    assert.match(template, /selectTab\('webex'\)/);
 });
