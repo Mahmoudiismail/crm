@@ -160,3 +160,6 @@ The current CRM process contract exposes read-only CRM Users inventory only. Tic
 ### Stable V6 CRM Manager tab navigation
 
 The CRM Manager navigation restores the seven stable-v6 sections in their original order: Assignment Rules, Facebook Forms, Tickets, Leads, Calls, Users & Agents, and API Log. Webex organization users and WxCC agents remain unified under Users & Agents. The five CRM data sections currently render explicit backend-integration status instead of fabricated inventory data; their source contracts and operations must be connected before those tabs can be marked functionally complete. API Log is visible and identifies the current diagnostic capture limitation.
+
+
+The **Users & Agents** main section contains two independent subtabs: **CRM Users & Agents** (CRM user inventory) and **WxCC Users & Agents** (WxCC inventory). These inventories are not merged by email or ID. Opening the CRM subtab requests only `/api/crm/users`; opening the WxCC subtab requests only `/api/wxcc/inventory`. Webex organization directory users are not silently mixed into the WxCC agent list. WxCC agent settings and Contact Center status actions operate on the WxCC inventory identities.
