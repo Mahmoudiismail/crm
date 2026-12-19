@@ -146,7 +146,7 @@ jobs:
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: rust-repo-windows
+          key: format
           cache-on-failure: true
 
       - name: Format Rust files
@@ -199,7 +199,7 @@ jobs:
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: rust-repo-windows
+          key: clippy-${{ matrix.package }}
           cache-on-failure: true
 
       - name: Run clippy
@@ -233,7 +233,7 @@ jobs:
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: rust-repo-windows
+          key: test-${{ matrix.package }}
           cache-on-failure: true
 
       - name: Run package tests
