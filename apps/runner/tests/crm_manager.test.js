@@ -37,6 +37,7 @@ function createManager() {
         JSON,
         Blob: class {},
         URL: { createObjectURL: () => "", revokeObjectURL: () => {} },
+        URLSearchParams,
     };
     vm.runInNewContext(source, context);
     return { manager: context.window.crmManager(), calls };
