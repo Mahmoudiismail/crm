@@ -72,3 +72,14 @@ test("returning to a loaded tab reuses cached data until explicit refresh", asyn
     await manager.refresh();
     assert.equal(calls.length, 5);
 });
+
+test("CRM Manager template removes the unused resources panel and duplicate WxCC tab", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    assert.doesNotMatch(template, /Webex organization resources/i);
+    assert.doesNotMatch(template, /activeTab='wxcc'/);
+    assert.match(template, /Webex Users/);
+    assert.match(template, /user\.isWxccAgent/);
+});
