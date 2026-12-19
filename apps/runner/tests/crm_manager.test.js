@@ -137,6 +137,8 @@ test("Tickets and Leads tabs load CRM.exe records lazily", async () => {
     assert.equal(manager.ticketRecords.length, 1);
     await manager.selectManagerTab("leads");
     assert.equal(manager.leadRecords.length, 1);
+    const leadRequest = new URL(calls.find((url) => new URL(url, "http://runner.local").pathname === "/api/crm/leads"), "http://runner.local");
+    assert.equal(leadRequest.searchParams.get("status_ids"), null, "V6 loads both Lead queues and filters status locally");
     assert.deepEqual(calls.map((url) => new URL(url, "http://runner.local").pathname), ["/api/crm/users", "/api/crm/master-menus", "/api/crm/tickets", "/api/crm/leads"]);
     assert.match(calls.find((url) => new URL(url, "http://runner.local").pathname === "/api/crm/tickets"), /request_id=crm-tickets-/);
     assert.match(calls.find((url) => new URL(url, "http://runner.local").pathname === "/api/crm/leads"), /request_id=crm-leads-/);
@@ -219,6 +221,8 @@ test("Calls tab loads the paginated JSON inventory independently from CSV export
     await manager.init();
     await manager.selectManagerTab("calls");
     assert.equal(manager.callRecords.length, 1);
+    const callRequest = new URL(calls.find((url) => new URL(url, "http://runner.local").pathname === "/api/crm/calls"), "http://runner.local");
+    assert.equal(callRequest.searchParams.get("statuses"), "open");
     assert.ok(calls.some((url) => new URL(url, "http://runner.local").pathname === "/api/crm/calls"));
 });
 
