@@ -184,7 +184,7 @@ test("record filters are sent to CRM.exe and reloads use a new request generatio
     await manager.init();
     manager.recordFilters.tickets.from_date = "2026-01-01";
     manager.recordFilters.tickets.to_date = "2026-12-31";
-    manager.recordFilters.tickets.branch_ids = "branch-a,branch-b";
+    manager.recordFilters.tickets.branch_ids = ["branch-a", "branch-b"];
     await manager.selectManagerTab("tickets");
     const request = new URL(calls.at(-1), "http://runner.local");
     assert.equal(request.searchParams.get("from_date"), "2026-01-01");
