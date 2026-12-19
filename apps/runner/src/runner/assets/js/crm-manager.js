@@ -104,29 +104,6 @@ window.crmManager = function () {
             }
         },
 
-        mergeWxccAgentsIntoWebexUsers() {
-            const byEmail = new Map(this.wxccUsers.map((user) => [
-                this.userEmail(user).trim().toLowerCase(), user,
-            ]).filter(([email]) => email));
-            const byId = new Map(this.wxccUsers.map((user) => [
-                String(user.id || user.userId || ""), user,
-            ]).filter(([id]) => id));
-            this.webexUsers = this.webexUsers.map((user) => {
-                const agent = byId.get(String(user.id || user.userId || "")) ||
-                    byEmail.get(this.userEmail(user).trim().toLowerCase());
-                return agent ? {
-                    ...user,
-                    isWxccAgent: true,
-                    wxccUserId: agent.id || agent.userId,
-                    siteName: agent.siteName || agent.site?.name || "",
-                    teamName: agent.teamName || agent.team?.name || "",
-                    contactCenterEnabled: agent.contactCenterEnabled,
-                    agentCapabilitiesEnabled: agent.agentCapabilitiesEnabled,
-                    supervisorCapabilitiesEnabled: agent.supervisorCapabilitiesEnabled,
-                    agentStatus: agent.status || agent.agentStatus || "",
-                } : { ...user, isWxccAgent: false };
-            });
-        },
 
         async loadJson(path) {
             const response = await fetch(path, { cache: "no-store" });
