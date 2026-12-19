@@ -1239,6 +1239,152 @@ pub(crate) async fn handle_api_crm_users(
     ))
 }
 
+pub(crate) async fn handle_api_crm_records(
+    handle: &RunnerHandle,
+    record_type: &str,
+) -> Result<(u16, &'static str, String)> {
+    let cfg = load_runner_config(handle).await?;
+    let Some(app) = cfg
+        .registered_apps
+        .iter()
+        .find(|app| is_crm_backend_app(app))
+    else {
+        return Ok((404, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "crm_backend_not_registered", "message": "Register crm.exe in Runner Applications first."}
+        }).to_string()));
+    };
+    if app.executable_path.trim().is_empty() {
+        return Ok((400, "application/json", serde_json::json!({
+            "success": false,
+            "error": {"code": "crm_executable_missing", "message": "The registered CRM executable path is empty."}
+        }).to_string()));
+    }
+
+    let executable = crate::runner::engine::validation::resolve_executable(&app.executable_path);
+    let config_path = if app.config_path.trim().is_empty() {
+        None
+    } else {
+        Some(crate::runner::engine::validation::resolve_relative_to_exe_dir(&app.config_path))
+    };
+    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let request_id = format!(
+        "runner-crm-{}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
+        REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    let request = crm_tool::process_contract::ProcessRequest {
+        protocol_version: crm_tool::process_contract::PROCESS_PROTOCOL_VERSION,
+        request_id,
+        operation: format!("crm-{}-list", record_type),
+        payload: serde_json::json!({}),
+    };
+
+    let operation = format!("crm-{}-list", record_type);
+    let operation_started = std::time::Instant::now();
+    super::routes::write_crm_manager_log(serde_json::json!({
+        "event": "backend_operation_started",
+        "operation": operation.as_str(),
+        "executable": executable.file_name().and_then(|name| name.to_str()).unwrap_or("crm.exe")
+    }))
+    .await;
+    let response = match crate::runner::engine::backend_process::run_backend_process(
+        &executable,
+        &request,
+        std::time::Duration::from_secs(180),
+        config_path.as_deref(),
+    )
+    .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            let status = if error.code == "backend_timeout" {
+                504
+            } else {
+                502
+            };
+            super::routes::write_crm_manager_log(serde_json::json!({
+                "event": "backend_operation_failed",
+                "operation": operation.as_str(),
+                "duration_ms": operation_started.elapsed().as_millis(),
+                "error_code": error.code,
+                "outcome_unknown": error.outcome_unknown
+            }))
+            .await;
+            return Ok((
+                status,
+                "application/json",
+                serde_json::json!({
+                    "success": false,
+                    "outcome_unknown": error.outcome_unknown,
+                    "error": {"code": error.code, "message": error.message}
+                })
+                .to_string(),
+            ));
+        }
+    };
+    if !response.ok {
+        let code = response
+            .error
+            .as_ref()
+            .map(|error| error.code.as_str())
+            .unwrap_or("backend_operation_failed");
+        super::routes::write_crm_manager_log(serde_json::json!({
+            "event": "backend_operation_failed",
+            "operation": operation.as_str(),
+            "duration_ms": operation_started.elapsed().as_millis(),
+            "error_code": code
+        }))
+        .await;
+    } else {
+        let result_count = response.data.as_ref().and_then(|data| {
+            data.as_array()
+                .or_else(|| data.get("records").and_then(serde_json::Value::as_array))
+                .map(Vec::len)
+        });
+        super::routes::write_crm_manager_log(serde_json::json!({
+            "event": "backend_operation_completed",
+            "operation": operation.as_str(),
+            "duration_ms": operation_started.elapsed().as_millis(),
+            "result_count": result_count
+        }))
+        .await;
+    }
+
+    if !response.ok {
+        let error = response
+            .error
+            .unwrap_or(crm_tool::process_contract::ProcessError {
+                code: "backend_operation_failed".to_string(),
+                message: "CRM backend operation failed".to_string(),
+            });
+        return Ok((
+            502,
+            "application/json",
+            serde_json::json!({
+                "success": false,
+                "outcome_unknown": false,
+                "error": {"code": error.code, "message": error.message}
+            })
+            .to_string(),
+        ));
+    }
+
+    let data = response.data.unwrap_or_else(|| serde_json::json!({}));
+    Ok((
+        200,
+        "application/json",
+        serde_json::json!({
+            "success": true,
+            "data": data
+        })
+        .to_string(),
+    ))
+}
+
 fn is_wxcc_backend_app(app: &RegisteredApp) -> bool {
     let executable_name = std::path::Path::new(&app.executable_path)
         .file_name()
