@@ -1193,6 +1193,10 @@ pub(crate) async fn handle_api_crm_users(
         crm_record_cancellations().lock().await.remove(&request_id);
         crm_record_cancellation_notify().notify_waiters();
     }
+    if is_record_query {
+        crm_record_cancellations().lock().await.remove(&request_id);
+        crm_record_cancellation_notify().notify_one();
+    }
     if !response.ok {
         let code = response
             .error
