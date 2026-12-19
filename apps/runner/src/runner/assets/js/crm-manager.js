@@ -26,7 +26,7 @@ window.crmManager = function () {
         ticketRecords: [],
         leadRecords: [],
         recordFilter: "",
-        callsReportFile: "",
+        callsReportFiles: [],
         webexUsers: [],
         wxccUsers: [],
         wxccSites: [],
@@ -124,7 +124,7 @@ window.crmManager = function () {
         async generateCallsReport() {
             this.loading = true;
             this.error = "";
-            this.callsReportFile = "";
+            this.callsReportFiles = [];
             try {
                 const response = await fetch("/api/crm/calls/report", {
                     method: "POST",
@@ -138,7 +138,7 @@ window.crmManager = function () {
                 }
                 const files = Array.isArray(body.data?.files) ? body.data.files : [];
                 if (files.length === 0) throw new Error("CRM did not return a downloadable Calls report");
-                this.callsReportFile = files[files.length - 1];
+                this.callsReportFiles = files;
             } catch (error) {
                 this.error = error.message || "Could not generate Calls report";
             } finally {
