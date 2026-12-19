@@ -150,7 +150,7 @@ window.crmManager = function () {
                     this.wxccAgentProfiles = Array.isArray(inventory.agent_profiles) ? inventory.agent_profiles : [];
                     this.wxccMultimediaProfiles = Array.isArray(inventory.multimedia_profiles) ? inventory.multimedia_profiles : [];
                 }
-                this.loadedTabs[tab] = true;
+                if (!["tickets", "leads", "calls"].includes(tab)) this.loadedTabs[tab] = true;
             } catch (error) {
                 this.error = error.message || "Could not load CRM Manager data";
             } finally {
@@ -174,9 +174,9 @@ window.crmManager = function () {
             const queryKey = JSON.stringify({
                 from_date: filters.from_date || "",
                 to_date: filters.to_date || "",
-                branch_ids: [...(filters.branch_ids || [])].sort(),
-                status_ids: [...(filters.status_ids || [])].sort(),
-                statuses: [...(filters.statuses || [])].sort(),
+                branch_ids: (Array.isArray(filters.branch_ids) ? filters.branch_ids : String(filters.branch_ids || "").split(",")).map(String).sort(),
+                status_ids: (Array.isArray(filters.status_ids) ? filters.status_ids : String(filters.status_ids || "").split(",")).map(String).sort(),
+                statuses: (Array.isArray(filters.statuses) ? filters.statuses : String(filters.statuses || "").split(",")).map(String).sort(),
             });
             const active = this.recordRequests[tab];
             if (active && active.queryKey === queryKey) return;
@@ -189,7 +189,6 @@ window.crmManager = function () {
                 await this.ensureMasterMenus();
                 if (this.recordGenerations[tab] !== generation) return;
                 const requestId = "crm-" + tab + "-" + generation + "-" + Date.now();
-                this.recordRequests[tab] = { requestId, generation };
                 this.recordRequests[tab] = { requestId, generation, queryKey };
                 const params = new URLSearchParams({ request_id: requestId });
                 if (filters.from_date) params.set("from_date", filters.from_date);
