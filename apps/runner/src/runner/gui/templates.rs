@@ -1325,32 +1325,39 @@ pub(crate) fn render_crm_manager_page() -> String {
   <section x-show="mainTab==='rules'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <h3 class="text-lg font-semibold text-gray-900">Assignment Rules</h3>
     <p class="mt-1 text-sm text-gray-500">Create and manage CRM ticket assignment rules.</p>
-    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.rules" x-text="sectionStatus.rules"></div>
-    <div class="mt-4 text-sm text-gray-500">Assignment Rules data source and operations are awaiting the CRM Manager backend integration.</div>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">No Assignment Rules endpoint or response contract is present in the current CRM.exe integration. This tab remains read-only until the source contract is identified.</div>
   </section>
   <section x-show="mainTab==='forms'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <h3 class="text-lg font-semibold text-gray-900">Facebook Forms</h3>
     <p class="mt-1 text-sm text-gray-500">Facebook lead forms, form status, questions, and linked leads.</p>
-    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.forms" x-text="sectionStatus.forms"></div>
-    <div class="mt-4 text-sm text-gray-500">Facebook Forms data source and operations are awaiting the CRM Manager backend integration.</div>
+    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">No Facebook Forms endpoint or response contract is present in the current CRM.exe integration. This tab remains read-only until the source contract is identified.</div>
   </section>
-  <section x-show="mainTab==='tickets'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
-    <h3 class="text-lg font-semibold text-gray-900">Tickets</h3>
-    <p class="mt-1 text-sm text-gray-500">CRM ticket inventory, filters, assignment, status, and details.</p>
-    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.tickets" x-text="sectionStatus.tickets"></div>
-    <div class="mt-4 text-sm text-gray-500">Tickets data source and operations are awaiting the CRM Manager backend integration.</div>
-  </section>
-  <section x-show="mainTab==='leads'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
-    <h3 class="text-lg font-semibold text-gray-900">Leads</h3>
-    <p class="mt-1 text-sm text-gray-500">CRM leads, branch/date filters, ownership, and lead details.</p>
-    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.leads" x-text="sectionStatus.leads"></div>
-    <div class="mt-4 text-sm text-gray-500">Leads data source and operations are awaiting the CRM Manager backend integration.</div>
+  <section x-show="mainTab==='tickets' || mainTab==='leads'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div><h3 class="text-lg font-semibold text-gray-900" x-text="mainTab==='tickets' ? 'Tickets' : 'Leads'"></h3><p class="mt-1 text-sm text-gray-500">Live records from the existing CRM GUI JSON endpoints, fetched through CRM.exe.</p></div>
+      <div class="flex items-center gap-3"><span class="text-xs text-gray-500" x-text="visibleRecords.length + ' records'"></span><input type="search" x-model="recordFilter" placeholder="Filter records" class="w-56 rounded-md border border-gray-300 px-3 py-2 text-sm"></div>
+    </div>
+    <div x-show="loading" class="mt-4 text-sm text-gray-500">Loading CRM records…</div>
+    <div x-show="error" x-text="error" role="alert" class="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+    <div class="mt-4 overflow-x-auto" x-show="!loading && visibleRecords.length">
+      <table class="min-w-full divide-y divide-gray-200 text-xs">
+        <thead class="bg-gray-50 text-left uppercase tracking-wide text-gray-500"><tr><template x-for="column in recordColumns" :key="column"><th class="whitespace-nowrap px-3 py-3" x-text="column"></th></template></tr></thead>
+        <tbody class="divide-y divide-gray-100"><template x-for="(record,index) in visibleRecords" :key="record.id || record._id || index"><tr class="hover:bg-gray-50"><template x-for="column in recordColumns" :key="column"><td class="max-w-xs whitespace-nowrap px-3 py-2 text-gray-700" x-text="typeof record[column] === 'object' && record[column] !== null ? JSON.stringify(record[column]) : (record[column] ?? '')"></td></template></tr></template></tbody>
+      </table>
+    </div>
+    <div x-show="!loading && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
   </section>
   <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
-    <h3 class="text-lg font-semibold text-gray-900">Calls</h3>
-    <p class="mt-1 text-sm text-gray-500">Call history, queue status, duration, branch, and agent details.</p>
-    <div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-show="sectionStatus.calls" x-text="sectionStatus.calls"></div>
-    <div class="mt-4 text-sm text-gray-500">Calls data source and operations are awaiting the CRM Manager backend integration.</div>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div><h3 class="text-lg font-semibold text-gray-900">Calls</h3><p class="mt-1 text-sm text-gray-500">Generate and download the existing CRM call-log CSV report. The report uses the date range and download settings already saved in CRM.exe.</p></div>
+      <button type="button" @click="generateCallsReport()" :disabled="loading" class="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50" x-text="loading ? 'Generating…' : 'Generate Calls Report'"></button>
+    </div>
+    <div x-show="error" x-text="error" role="alert" class="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+    <div x-show="callsReportFiles.length" class="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+      <p class="text-sm font-semibold text-emerald-900" x-text="callsReportFiles.length + ' report file(s) ready'"></p>
+      <div class="mt-2 divide-y divide-emerald-100"><template x-for="file in callsReportFiles" :key="file"><div class="flex flex-wrap items-center justify-between gap-3 py-2"><span class="break-all text-xs text-emerald-800" x-text="file"></span><a :href="'/api/crm/calls/download?file=' + encodeURIComponent(file)" :download="file" class="rounded-md border border-emerald-700 px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Download CSV</a></div></template></div>
+    </div>
+    <p class="mt-4 text-xs text-gray-500">Calls continues to use the original <code>task/download-call-log-data</code> signed-URL and CSV download pipeline. It is not represented as a paginated JSON table.</p>
   </section>
   <section x-show="mainTab==='apilog'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <h3 class="text-lg font-semibold text-gray-900">API Log</h3>

@@ -14,15 +14,19 @@ window.crmManager = function () {
         sectionStatus: {
             rules: "The Assignment Rules backend contract has not yet been connected.",
             forms: "The Facebook Forms backend contract has not yet been connected.",
-            tickets: "The Tickets backend contract has not yet been connected.",
-            leads: "The Leads backend contract has not yet been connected.",
-            calls: "The Calls backend contract has not yet been connected.",
+            tickets: "",
+            leads: "",
+            calls: "Calls is available through the existing report download endpoint, not a JSON inventory endpoint. The existing flow returns a report file rather than paginated table rows.",
         },
         apiLogText: "",
         activeTab: "crm",
         loading: false,
         error: "",
         crmUsers: [],
+        ticketRecords: [],
+        leadRecords: [],
+        recordFilter: "",
+        callsReportFiles: [],
         webexUsers: [],
         wxccUsers: [],
         wxccSites: [],
@@ -64,6 +68,13 @@ window.crmManager = function () {
             }[this.activeTab];
         },
 
+        get currentRecords() { return this.mainTab === "tickets" ? this.ticketRecords : this.leadRecords; },
+        get recordColumns() { return this.currentRecords.length ? Object.keys(this.currentRecords[0]).slice(0, 16) : []; },
+        get visibleRecords() {
+            const query = this.recordFilter.trim().toLowerCase();
+            return query ? this.currentRecords.filter((record) => JSON.stringify(record).toLowerCase().includes(query)) : this.currentRecords;
+        },
+
         get visibleUsers() {
             const rows = this.activeTab === "crm" ? this.crmUsers : this.wxccUsers;
             const query = (this.filters[this.activeTab] || "").trim().toLowerCase();
@@ -87,6 +98,11 @@ window.crmManager = function () {
                 if (tab === "crm") {
                     const data = await this.loadJson("/api/crm/users");
                     this.crmUsers = Array.isArray(data.users) ? data.users : [];
+                } else if (tab === "tickets" || tab === "leads") {
+                    const data = await this.loadJson("/api/crm/" + tab);
+                    const rows = Array.isArray(data.records) ? data.records : [];
+                    if (tab === "tickets") this.ticketRecords = rows;
+                    else this.leadRecords = rows;
                 } else if (tab === "webex") {
                     const inventory = await this.loadJson("/api/wxcc/inventory");
                     this.wxccUsers = Array.isArray(inventory.users) ? inventory.users : [];
@@ -105,6 +121,31 @@ window.crmManager = function () {
         },
 
 
+        async generateCallsReport() {
+            this.loading = true;
+            this.error = "";
+            this.callsReportFiles = [];
+            try {
+                const response = await fetch("/api/crm/calls/report", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: "{}",
+                    cache: "no-store",
+                });
+                const body = await response.json();
+                if (!response.ok || body.success !== true) {
+                    throw new Error(body?.error?.message || "Calls report generation failed");
+                }
+                const files = Array.isArray(body.data?.files) ? body.data.files : [];
+                if (files.length === 0) throw new Error("CRM did not return a downloadable Calls report");
+                this.callsReportFiles = files;
+            } catch (error) {
+                this.error = error.message || "Could not generate Calls report";
+            } finally {
+                this.loading = false;
+            }
+        },
+
         async loadJson(path) {
             const response = await fetch(path, { cache: "no-store" });
             const body = await response.json();
@@ -116,7 +157,8 @@ window.crmManager = function () {
         },
 
         async refresh() {
-            await this.loadTab(this.activeTab, true);
+            const tab = ["tickets", "leads"].includes(this.mainTab) ? this.mainTab : this.activeTab;
+            await this.loadTab(tab, true);
         },
 
         async selectTab(tab) {
@@ -129,6 +171,9 @@ window.crmManager = function () {
             this.mainTab = tab;
             if (tab === "users") {
                 await this.loadTab(this.activeTab);
+            } else if (tab === "tickets" || tab === "leads") {
+                this.recordFilter = "";
+                await this.loadTab(tab);
             } else if (tab === "apilog") {
                 this.apiLogText = "API Log capture is available in Runner diagnostics; upstream CRM/Webex transport integration is pending.";
             }

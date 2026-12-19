@@ -74,11 +74,64 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
                 }
             }
         }
-        "crm-users-list" => ProcessResponse::failure(
-            request.request_id,
-            "invalid_payload",
-            "crm-users-list does not accept payload fields",
-        ),
+        "crm-tickets-list" | "crm-leads-list"
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
+        {
+            let record_type = if request.operation == "crm-tickets-list" {
+                "tickets"
+            } else {
+                "leads"
+            };
+            match fetch_crm_records(config_arg, record_type).await {
+                Ok(records) => ProcessResponse::success(
+                    request.request_id,
+                    serde_json::json!({"count": records.len(), "records": records}),
+                ),
+                Err(error) => {
+                    tracing::error!(
+                        "CRM {} inventory operation failed: {:#}",
+                        record_type,
+                        error
+                    );
+                    ProcessResponse::failure(
+                        request.request_id,
+                        "operation_failed",
+                        "CRM record listing operation failed",
+                    )
+                }
+            }
+        }
+        "crm-calls-report"
+            if request
+                .payload
+                .as_object()
+                .is_some_and(|payload| payload.is_empty()) =>
+        {
+            match fetch_crm_calls_report(config_arg).await {
+                Ok(files) => ProcessResponse::success(
+                    request.request_id,
+                    serde_json::json!({"count": files.len(), "files": files}),
+                ),
+                Err(error) => {
+                    tracing::error!("CRM Calls report operation failed: {:#}", error);
+                    ProcessResponse::failure(
+                        request.request_id,
+                        "operation_failed",
+                        "CRM Calls report download failed",
+                    )
+                }
+            }
+        }
+        "crm-users-list" | "crm-tickets-list" | "crm-leads-list" | "crm-calls-report" => {
+            ProcessResponse::failure(
+                request.request_id,
+                "invalid_payload",
+                "CRM list operations do not accept payload fields",
+            )
+        }
         _ => ProcessResponse::failure(
             request.request_id,
             "unsupported_operation",
@@ -117,6 +170,117 @@ async fn fetch_crm_users(config_arg: Option<&str>) -> Result<Vec<serde_json::Val
     let refreshed_config = shared_config.lock().await;
     refreshed_config.save(&config_path_str)?;
     Ok(users)
+}
+
+async fn fetch_crm_records(
+    config_arg: Option<&str>,
+    record_type: &str,
+) -> Result<Vec<serde_json::Value>> {
+    let exe_dir = executable_dir()?;
+    let config_path = resolve_config_path(config_arg, &exe_dir);
+    let config_path_str = config_path.to_string_lossy();
+    let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
+        .context("Failed to load CRM configuration")?;
+    config
+        .validate()
+        .context("CRM configuration validation failed")?;
+    if !config.gui {
+        anyhow::bail!("CRM GUI API mode must be enabled to list records");
+    }
+    let mut builder = reqwest::Client::builder();
+    if config.no_verify_ssl {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
+    let client = builder.build().context("Failed to build CRM HTTP client")?;
+    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false)
+        .await
+        .context("CRM authentication failed")?;
+    config.save(&config_path_str)?;
+    let shared_config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
+    let records =
+        crm_app::crm::gui_fetcher::list_crm_records(shared_config.clone(), &client, record_type)
+            .await?;
+    let refreshed_config = shared_config.lock().await;
+    refreshed_config.save(&config_path_str)?;
+    Ok(records)
+}
+async fn fetch_crm_calls_report(config_arg: Option<&str>) -> Result<Vec<String>> {
+    let exe_dir = executable_dir()?;
+    let config_path = resolve_config_path(config_arg, &exe_dir);
+    let config_path_str = config_path.to_string_lossy();
+    let mut config = crm_app::crm::config::AppConfig::load(&config_path_str)
+        .context("Failed to load CRM configuration")?;
+    config
+        .validate()
+        .context("CRM configuration validation failed")?;
+    if !config.download_csv {
+        anyhow::bail!("CRM download_csv must be enabled to generate a Calls report");
+    }
+
+    let download_dir = match config
+        .custom_download_folder
+        .as_deref()
+        .filter(|path| !path.trim().is_empty())
+    {
+        Some(path) => {
+            let configured = std::path::PathBuf::from(path);
+            if configured.is_absolute() {
+                configured
+            } else {
+                exe_dir.join(configured)
+            }
+        }
+        None => exe_dir.join("Downloads"),
+    };
+    tokio::fs::create_dir_all(&download_dir)
+        .await
+        .context("Failed to create CRM report download directory")?;
+
+    let mut builder = reqwest::Client::builder();
+    if config.no_verify_ssl {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
+    let client = builder.build().context("Failed to build CRM HTTP client")?;
+    crm_app::crm::auth::ensure_authenticated(&mut config, &client, false)
+        .await
+        .context("CRM authentication failed")?;
+    config.save(&config_path_str)?;
+
+    let shared_config = std::sync::Arc::new(tokio::sync::Mutex::new(config));
+    crm_app::crm::fetcher::fetch_reports(
+        shared_config.clone(),
+        &client,
+        vec!["calls".to_string()],
+        &download_dir,
+        &[],
+        &[],
+        &[],
+    )
+    .await
+    .context("Failed to fetch the existing CRM Calls report")?;
+
+    let refreshed_config = shared_config.lock().await;
+    refreshed_config.save(&config_path_str)?;
+    drop(refreshed_config);
+
+    let mut files = Vec::new();
+    let mut entries = tokio::fs::read_dir(&download_dir)
+        .await
+        .context("Failed to list CRM report download directory")?;
+    while let Some(entry) = entries.next_entry().await? {
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        if file_name.starts_with("call_logs_")
+            && file_name.to_ascii_lowercase().ends_with(".csv")
+            && entry.file_type().await?.is_file()
+        {
+            files.push(file_name);
+        }
+    }
+    files.sort();
+    if files.is_empty() {
+        anyhow::bail!("CRM Calls report completed without a downloadable call_logs_*.csv file");
+    }
+    Ok(files)
 }
 
 async fn run_crm_startup(options: CrmCliOptions) -> Result<()> {
