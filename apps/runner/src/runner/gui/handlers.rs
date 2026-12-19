@@ -1269,12 +1269,21 @@ pub(crate) async fn handle_api_crm_records(
     query: &HashMap<String, String>,
 ) -> Result<(u16, &'static str, String)> {
     let split = |key: &str| query.get(key).map(|v| v.split(',').map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
-    let payload = serde_json::json!({
-        "from_date": query.get("from_date").cloned().unwrap_or_default(),
-        "to_date": query.get("to_date").cloned().unwrap_or_default(),
-        "branch_ids": split("branch_ids"),
-        "status_ids": split("status_ids")
-    });
+    let payload = if record_type == "calls" {
+        serde_json::json!({
+            "from_date": query.get("from_date").cloned().unwrap_or_default(),
+            "to_date": query.get("to_date").cloned().unwrap_or_default(),
+            "branch_ids": split("branch_ids"),
+            "statuses": split("statuses")
+        })
+    } else {
+        serde_json::json!({
+            "from_date": query.get("from_date").cloned().unwrap_or_default(),
+            "to_date": query.get("to_date").cloned().unwrap_or_default(),
+            "branch_ids": split("branch_ids"),
+            "status_ids": split("status_ids")
+        })
+    };
     let request_id = query.get("request_id").cloned().unwrap_or_default();
     handle_api_crm_operation(handle, &format!("crm-{}-list", record_type), payload, request_id, std::time::Duration::from_secs(900)).await
 }
@@ -1351,7 +1360,7 @@ async fn handle_api_crm_operation(
     let request_id = if requested_id.trim().is_empty() {
         format!("runner-crm-{}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos(), REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     } else { requested_id };
-    let is_record_query = operation == "crm-tickets-list" || operation == "crm-leads-list";
+    let is_record_query = matches!(operation, "crm-tickets-list" | "crm-leads-list" | "crm-calls-list");
     let (cancel_sender, cancel_receiver) = tokio::sync::watch::channel(false);
     if is_record_query { crm_record_cancellations().lock().await.insert(request_id.clone(), cancel_sender); }
     let request = crm_tool::process_contract::ProcessRequest {
