@@ -12,20 +12,44 @@ window.crmManager = function () {
             { id: "apilog", label: "API Log" },
         ],
         sectionStatus: {
-            rules: "The Assignment Rules backend contract has not yet been connected.",
-            forms: "The Facebook Forms backend contract has not yet been connected.",
+            rules: "Assignment Rules are loaded through the stable V6 CRM API.",
+            forms: "Facebook Forms are loaded and updated through the stable V6 social API.",
             tickets: "",
             leads: "",
-            calls: "Calls is available through the existing report download endpoint, not a JSON inventory endpoint. The existing flow returns a report file rather than paginated table rows.",
+            calls: "Calls inventory uses the stable V6 task/call-log endpoint; CSV report export remains available.",
         },
         apiLogText: "",
         activeTab: "crm",
         loading: false,
         error: "",
         crmUsers: [],
+        assignmentRules: [],
+        masterMenus: { branches: [], teams: [], departments: [], types: [], subtypes: [], categories: [] },
+        newRuleForm: { branchIds: [], category: "", type: "", subtype: "", routes: [{ team_id: "", department: "ALL", priority: "ALL" }] },
+        ruleDetail: null,
+        ruleRoutesJson: "[]",
+        facebookForms: [],
         ticketRecords: [],
         leadRecords: [],
+        callRecords: [],
         recordFilter: "",
+        localFilters: {
+            tickets: { priorityName: "", teamName: "", assignedUserName: "" },
+            leads: { statusName: "", priorityName: "", formName: "", teamName: "", assignedUserName: "" },
+            calls: { callType: "", eventType: "", assignedUserName: "" }
+        },
+        masterMenusLoaded: false,
+        ticketStatusOptions: [{"id":"275688a4-df41-4725-ae56-fd2deab9c1c9","label":"Open"},{"id":"f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0","label":"Follow-up"},{"id":"a1405c6e-50eb-4c65-a1ac-d2142c190bb0","label":"On-hold"},{"id":"399a4f01-af8c-4272-8255-a3c9996066bf","label":"Expired"},{"id":"46282444-7951-42eb-a27e-b2bc65c53727","label":"Closed"}],
+        leadStatusOptions: [{"id":"18475e12-5da6-4680-aa76-6bf94703c0a6","label":"Open Lead"},{"id":"eabeb5a3-b853-40ae-b7b4-927964cc993a","label":"Secondary Lead"}],
+        callStatusOptions: [{ id: "open", label: "Open" }, { id: "closed", label: "Closed" }],
+        recordFilters: {
+            tickets: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"], status_ids: ["275688a4-df41-4725-ae56-fd2deab9c1c9","f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0","a1405c6e-50eb-4c65-a1ac-d2142c190bb0","399a4f01-af8c-4272-8255-a3c9996066bf","46282444-7951-42eb-a27e-b2bc65c53727"] },
+            leads: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"] },
+            calls: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"], statuses: ["open"] }
+        },
+        recordRequests: { tickets: null, leads: null, calls: null },
+        recordGenerations: { tickets: 0, leads: 0, calls: 0 },
+        recordLoading: { tickets: false, leads: false, calls: false },
         callsReportFiles: [],
         webexUsers: [],
         wxccUsers: [],
@@ -68,11 +92,25 @@ window.crmManager = function () {
             }[this.activeTab];
         },
 
-        get currentRecords() { return this.mainTab === "tickets" ? this.ticketRecords : this.leadRecords; },
-        get recordColumns() { return this.currentRecords.length ? Object.keys(this.currentRecords[0]).slice(0, 16) : []; },
+        get currentRecords() { return this.mainTab === "tickets" ? this.ticketRecords : (this.mainTab === "calls" ? this.callRecords : this.leadRecords); },
+        get recordColumns() {
+            return ({
+                tickets: ["displayId", "subject", "statusName", "priorityName", "patientName", "branchName", "deptName", "typeName", "subTypeName", "categoryName", "teamName", "assignedUserName", "createdAt", "updatedAt"],
+                leads: ["displayId", "subject", "statusName", "priorityName", "contactName", "branchName", "svcTypeName", "svcSubTypeName", "formName", "campaignName", "teamName", "assignedUserName", "createdAt", "updatedAt"],
+                calls: ["callId", "queueStatus", "callStatusName", "callType", "eventType", "callerName", "phone", "branchName", "assignedUserName", "duration", "callDateFmt", "startTimeFmt"]
+            })[this.mainTab] || [];
+        },
         get visibleRecords() {
             const query = this.recordFilter.trim().toLowerCase();
-            return query ? this.currentRecords.filter((record) => JSON.stringify(record).toLowerCase().includes(query)) : this.currentRecords;
+            const filters = this.localFilters[this.mainTab] || {};
+            return this.currentRecords.filter((record) => {
+                if (query && !JSON.stringify(record).toLowerCase().includes(query)) return false;
+                return Object.entries(filters).every(([key, value]) => !value || String(record[key] || "") === value);
+            });
+        },
+
+        recordFilterOptions(field) {
+            return [...new Set(this.currentRecords.map((record) => record[field]).filter((value) => value && value !== "-"))].sort();
         },
 
         get visibleUsers() {
@@ -90,6 +128,13 @@ window.crmManager = function () {
             await this.loadTab("crm");
         },
 
+        async ensureMasterMenus() {
+            if (this.masterMenusLoaded) return;
+            const menus = await this.loadJson("/api/crm/master-menus");
+            this.masterMenus = menus || this.masterMenus;
+            this.masterMenusLoaded = true;
+        },
+
         async loadTab(tab, force = false) {
             if (this.loadedTabs[tab] && !force) return;
             this.loading = true;
@@ -98,11 +143,23 @@ window.crmManager = function () {
                 if (tab === "crm") {
                     const data = await this.loadJson("/api/crm/users");
                     this.crmUsers = Array.isArray(data.users) ? data.users : [];
-                } else if (tab === "tickets" || tab === "leads") {
-                    const data = await this.loadJson("/api/crm/" + tab);
-                    const rows = Array.isArray(data.records) ? data.records : [];
-                    if (tab === "tickets") this.ticketRecords = rows;
-                    else this.leadRecords = rows;
+                } else if (tab === "tickets" || tab === "leads" || tab === "calls") {
+                    await this.loadRecordTab(tab);
+                } else if (tab === "rules") {
+                    const [rows] = await Promise.all([
+                        this.loadJson("/api/crm/assignment-rules"),
+                        this.ensureMasterMenus(),
+                    ]);
+                    this.assignmentRules = Array.isArray(rows) ? rows : [];
+                } else if (tab === "forms") {
+                    const [rows] = await Promise.all([
+                        this.loadJson("/api/crm/facebook/forms"),
+                        this.ensureMasterMenus(),
+                    ]);
+                    this.facebookForms = Array.isArray(rows) ? rows.map((form) => ({ ...form, _branchDraft: form.branch_id || "" })) : [];
+                } else if (tab === "apilog") {
+                    const events = await this.loadJson("/api/crm/logs");
+                    this.apiLogText = JSON.stringify(Array.isArray(events) ? events : [], null, 2);
                 } else if (tab === "webex") {
                     const inventory = await this.loadJson("/api/wxcc/inventory");
                     this.wxccUsers = Array.isArray(inventory.users) ? inventory.users : [];
@@ -112,7 +169,7 @@ window.crmManager = function () {
                     this.wxccAgentProfiles = Array.isArray(inventory.agent_profiles) ? inventory.agent_profiles : [];
                     this.wxccMultimediaProfiles = Array.isArray(inventory.multimedia_profiles) ? inventory.multimedia_profiles : [];
                 }
-                this.loadedTabs[tab] = true;
+                if (!["tickets", "leads", "calls"].includes(tab)) this.loadedTabs[tab] = true;
             } catch (error) {
                 this.error = error.message || "Could not load CRM Manager data";
             } finally {
@@ -120,6 +177,179 @@ window.crmManager = function () {
             }
         },
 
+
+        lookupName(collection, id) {
+            if (!id) return "-";
+            const item = (this.masterMenus[collection] || []).find((entry) => entry.id === id);
+            return item?.name || id;
+        },
+
+        fullName(person) {
+            if (!person || typeof person !== "object") return "-";
+            const name = [person.first_name, person.last_name].filter((part) => String(part || "").trim()).join(" ").trim();
+            return name || person.display_name || person.name || "-";
+        },
+
+        fmtDate(value) {
+            if (!value) return "-";
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("en-GB");
+        },
+
+        fmtDateOnly(value) {
+            if (!value) return "-";
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("en-GB");
+        },
+
+        fmtTimeOnly(value) {
+            if (!value) return "-";
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+        },
+
+        fmtPhone(contact) {
+            if (!contact) return "-";
+            const phone = contact.phone || contact.mobile || "";
+            if (!phone) return "-";
+            const country = contact.country_code || "";
+            return [country, phone].filter(Boolean).join(" ").trim();
+        },
+
+        normalizeTicket(ticket) {
+            const branchName = ticket.branch?.name || this.lookupName("branches", ticket.branch_id);
+            const deptName = ticket.department?.name || this.lookupName("departments", ticket.department_id);
+            const teamName = ticket.assigned_team?.name || this.lookupName("teams", ticket.assigned_team_id);
+            const contact = ticket.contact || {};
+            return {
+                raw: ticket, id: ticket.id, displayId: ticket.display_id || "-",
+                subject: ticket.display_name || ticket.title || "-",
+                statusName: ticket.status?.name || "-", priorityName: ticket.priority?.name || "-",
+                patientName: this.fullName(contact), phone: this.fmtPhone(contact), uhid: contact.uhid || "-",
+                branchName, deptName, teamName,
+                typeName: ticket.type?.name || this.lookupName("types", ticket.type_id),
+                subTypeName: ticket.sub_type?.name || this.lookupName("subtypes", ticket.sub_type_id),
+                categoryName: ticket.category?.name || this.lookupName("categories", ticket.category_id),
+                assignedUserName: this.fullName(ticket.assigned_user),
+                createdByName: this.fullName(ticket.created_by),
+                createdAt: this.fmtDate(ticket.created_at), updatedAt: this.fmtDate(ticket.updated_at),
+            };
+        },
+
+        normalizeLead(lead) {
+            const branchName = lead.branch?.name || this.lookupName("branches", lead.branch_id);
+            const deptName = lead.department?.name || this.lookupName("departments", lead.department_id);
+            const teamName = lead.assigned_team?.name || this.lookupName("teams", lead.assigned_team_id);
+            const contact = lead.contact || {};
+            const meta = lead.meta || {};
+            const display = meta.display_data || {};
+            return {
+                raw: lead, id: lead.id, displayId: lead.display_id || "-",
+                subject: lead.display_name || "-", statusName: lead.status?.name || "-",
+                priorityName: lead.priority?.name || "-", contactName: this.fullName(contact),
+                phone: this.fmtPhone(contact), email: contact.email || "-",
+                branchName, deptName, teamName,
+                svcTypeName: lead.svc_type?.name || "-", svcSubTypeName: lead.svc_sub_type?.name || "-",
+                formName: meta.form_name || display.form_name || "-",
+                campaignName: meta.campaign_name || display.campaign_name || "-",
+                assignedUserName: this.fullName(lead.assigned_user),
+                createdAt: this.fmtDate(lead.created_at), updatedAt: this.fmtDate(lead.updated_at),
+            };
+        },
+
+        normalizeCall(call, queueStatus) {
+            const contact = call.contact || {};
+            return {
+                raw: call, id: call.id, callId: call.call_id || "-",
+                queueStatus, callStatusName: call.status?.name || call.status__name || "-",
+                callType: String(call.call_type || "-").trim() || "-",
+                eventType: call.event_type || "-", callerName: this.fullName(contact) !== "-" ? this.fullName(contact) : this.fullName(call),
+                phone: this.fmtPhone({ phone: call.phone || contact.phone, country_code: call.country_code || contact.country_code }),
+                branchName: (typeof call.branch === "object" ? call.branch?.name : call.branch) || this.lookupName("branches", call.branch_id),
+                assignedUserName: this.fullName(call.assigned_user),
+                duration: call.call_duration || "00:00:00",
+                callDateFmt: call.call_date ? this.fmtDateOnly(call.call_date) : this.fmtDate(call.call_start_time),
+                startTimeFmt: this.fmtTimeOnly(call.call_start_time),
+            };
+        },
+
+        async cancelRecordRequest(tab, request) {
+            if (!request?.requestId) return;
+            if (!request.cancelPromise) {
+                request.cancelPromise = (async () => {
+                    const response = await fetch("/api/crm/records/cancel", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ request_id: request.requestId }), cache: "no-store",
+                    });
+                    if (!response.ok) throw new Error("Could not confirm cancellation of the previous CRM query");
+                })().catch((error) => {
+                    request.cancelPromise = null;
+                    throw error;
+                });
+            }
+            await request.cancelPromise;
+        },
+
+        async loadRecordTab(tab) {
+            const filters = this.recordFilters[tab];
+            const queryKey = JSON.stringify({
+                from_date: filters.from_date || "",
+                to_date: filters.to_date || "",
+                branch_ids: (Array.isArray(filters.branch_ids) ? filters.branch_ids : String(filters.branch_ids || "").split(",")).map(String).sort(),
+                status_ids: (Array.isArray(filters.status_ids) ? filters.status_ids : String(filters.status_ids || "").split(",")).map(String).sort(),
+                statuses: (Array.isArray(filters.statuses) ? filters.statuses : String(filters.statuses || "").split(",")).map(String).sort(),
+            });
+            const active = this.recordRequests[tab];
+            if (active && active.queryKey === queryKey) return;
+            const generation = ++this.recordGenerations[tab];
+            this.recordLoading[tab] = true;
+            const previous = active;
+            try {
+                if (previous) await this.cancelRecordRequest(tab, previous);
+                if (this.recordGenerations[tab] !== generation) return;
+                await this.ensureMasterMenus();
+                if (this.recordGenerations[tab] !== generation) return;
+                const requestId = "crm-" + tab + "-" + generation + "-" + Date.now();
+                this.recordRequests[tab] = { requestId, generation, queryKey };
+                const params = new URLSearchParams({ request_id: requestId });
+                if (filters.from_date) params.set("from_date", filters.from_date);
+                if (filters.to_date) params.set("to_date", filters.to_date);
+                const branches = Array.isArray(filters.branch_ids) ? filters.branch_ids : String(filters.branch_ids || "").split(",");
+                const cleanBranches = branches.map((v) => String(v).trim()).filter(Boolean);
+                if (cleanBranches.length) params.set("branch_ids", cleanBranches.join(","));
+                const statuses = Array.isArray(filters.status_ids) ? filters.status_ids : String(filters.status_ids || "").split(",");
+                const cleanStatuses = statuses.map((v) => String(v).trim()).filter(Boolean);
+                if (cleanStatuses.length) params.set("status_ids", cleanStatuses.join(","));
+                const callStatuses = Array.isArray(filters.statuses) ? filters.statuses : String(filters.statuses || "").split(",");
+                const cleanCallStatuses = callStatuses.map((v) => String(v).trim()).filter(Boolean);
+                if (cleanCallStatuses.length) params.set("statuses", cleanCallStatuses.join(","));
+                const data = await this.loadJson("/api/crm/" + tab + "?" + params.toString());
+                if (this.recordGenerations[tab] !== generation) return;
+                const rows = Array.isArray(data.records) ? data.records : [];
+                if (tab === "tickets") this.ticketRecords = rows.map((row) => this.normalizeTicket(row));
+                else if (tab === "leads") this.leadRecords = rows.map((row) => this.normalizeLead(row));
+                else this.callRecords = rows.map((row) => this.normalizeCall(row, row._queue_status || row.status?.name || "open"));
+                this.loadedTabs[tab] = true;
+            } catch (error) {
+                if (this.recordGenerations[tab] !== generation || error.message === "CRM query was cancelled") return;
+                throw error;
+            } finally {
+                if (this.recordGenerations[tab] === generation) {
+                    this.recordRequests[tab] = null;
+                    this.recordLoading[tab] = false;
+                }
+            }
+        },
+
+        async reloadRecords(tab) {
+            if (tab !== "tickets" && tab !== "leads" && tab !== "calls") return;
+            this.loadedTabs[tab] = false;
+            this.loading = true;
+            this.error = "";
+            try { await this.loadTab(tab, true); }
+            catch (error) { this.error = error.message || "Could not load CRM records"; }
+            finally { this.loading = false; }
+        },
 
         async generateCallsReport() {
             this.loading = true;
@@ -146,8 +376,8 @@ window.crmManager = function () {
             }
         },
 
-        async loadJson(path) {
-            const response = await fetch(path, { cache: "no-store" });
+        async loadJson(path, options = {}) {
+            const response = await fetch(path, { cache: "no-store", ...options });
             const body = await response.json();
             if (!response.ok || body.success !== true) {
                 const message = body?.error?.message || "Backend request failed";
@@ -171,12 +401,106 @@ window.crmManager = function () {
             this.mainTab = tab;
             if (tab === "users") {
                 await this.loadTab(this.activeTab);
-            } else if (tab === "tickets" || tab === "leads") {
+            } else if (tab === "tickets" || tab === "leads" || tab === "calls") {
                 this.recordFilter = "";
                 await this.loadTab(tab);
+            } else if (tab === "rules" || tab === "forms") {
+                await this.loadTab(tab);
             } else if (tab === "apilog") {
-                this.apiLogText = "API Log capture is available in Runner diagnostics; upstream CRM/Webex transport integration is pending.";
+                await this.loadTab("apilog", true);
             }
+        },
+
+        async openRuleDetails(rule) {
+            if (!rule?.id) return;
+            this.ruleDetail = await this.loadJson("/api/crm/assignment-rules/" + encodeURIComponent(rule.id));
+            this.ruleRoutesJson = JSON.stringify(this.ruleDetail?.data?.routes || [], null, 2);
+        },
+
+        ruleSubtypes() {
+            return (this.masterMenus.subtypes || []).filter((item) => !this.newRuleForm.type || item.type?.id === this.newRuleForm.type);
+        },
+
+        ruleCategories() {
+            return (this.masterMenus.categories || []).filter((item) => {
+                if (this.newRuleForm.subtype) return item.sub_type?.id === this.newRuleForm.subtype;
+                if (this.newRuleForm.type) return item.sub_type?.type?.id === this.newRuleForm.type;
+                return true;
+            });
+        },
+
+        onRuleCategoryChange() {
+            const item = (this.masterMenus.categories || []).find((entry) => entry.id === this.newRuleForm.category);
+            if (!item) return;
+            this.newRuleForm.type = item.sub_type?.type?.id || "";
+            this.newRuleForm.subtype = item.sub_type?.id || "";
+        },
+
+        addRuleRoute() {
+            this.newRuleForm.routes.push({ team_id: "", department: "ALL", priority: "ALL" });
+        },
+
+        removeRuleRoute(index) {
+            if (this.newRuleForm.routes.length > 1) this.newRuleForm.routes.splice(index, 1);
+        },
+
+        async createAssignmentRule() {
+            const form = this.newRuleForm;
+            const routes = form.routes.filter((route) => route.team_id).map((route) => ({
+                department: route.department || "ALL",
+                priority: route.priority || "ALL",
+                assignee_teams: route.team_id,
+            }));
+            if (!form.branchIds.length || !form.category || !form.type || !form.subtype || !routes.length) {
+                this.error = "Select Branch, Category, Type, Sub Type, and at least one routed Team.";
+                return;
+            }
+            this.error = "";
+            try {
+                await this.saveAssignmentRule({
+                    routes, mode: "ticket", source: "ALL",
+                    branch: form.branchIds.join(","),
+                    type: form.type, subtype: form.subtype, category: form.category,
+                });
+                this.newRuleForm = { branchIds: [], category: "", type: "", subtype: "", routes: [{ team_id: "", department: "ALL", priority: "ALL" }] };
+            } catch (error) {
+                this.error = error.message || "Could not create Assignment Rule";
+            }
+        },
+
+        async saveRuleDetailRoutes() {
+            if (!this.ruleDetail?.data?.id && !this.ruleDetail?.id) return;
+            try {
+                const routes = JSON.parse(this.ruleRoutesJson);
+                if (!Array.isArray(routes)) throw new Error("Routes must be a JSON array");
+                const id = this.ruleDetail.data?.id || this.ruleDetail.id;
+                await this.updateAssignmentRuleRoutes({ id }, routes);
+            } catch (error) {
+                this.error = error.message || "Could not update Assignment Rule routes";
+            }
+        },
+
+        async saveAssignmentRule(payload) {
+            const result = await this.sendMutation("/api/crm/assignment-rules", payload);
+            await this.loadTab("rules", true);
+            return result;
+        },
+
+        async updateAssignmentRuleRoutes(rule, routes) {
+            await this.sendMutation("/api/crm/assignment-rules/" + encodeURIComponent(rule.id), { routes }, "PUT");
+            await this.loadTab("rules", true);
+            this.ruleDetail = null;
+        },
+
+        async toggleFacebookForm(form) {
+            const nextEnabled = !Boolean(form.is_enabled);
+            await this.sendMutation("/api/crm/facebook/forms/" + encodeURIComponent(form.form_id) + "/toggle-enabled", { is_enabled: nextEnabled }, "PATCH");
+            form.is_enabled = nextEnabled;
+        },
+
+        async saveFacebookFormBranch(form) {
+            await this.sendMutation("/api/crm/facebook/forms/" + encodeURIComponent(form.form_id) + "/branch", { branch_id: form._branchDraft || null }, "PATCH");
+            form.branch_id = form._branchDraft || null;
         },
 
         userName(user) {
@@ -469,9 +793,9 @@ window.crmManager = function () {
             this.editOpen = true;
         },
 
-        async sendMutation(path, payload) {
+        async sendMutation(path, payload, method = "POST") {
             const response = await fetch(path, {
-                method: "POST",
+                method,
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
             });

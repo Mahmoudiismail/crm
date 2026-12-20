@@ -49,8 +49,8 @@ pub async fn route_request(
                 "outcome": outcome,
                 "duration_ms": elapsed_ms,
                 "error_code": error_code,
-                "request_body": crm_manager_log_payload(&request.body),
-                "response_body": if logged_path == "/api/crm/calls/download" { serde_json::json!({"omitted": true, "bytes": body.len()}) } else { crm_manager_log_payload(body) }
+                "request_body": {"omitted": true, "bytes": request.body.len()},
+                "response_body": {"omitted": true, "bytes": body.len()}
             }))
             .await;
         }
@@ -63,7 +63,7 @@ pub async fn route_request(
                 "outcome": "internal_error",
                 "duration_ms": elapsed_ms,
                 "error": "request handler failed",
-                "request_body": crm_manager_log_payload(&request.body)
+                "request_body": {"omitted": true, "bytes": request.body.len()}
             }))
             .await;
         }
@@ -78,26 +78,7 @@ fn is_crm_manager_route(path: &str) -> bool {
         || path.starts_with("/api/wxcc/")
 }
 
-const CRM_MANAGER_LOG_BODY_LIMIT: usize = 1024 * 1024;
-
-fn crm_manager_log_payload(raw: &str) -> serde_json::Value {
-    let mut value = serde_json::from_str::<serde_json::Value>(raw)
-        .unwrap_or_else(|_| serde_json::Value::String(raw.to_string()));
-    redact_crm_manager_log_value(&mut value);
-    let serialized =
-        serde_json::to_string(&value).unwrap_or_else(|_| "\"[unavailable]\"".to_string());
-    if serialized.len() <= CRM_MANAGER_LOG_BODY_LIMIT {
-        value
-    } else {
-        serde_json::json!({
-            "truncated": true,
-            "original_serialized_bytes": serialized.len(),
-            "preview": serialized.chars().take(CRM_MANAGER_LOG_BODY_LIMIT / 2).collect::<String>()
-        })
-    }
-}
-
-fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
+pub(super) fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(object) => {
             for (key, child) in object.iter_mut() {
@@ -115,6 +96,20 @@ fn redact_crm_manager_log_value(value: &mut serde_json::Value) {
                     "setcookie",
                     "secret",
                     "credential",
+                    "email",
+                    "phone",
+                    "firstname",
+                    "lastname",
+                    "displayname",
+                    "fullname",
+                    "username",
+                    "contactid",
+                    "patientid",
+                    "uhid",
+                    "patientname",
+                    "agentname",
+                    "userid",
+                    "useremail",
                 ]
                 .iter()
                 .any(|needle| normalized.contains(needle))
@@ -230,6 +225,7 @@ async fn route_request_inner(
         || route_path.starts_with("/working-hours/update/")
         || route_path.starts_with("/working-hours/delete/")
         || route_path == "/api/crm/calls/report"
+        || route_path.starts_with("/api/crm/facebook/forms/")
         || route_path == "/api/webex/users/create"
         || route_path == "/api/webex/users/update"
         || route_path == "/api/webex/users/status"
@@ -365,11 +361,99 @@ async fn route_request_inner(
     if request.method == "GET" && route_path == "/api/crm/users" {
         return handle_api_crm_users(handle).await;
     }
+    if request.method == "GET" && route_path == "/api/crm/logs" {
+        return handle_api_crm_logs(handle).await;
+    }
     if request.method == "GET" && route_path == "/api/crm/tickets" {
-        return handle_api_crm_records(handle, "tickets").await;
+        return handle_api_crm_records(handle, "tickets", &query).await;
     }
     if request.method == "GET" && route_path == "/api/crm/leads" {
-        return handle_api_crm_records(handle, "leads").await;
+        return handle_api_crm_records(handle, "leads", &query).await;
+    }
+    if request.method == "GET" && route_path == "/api/crm/calls" {
+        return handle_api_crm_records(handle, "calls", &query).await;
+    }
+    if request.method == "POST" && route_path == "/api/crm/records/cancel" {
+        let payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        let request_id = payload
+            .get("request_id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        return handle_api_crm_records_cancel(request_id).await;
+    }
+    if request.method == "GET" && route_path == "/api/crm/master-menus" {
+        return handle_api_crm_aux_operation(
+            handle,
+            "crm-master-menus-list",
+            serde_json::json!({}),
+        )
+        .await;
+    }
+    if request.method == "GET" && route_path == "/api/crm/assignment-rules" {
+        return handle_api_crm_aux_operation(
+            handle,
+            "crm-assignment-rules-list",
+            serde_json::json!({}),
+        )
+        .await;
+    }
+    if request.method == "GET" && route_path.starts_with("/api/crm/assignment-rules/") {
+        let id = route_path.trim_start_matches("/api/crm/assignment-rules/");
+        return handle_api_crm_aux_operation(
+            handle,
+            "crm-assignment-rule-get",
+            serde_json::json!({"id": id}),
+        )
+        .await;
+    }
+    if request.method == "POST" && route_path == "/api/crm/assignment-rules" {
+        let payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        return handle_api_crm_aux_operation(handle, "crm-assignment-rule-create", payload).await;
+    }
+    if request.method == "PUT" && route_path.starts_with("/api/crm/assignment-rules/") {
+        let id = route_path.trim_start_matches("/api/crm/assignment-rules/");
+        let mut payload =
+            serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        if let Some(object) = payload.as_object_mut() {
+            object.insert("id".to_string(), serde_json::Value::String(id.to_string()));
+        }
+        return handle_api_crm_aux_operation(handle, "crm-assignment-rule-update", payload).await;
+    }
+    if request.method == "GET" && route_path == "/api/crm/facebook/forms" {
+        return handle_api_crm_aux_operation(
+            handle,
+            "crm-facebook-forms-list",
+            serde_json::json!({}),
+        )
+        .await;
+    }
+    if request.method == "PATCH" && route_path.starts_with("/api/crm/facebook/forms/") {
+        let suffix = route_path.trim_start_matches("/api/crm/facebook/forms/");
+        let payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        if let Some(id) = suffix.strip_suffix("/toggle-enabled") {
+            let enabled = payload
+                .get("is_enabled")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            return handle_api_crm_aux_operation(
+                handle,
+                "crm-facebook-form-toggle",
+                serde_json::json!({"form_id": id, "is_enabled": enabled}),
+            )
+            .await;
+        }
+        if let Some(id) = suffix.strip_suffix("/branch") {
+            let branch_id = payload
+                .get("branch_id")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null);
+            return handle_api_crm_aux_operation(
+                handle,
+                "crm-facebook-form-branch",
+                serde_json::json!({"form_id": id, "branch_id": branch_id}),
+            )
+            .await;
+        }
     }
     if request.method == "POST" && route_path == "/api/crm/calls/report" {
         return handle_api_crm_calls_report(handle).await;
@@ -539,24 +623,20 @@ async fn route_request_inner(
 
 #[cfg(test)]
 mod crm_manager_logging_tests {
-    use super::{crm_manager_log_payload, is_crm_manager_route};
+    use super::{is_crm_manager_route, redact_crm_manager_log_value};
 
     #[test]
-    fn crm_manager_request_response_log_redacts_secrets_and_preserves_diagnostic_data() {
-        let payload = crm_manager_log_payload(
-            r#"{"user":{"email":"agent@example.com"},"access_token":"secret","status":"ok"}"#,
-        );
-        assert_eq!(payload["user"]["email"], "agent@example.com");
+    fn crm_manager_log_redacts_personal_and_secret_fields() {
+        let mut payload = serde_json::json!({
+            "user": {"email": "agent@example.com", "display_name": "Agent"},
+            "access_token": "secret",
+            "status": "ok"
+        });
+        redact_crm_manager_log_value(&mut payload);
+        assert_eq!(payload["user"]["email"], "[REDACTED]");
+        assert_eq!(payload["user"]["display_name"], "[REDACTED]");
         assert_eq!(payload["access_token"], "[REDACTED]");
         assert_eq!(payload["status"], "ok");
-    }
-
-    #[test]
-    fn crm_manager_request_response_log_caps_large_payloads() {
-        let raw = format!(r#"{{"data":"{}"}}"#, "x".repeat(1_100_000));
-        let payload = crm_manager_log_payload(&raw);
-        assert_eq!(payload["truncated"], true);
-        assert!(payload["original_serialized_bytes"].as_u64().unwrap() > 1_048_576);
     }
 
     #[test]
