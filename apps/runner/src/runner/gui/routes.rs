@@ -623,24 +623,20 @@ async fn route_request_inner(
 
 #[cfg(test)]
 mod crm_manager_logging_tests {
-    use super::{crm_manager_log_payload, is_crm_manager_route};
+    use super::{is_crm_manager_route, redact_crm_manager_log_value};
 
     #[test]
-    fn crm_manager_request_response_log_redacts_secrets_and_preserves_diagnostic_data() {
-        let payload = crm_manager_log_payload(
-            r#"{"user":{"email":"agent@example.com"},"access_token":"secret","status":"ok"}"#,
-        );
-        assert_eq!(payload["user"]["email"], "agent@example.com");
+    fn crm_manager_log_redacts_personal_and_secret_fields() {
+        let mut payload = serde_json::json!({
+            "user": {"email": "agent@example.com", "display_name": "Agent"},
+            "access_token": "secret",
+            "status": "ok"
+        });
+        redact_crm_manager_log_value(&mut payload);
+        assert_eq!(payload["user"]["email"], "[REDACTED]");
+        assert_eq!(payload["user"]["display_name"], "[REDACTED]");
         assert_eq!(payload["access_token"], "[REDACTED]");
         assert_eq!(payload["status"], "ok");
-    }
-
-    #[test]
-    fn crm_manager_request_response_log_caps_large_payloads() {
-        let raw = format!(r#"{{"data":"{}"}}"#, "x".repeat(1_100_000));
-        let payload = crm_manager_log_payload(&raw);
-        assert_eq!(payload["truncated"], true);
-        assert!(payload["original_serialized_bytes"].as_u64().unwrap() > 1_048_576);
     }
 
     #[test]
