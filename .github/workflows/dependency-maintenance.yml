@@ -1,0 +1,160 @@
+name: Dependency Maintenance Monitor
+
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - "**/Cargo.lock"
+      - ".github/workflows/dependency-maintenance.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - "**/Cargo.lock"
+      - ".github/workflows/dependency-maintenance.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-maintenance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Scan Rust dependency maintenance
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependency scanners
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo install cargo-audit --locked
+          cargo install cargo-outdated --locked
+
+      - name: Scan RustSec advisories
+        shell: bash
+        run: |
+          set +e
+          cargo audit --json > cargo-audit.json 2> cargo-audit.stderr
+          status=$?
+          echo "$status" > cargo-audit.exit-code
+          exit 0
+
+      - name: Check outdated direct dependencies
+        shell: bash
+        run: |
+          set +e
+          cargo outdated --workspace --root-deps-only --format json > cargo-outdated.json 2> cargo-outdated.stderr
+          status=$?
+          echo "$status" > cargo-outdated.exit-code
+          exit 0
+
+      - name: Publish dependency report
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+
+          def load(path):
+              try:
+                  return json.loads(Path(path).read_text(encoding="utf-8"))
+              except Exception:
+                  return {}
+
+          audit = load("cargo-audit.json")
+          vulnerabilities = (audit.get("vulnerabilities") or {}).get("list") or []
+          warnings = audit.get("warnings") or {}
+          unmaintained = warnings.get("unmaintained") or []
+          yanked = warnings.get("yanked") or []
+          unsound = warnings.get("unsound") or []
+
+          lines = [
+              "# Rust dependency maintenance report",
+              "",
+              "This report distinguishes official RustSec maintenance advisories from version lag.",
+              "",
+              f"- **Unmaintained (RustSec):** {len(unmaintained)}",
+              f"- **Security vulnerabilities:** {len(vulnerabilities)}",
+              f"- **Yanked versions:** {len(yanked)}",
+              f"- **Unsound advisories:** {len(unsound)}",
+              "",
+          ]
+
+          if unmaintained:
+              lines += ["## Officially unmaintained packages", "",
+                        "| Package | Version | Advisory | Details |",
+                        "|---|---:|---|---|"]
+              for item in unmaintained:
+                  package = item.get("package") or {}
+                  advisory = item.get("advisory") or {}
+                  lines.append(
+                      f"| {package.get('name', 'unknown')} | {package.get('version', 'unknown')} | "
+                      f"{advisory.get('id', 'n/a')} | {advisory.get('title', 'See RustSec advisory')} |"
+                  )
+          else:
+              lines += ["## Officially unmaintained packages", "", "No unmaintained-package advisories were reported by RustSec.", ""]
+
+          if vulnerabilities:
+              lines += ["## Security vulnerabilities", "",
+                        "| Package | Version | Advisory | Title |",
+                        "|---|---:|---|---|"]
+              for item in vulnerabilities:
+                  package = item.get("package") or {}
+                  advisory = item.get("advisory") or {}
+                  lines.append(
+                      f"| {package.get('name', 'unknown')} | {package.get('version', 'unknown')} | "
+                      f"{advisory.get('id', 'n/a')} | {advisory.get('title', 'See advisory')} |"
+                  )
+
+          lines += [
+              "",
+              "## Outdated direct dependencies",
+              "",
+              "The full cargo-outdated JSON output is attached as a workflow artifact. An outdated version is a review signal, not proof that a package is unmaintained.",
+              "",
+              "## Interpretation",
+              "",
+              "- RustSec unmaintained entries are explicit maintenance warnings.",
+              "- cargo-outdated identifies available newer versions; it does not establish maintenance status.",
+              "- A package with no recent release is not automatically unmaintained. Review its repository, release history, and issue activity before replacing it.",
+              "",
+          ]
+          summary.write_text("\n".join(lines), encoding="utf-8")
+          PY
+
+      - name: Upload raw scan results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-dependency-maintenance-report
+          path: |
+            cargo-audit.json
+            cargo-audit.stderr
+            cargo-audit.exit-code
+            cargo-outdated.json
+            cargo-outdated.stderr
+            cargo-outdated.exit-code
+          if-no-files-found: warn
+          retention-days: 30
