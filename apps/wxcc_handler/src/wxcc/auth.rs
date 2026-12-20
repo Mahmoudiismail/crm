@@ -6,7 +6,6 @@ use serde::Deserialize;
 use std::{
     collections::HashMap,
     fs::File,
-    io::BufReader,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -16,7 +15,13 @@ use tokio::{
     net::TcpListener,
     time::timeout,
 };
-use tokio_rustls::{rustls, TlsAcceptor};
+use tokio_rustls::{
+    rustls::{
+        self,
+        pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
+    },
+    TlsAcceptor,
+};
 use url::Url;
 
 const AUTHORIZE_ENDPOINT: &str = "https://webexapis.com/v1/authorize";
@@ -197,23 +202,18 @@ fn create_tls_acceptor(config: &WxccConfig, config_path: &Path) -> Result<TlsAcc
     };
     let cert_path = resolve(cert);
     let key_path = resolve(key);
-    let mut cert_reader = BufReader::new(
-        File::open(&cert_path)
-            .with_context(|| format!("Failed to open callback TLS certificate: {cert_path:?}"))?,
-    );
-    let certs = rustls_pemfile::certs(&mut cert_reader)
+    let cert_file = File::open(&cert_path)
+        .with_context(|| format!("Failed to open callback TLS certificate: {cert_path:?}"))?;
+    let certs = CertificateDer::pem_reader_iter(cert_file)
         .collect::<std::result::Result<Vec<_>, _>>()
         .context("Failed to parse callback TLS certificate PEM")?;
     if certs.is_empty() {
         anyhow::bail!("callback_tls_cert_path does not contain a PEM certificate");
     }
-    let mut key_reader = BufReader::new(
-        File::open(&key_path)
-            .with_context(|| format!("Failed to open callback TLS private key: {key_path:?}"))?,
-    );
-    let key = rustls_pemfile::private_key(&mut key_reader)
-        .context("Failed to parse callback TLS private key PEM")?
-        .context("callback_tls_key_path does not contain a supported PEM private key")?;
+    let key_file = File::open(&key_path)
+        .with_context(|| format!("Failed to open callback TLS private key: {key_path:?}"))?;
+    let key = PrivateKeyDer::from_pem_reader(key_file)
+        .context("Failed to parse callback TLS private key PEM")?;
     let server = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(certs, key)
