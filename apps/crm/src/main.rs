@@ -155,7 +155,8 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
         | "crm-agent-profile-update"
         | "crm-users-bulk-update"
         | "crm-bulk-ticket-update"
-        | "crm-bulk-call-update" => {
+        | "crm-bulk-call-update"
+        | "crm-call-event-options" => {
             match fetch_crm_auxiliary_operation(
                 config_arg,
                 request.operation.as_str(),
@@ -499,6 +500,12 @@ async fn fetch_crm_auxiliary_operation(
                 }));
             }
             serde_json::json!({"updated": updated, "failed": failed, "results": results})
+        }
+        "crm-call-event-options" => {
+            if !payload.as_object().is_some_and(|object| object.is_empty()) {
+                anyhow::bail!("Call event option lookup does not accept filters");
+            }
+            crm_app::crm::gui_fetcher::list_crm_call_event_options(shared.clone(), &client).await?
         }
         "crm-bulk-ticket-update" => {
             crm_app::crm::gui_fetcher::bulk_update_crm_tickets(shared.clone(), &client, payload).await?
