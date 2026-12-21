@@ -293,6 +293,8 @@ test("CRM user helpers read the nested user and agent-profile response", () => {
     assert.equal(manager.userName(row), "Example Agent");
     assert.equal(manager.userEmail(row), "agent@example.invalid");
     assert.equal(manager.crmBranchTeam(row), "Cairo, Operations");
+    assert.equal(manager.crmBranchNames(row), "Cairo");
+    assert.equal(manager.crmTeamNames(row), "Operations");
 });
 
 test("WxCC disabled state takes precedence over an open status and catalog IDs resolve", () => {
@@ -426,4 +428,54 @@ test("CRM bulk updates are sent as one authenticated batch with per-user changes
     assert.equal(captured.payload.updates[0].user_update.active, "inactive");
     assert.equal(captured.payload.updates[1].user_update.active, "inactive");
     assert.match(manager.crmBulkModal.summary, /Updated: 2, Failed: 0/);
+});
+
+
+test("CRM-only defaults do not hide disabled Webex identities", async () => {
+    const { manager } = createManager();
+    assert.equal(manager.userStatusFilter, "active");
+    assert.equal(manager.userAgentStatusFilter, "has_profile");
+    await manager.selectTab("webex");
+    assert.equal(manager.userStatusFilter, "");
+    assert.equal(manager.userAgentStatusFilter, "");
+    await manager.selectTab("crm");
+    assert.equal(manager.userStatusFilter, "active");
+    assert.equal(manager.userAgentStatusFilter, "has_profile");
+});
+
+test("Calls are Active when source timestamps differ without changing either timestamp", () => {
+    const { manager } = createManager();
+    const source = {
+        id: "call-1",
+        call_start_time: "2026-12-21T08:00:00Z",
+        call_end_time: "2026-12-21T08:04:00Z",
+        status: { name: "Closed" },
+    };
+    const normalized = manager.normalizeCall(source, "open");
+    assert.equal(normalized.callStatusName, "Active");
+    assert.equal(normalized.startTimeFmt, "08:00");
+    assert.equal(normalized.endTimeFmt, "08:04");
+    assert.equal(source.call_start_time, "2026-12-21T08:00:00Z");
+    assert.equal(source.call_end_time, "2026-12-21T08:04:00Z");
+    assert.equal(normalized.raw, source);
+});
+
+test("Table sorting supports multiple ordered columns", () => {
+    const { manager } = createManager();
+    manager.activeTab = "crm";
+    manager.tableSorts.users = [
+        { field: "name", direction: "asc" },
+        { field: "email", direction: "desc" },
+    ];
+    const rows = [
+        { user: { first_name: "Alex", email: "a@example.invalid" } },
+        { user: { first_name: "Alex", email: "z@example.invalid" } },
+        { user: { first_name: "Zoe", email: "b@example.invalid" } },
+    ];
+    const sorted = manager.sortRows(rows, "users");
+    assert.deepEqual(sorted.map((row) => row.user.email), [
+        "z@example.invalid",
+        "a@example.invalid",
+        "b@example.invalid",
+    ]);
 });
