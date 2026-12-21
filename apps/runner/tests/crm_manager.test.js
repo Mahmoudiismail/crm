@@ -78,7 +78,8 @@ test("Webex users view loads the organization directory and WxCC agent inventory
     ]);
     assert.equal(manager.crmUsers.length, 1);
     assert.equal(manager.wxccUsers.length, 1);
-    assert.equal(manager.webexUsers.length, 0);
+    assert.equal(manager.webexUsers.length, 2);
+    assert.equal(manager.visibleUsers.length, 2);
     assert.equal(manager.wxccUsers[0].id, "agent-1");
 });
 
@@ -88,9 +89,9 @@ test("returning to a loaded tab reuses cached data until explicit refresh", asyn
     await manager.selectTab("webex");
     await manager.selectTab("crm");
     await manager.selectTab("webex");
-    assert.equal(calls.length, 2);
-    await manager.refresh();
     assert.equal(calls.length, 3);
+    await manager.refresh();
+    assert.equal(calls.length, 5);
 });
 
 test("CRM Manager template removes the unused resources panel and duplicate WxCC tab", () => {
