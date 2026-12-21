@@ -43,7 +43,7 @@ window.crmManager = function () {
         leadStatusOptions: [{"id":"18475e12-5da6-4680-aa76-6bf94703c0a6","label":"Open Lead"},{"id":"eabeb5a3-b853-40ae-b7b4-927964cc993a","label":"Secondary Lead"}],
         callStatusOptions: [{ id: "open", label: "Open" }, { id: "closed", label: "Closed" }],
         recordFilters: {
-            tickets: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"], status_ids: ["275688a4-df41-4725-ae56-fd2deab9c1c9","f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0","a1405c6e-50eb-4c65-a1ac-d2142c190bb0","399a4f01-af8c-4272-8255-a3c9996066bf","46282444-7951-42eb-a27e-b2bc65c53727"] },
+            tickets: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"], status_ids: ["275688a4-df41-4725-ae56-fd2deab9c1c9","f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0","a1405c6e-50eb-4c65-a1ac-d2142c190bb0","399a4f01-af8c-4272-8255-a3c9996066bf"] },
             leads: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"] },
             calls: { from_date: "", to_date: "", branch_ids: ["f23eb0c9-9c13-4e93-bec4-6f955168a70c","9b04f9d0-75c6-43c1-bdfe-651e2c7e8b08","c7f957ba-108f-49d9-96c1-34ca14effd0c","74dc9ef0-1f76-4373-97a4-eb0b815caf61","27ae256e-a6eb-4a1c-9db6-3fed7ba67f8a","419990fa-49a8-4c95-b2dc-51d337c8fed3"], statuses: ["open"] }
         },
@@ -124,7 +124,17 @@ window.crmManager = function () {
         },
 
         loadedTabs: {},
+        currentMonthStart() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, "0");
+            return year + "-" + month + "-01";
+        },
+
         async init() {
+            if (!this.recordFilters.calls.from_date) {
+                this.recordFilters.calls.from_date = this.currentMonthStart();
+            }
             await this.loadTab("crm");
         },
 
@@ -503,7 +513,26 @@ window.crmManager = function () {
             form.branch_id = form._branchDraft || null;
         },
 
+        crmUserRecord(entry) {
+            return entry?.user && typeof entry.user === "object" ? entry.user : (entry || {});
+        },
+
+        crmProfileUser(entry) {
+            return entry?.agent_profile?.user && typeof entry.agent_profile.user === "object"
+                ? entry.agent_profile.user
+                : {};
+        },
+
         userName(user) {
+            if (this.activeTab === "crm") {
+                const record = this.crmUserRecord(user);
+                const profileUser = this.crmProfileUser(user);
+                const first = record.first_name || profileUser.first_name || "";
+                const last = record.last_name || profileUser.last_name || "";
+                const joined = [first, last].filter((part) => String(part).trim()).join(" ").trim();
+                return joined || record.display_name || record.name || profileUser.display_name ||
+                    profileUser.name || record.cognito_username || record.email || "—";
+            }
             const scimName = user.name && typeof user.name === "object"
                 ? [user.name.givenName, user.name.familyName].filter(Boolean).join(" ")
                 : user.name;
@@ -514,6 +543,11 @@ window.crmManager = function () {
         },
 
         userEmail(user) {
+            if (this.activeTab === "crm") {
+                const record = this.crmUserRecord(user);
+                const profileUser = this.crmProfileUser(user);
+                return record.email || profileUser.email || record.ad_username || profileUser.ad_username || "";
+            }
             if (typeof user.email === "string") return user.email;
             if (typeof user.emailAddress === "string") return user.emailAddress;
             if (Array.isArray(user.emails)) {
@@ -521,6 +555,44 @@ window.crmManager = function () {
                 return primary?.value || "";
             }
             return "";
+        },
+
+        crmBranchTeam(entry) {
+            const profileUser = this.crmProfileUser(entry);
+            const branches = Array.isArray(profileUser.branch_mappings)
+                ? profileUser.branch_mappings.map((item) => item?.branch?.name || item?.branch_id).filter(Boolean)
+                : [];
+            const teams = Array.isArray(profileUser.teams)
+                ? profileUser.teams.map((item) => item?.team?.name || item?.team_id || item?.id).filter(Boolean)
+                : [];
+            return [...new Set([...branches, ...teams])].join(", ") || "—";
+        },
+
+        wxccAgentStatus(user) {
+            for (const key of ["active", "isActive", "enabled"]) {
+                const value = user?.[key];
+                if (typeof value === "boolean") return value ? "Active" : "Disabled";
+                if (typeof value === "string") {
+                    const normalized = value.trim().toLowerCase();
+                    if (["false", "inactive", "disabled", "0"].includes(normalized)) return "Disabled";
+                    if (["true", "active", "enabled", "1"].includes(normalized)) return "Active";
+                }
+            }
+            return user?.status || user?.agentStatus || "—";
+        },
+
+        wxccSiteTeam(user) {
+            const siteId = user?.siteId || user?.siteID || user?.site_id || "";
+            const site = (this.wxccSites || []).find((item) => item.id === siteId || item.siteId === siteId);
+            const siteName = user?.siteName || user?.site?.name || site?.name || site?.siteName || siteId;
+            const rawTeams = Array.isArray(user?.teamIds) ? user.teamIds : (Array.isArray(user?.teams) ? user.teams : []);
+            const teams = rawTeams.map((item) => {
+                const id = typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id || "");
+                const match = (this.wxccTeams || []).find((team) => team.id === id || team.teamId === id);
+                return (typeof item === "object" && (item?.name || item?.teamName)) || match?.name || match?.teamName || id;
+            }).filter(Boolean);
+            if (!teams.length && (user?.teamName || user?.team?.name)) teams.push(user.teamName || user.team.name);
+            return [siteName, ...teams].filter(Boolean).join(" / ") || "—";
         },
 
 
