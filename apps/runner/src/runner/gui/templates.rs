@@ -1300,6 +1300,7 @@ pub(crate) fn render_crm_manager_page() -> String {
     <div class="flex gap-2">
       <button type="button" @click="refresh()" :disabled="loading" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Refresh</button>
       <button type="button" @click="clearCrmCache()" :disabled="cacheBusy" class="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 disabled:opacity-50" x-text="cacheBusy ? 'Clearing Cache…' : 'Clear CRM Cache'"></button>
+      <button type="button" @click="clearSelectedCrmCache()" :disabled="cacheBusy" class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:opacity-50">Clear Selected</button>
       <button type="button" x-show="activeTab==='webex'" @click="openCreate()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Create Webex User</button>
       <button type="button" @click="exportCurrent()" :disabled="loading" class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700">Export CSV</button>
     </div>

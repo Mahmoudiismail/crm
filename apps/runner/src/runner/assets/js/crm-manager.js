@@ -922,6 +922,21 @@ window.crmManager = function () {
             }
         },
 
+        async clearSelectedCrmCache() {
+            const available = ["master-menus", "assignment-rules", "call-event-options"];
+            const selection = window.prompt(
+                "Enter cache groups to clear, separated by commas:\\n" + available.join(", "),
+                available.join(", "),
+            );
+            if (selection === null) return;
+            const groups = selection.split(",").map((item) => item.trim()).filter(Boolean);
+            if (!groups.length || groups.some((group) => !available.includes(group))) {
+                this.error = "Choose one or more valid CRM cache groups.";
+                return;
+            }
+            await this.clearCrmCache(groups);
+        },
+
         async clearCrmCache(groups = []) {
             if (this.cacheBusy) return;
             if (!window.confirm("Clear the saved CRM lookup cache? The next load will fetch fresh data from CRM.")) return;

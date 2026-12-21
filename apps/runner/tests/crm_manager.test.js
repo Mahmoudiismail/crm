@@ -13,6 +13,7 @@ function createManager() {
     const calls = [];
     const responses = {
         "/api/crm/users": { success: true, data: { users: [{ id: "crm-1", email: "crm@example.com" }] } },
+        "/api/crm/cache/clear": { success: true, data: { cleared: ["master-menus", "assignment-rules", "call-event-options"], all: true } },
         "/api/crm/tickets": { success: true, data: { count: 1, records: [{ id: "ticket-1", display_id: "T-1", display_name: "Test ticket", status: { name: "Open" }, priority: { name: "High" } }] } },
         "/api/crm/leads": { success: true, data: { count: 1, records: [{ id: "lead-1", display_id: "L-1", display_name: "Test lead", status: { name: "Open Lead" } }] } },
         "/api/crm/calls": { success: true, data: { count: 1, records: [{ id: "call-1", call_id: "C-1", call_type: "Inbound", _queue_status: "open" }] } },
@@ -741,20 +742,17 @@ test("Concurrent Calls bulk dialogs share one event-options request", async () =
 
 
 test("CRM cache clear calls the backend and invalidates loaded lookup state", async () => {
-    const manager = createManager();
+    const { manager, calls } = createManager();
     manager.loadedTabs = { rules: true, forms: true };
     manager.masterMenusLoaded = true;
     manager.callEventOptionsCache = { names: [], outcomes: [] };
     manager.mainTab = "users";
     manager.activeTab = "crm";
-    const originalConfirm = global.confirm;
-    global.confirm = () => true;
-    try {
-        await manager.clearCrmCache();
-    } finally {
-        global.confirm = originalConfirm;
-    }
-    assert.ok(manager.loadedTabs.crm, "active CRM tab reloads after clearing cache");
+
+    await manager.clearCrmCache();
+
+    assert.ok(calls.includes("/api/crm/cache/clear"));
+    assert.ok(calls.includes("/api/crm/users"), "active CRM tab reloads after clearing cache");
     assert.equal(manager.masterMenusLoaded, false);
     assert.equal(manager.callEventOptionsCache, null);
 });
