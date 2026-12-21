@@ -110,11 +110,37 @@ fn sensitive_key(key: &str) -> bool {
     .any(|needle| normalized.contains(needle))
 }
 
+fn sanitize_endpoint(endpoint: &str) -> String {
+    let without_query = endpoint.split('?').next().unwrap_or(endpoint);
+    let path = if let Some((_, after_scheme)) = without_query.split_once("://") {
+        after_scheme.find('/').map(|index| &after_scheme[index..]).unwrap_or("/")
+    } else {
+        without_query
+    };
+    let mut segments = path.split('/').map(str::to_string).collect::<Vec<_>>();
+    for index in 1..segments.len() {
+        let previous = segments[index - 1].to_ascii_lowercase();
+        let current = segments[index].to_ascii_lowercase();
+        if ["users", "agent-profile", "agent-profiles", "contacts", "identities"].contains(&previous.as_str())
+            && !["bulk", "me", "search", "count", "status"].contains(&current.as_str())
+        {
+            segments[index] = "{id}".to_string();
+        }
+    }
+    segments.join("/")
+}
+
 fn redact_value(value: &mut Value) {
     match value {
         Value::Object(object) => {
+            let user_like = object.keys().any(|key| {
+                let normalized = key.to_ascii_lowercase().replace('-', "").replace('_', "");
+                ["email", "phone", "firstname", "lastname", "displayname", "username", "cognitousername"]
+                    .iter()
+                    .any(|needle| normalized.contains(needle))
+            });
             for (key, child) in object.iter_mut() {
-                if sensitive_key(key) {
+                if sensitive_key(key) || (user_like && key.eq_ignore_ascii_case("id")) {
                     if !child.is_null() {
                         *child = Value::String("[REDACTED]".to_string());
                     }
@@ -136,6 +162,9 @@ fn redact_event(event: &mut Value) {
     let Some(object) = event.as_object_mut() else {
         return;
     };
+    if let Some(Value::String(endpoint)) = object.get_mut("endpoint") {
+        *endpoint = sanitize_endpoint(endpoint);
+    }
     for key in ["request_body", "response_body"] {
         if let Some(body) = object.get_mut(key) {
             if body.is_null() {
