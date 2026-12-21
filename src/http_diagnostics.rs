@@ -64,6 +64,10 @@ fn sensitive_key(key: &str) -> bool {
     let normalized = key.to_ascii_lowercase().replace(['-', '_'], "");
     [
         "authorization",
+        "code",
+        "signedurl",
+        "downloadurl",
+        "presigned",
         "accesstoken",
         "refreshtoken",
         "idtoken",
