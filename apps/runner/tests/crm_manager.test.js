@@ -497,10 +497,7 @@ test("Set Online updates the existing CRM agent profile through its authenticate
         return {};
     };
     manager.loadTab = async () => {};
-    const originalConfirm = global.window.confirm;
-    global.window.confirm = () => true;
-    try { await manager.setCrmAgentOnline(user); }
-    finally { global.window.confirm = originalConfirm; }
+    await manager.setCrmAgentOnline(user);
     assert.equal(manager.operationBusy, false);
 });
 
@@ -529,10 +526,7 @@ test("CRM Deactivate uses the existing inactive status value", async () => {
     let captured;
     manager.crmMutation = async (path, method, payload) => { captured = { path, method, payload }; return {}; };
     manager.loadTab = async () => {};
-    const originalConfirm = global.window.confirm;
-    global.window.confirm = () => true;
-    try { await manager.deactivateCrmUser(user); }
-    finally { global.window.confirm = originalConfirm; }
+    await manager.deactivateCrmUser(user);
     assert.equal(captured.path, "/api/crm/users/crm-user-deactivate");
     assert.equal(captured.method, "PUT");
     assert.equal(captured.payload.active, "inactive");
@@ -548,16 +542,12 @@ test("Facebook Forms bulk updates use the existing enable and branch PATCH route
     manager.selectedFormIds = ["form-1", "form-2"];
     const requests = [];
     manager.sendMutation = async (path, payload, method) => { requests.push({ path, payload, method }); return {}; };
-    const originalConfirm = global.window.confirm;
-    global.window.confirm = () => true;
-    try {
-        await manager.applyFacebookFormsBulk("enable");
-        assert.equal(first.is_enabled, true);
-        assert.equal(second.is_enabled, true);
-        manager.selectedFormIds = ["form-1", "form-2"];
-        manager.bulkFormBranchId = "branch-new";
-        await manager.applyFacebookFormsBulk("branch");
-    } finally { global.window.confirm = originalConfirm; }
+    await manager.applyFacebookFormsBulk("enable");
+    assert.equal(first.is_enabled, true);
+    assert.equal(second.is_enabled, true);
+    manager.selectedFormIds = ["form-1", "form-2"];
+    manager.bulkFormBranchId = "branch-new";
+    await manager.applyFacebookFormsBulk("branch");
     assert.equal(requests.length, 4);
     assert.equal(requests[0].path, "/api/crm/facebook/forms/form-1/toggle-enabled");
     assert.equal(requests[0].payload.is_enabled, true);
