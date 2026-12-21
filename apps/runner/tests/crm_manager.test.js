@@ -589,11 +589,11 @@ test("Tickets bulk update uses the CRM.exe bulk-ticket route with validated opti
     assert.equal(requests.length, 2);
     assert.equal(requests[0].path, "/api/crm/tickets/bulk");
     assert.equal(requests[0].method, "POST");
-    assert.deepEqual(requests[0].payload.ids, ["ticket-1", "ticket-2"]);
+    assert.equal(Array.from(requests[0].payload.ids).join(","), "ticket-1,ticket-2");
     assert.equal(requests[0].payload.status_id, "status-closed");
     assert.equal(requests[0].payload.assigned_team_id, "team-7");
     assert.equal(requests[0].payload.clear_agent_on_team_change, true);
-    assert.deepEqual(requests[1].payload.ids, ["ticket-3"]);
+    assert.equal(Array.from(requests[1].payload.ids).join(","), "ticket-3");
     assert.deepEqual(manager.selectedTicketIds, []);
     assert.match(manager.bulkTicketModal.summary, /Updated: 3, Failed: 0/);
 });
@@ -616,7 +616,7 @@ test("Calls bulk update delegates contact linking and event creation to CRM.exe"
     await manager.submitBulkCallUpdate();
     assert.equal(captured.path, "/api/crm/calls/bulk");
     assert.equal(captured.method, "POST");
-    assert.deepEqual(captured.payload.ids, ["call-1", "call-2"]);
+    assert.equal(Array.from(captured.payload.ids).join(","), "call-1,call-2");
     assert.equal(captured.payload.link_contact, true);
     assert.equal(captured.payload.create_if_missing_contact, true);
     assert.equal(captured.payload.create_event, true);
