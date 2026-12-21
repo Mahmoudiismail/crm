@@ -1416,7 +1416,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         <h3 class="font-semibold text-gray-900" x-text="tabTitle"></h3>
         <p class="mt-1 text-xs text-amber-700" x-show="activeTab==='crm'">CRM user management is currently read-only. Create, edit, bulk update, activate and deactivate are hidden until a supported CRM API contract is verified; CRM reporting and user inventory remain available.</p>
       </div>
-      <input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="w-full max-w-sm rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+      <div class="flex w-full max-w-xl flex-wrap gap-2"><input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"><button type="button" x-show="activeTab==='crm'" @click="openCrmCreateUser()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Create CRM User</button></div>
     </div>
     <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
       <label class="text-xs text-gray-600">User status<select x-model="userStatusFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All statuses</option><option value="active">Active</option><option value="disabled">Disabled</option></select></label>
@@ -1424,10 +1424,10 @@ pub(crate) fn render_crm_manager_page() -> String {
       <label x-show="activeTab==='webex'" class="text-xs text-gray-600">Team<select x-model="userTeamFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All teams</option><template x-for="team in wxccTeams" :key="team.id"><option :value="team.id" x-text="team.name || team.teamName || team.id"></option></template></select></label>
     </div>
 
-    <div x-show="selectedUserIds.length > 0 && activeTab !== 'crm' class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+    <div x-show="selectedUserIds.length > 0" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
       <span class="text-sm font-medium text-emerald-900" x-text="selectedUserIds.length + ' users selected'"></span>
       <div class="flex flex-wrap gap-2">
-        <button type="button" @click="openBulkEdit()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update</button>
+        <button type="button" x-show="activeTab==='webex'" @click="openBulkEdit()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update</button><button type="button" x-show="activeTab==='crm'" @click="openCrmBulkUpdate()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update CRM</button>
         <button type="button" x-show="activeTab==='webex'" @click="bulkSetWebexStatus(true)" class="rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">Bulk Activate</button>
         <button type="button" x-show="activeTab==='webex'" @click="bulkSetWebexStatus(false)" class="rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">Bulk Deactivate</button>
         <button type="button" @click="selectedUserIds=[]" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-xs">Clear Selection</button>
@@ -1437,23 +1437,24 @@ pub(crate) fn render_crm_manager_page() -> String {
       <table class="min-w-full divide-y divide-gray-200 text-sm">
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
-            <th class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(user.id || user.userId))" aria-label="Select all visible users"></th>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex'">Actions</th>
+            <th class="px-3 py-3"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(activeTab==='crm' ? crmUserId(user) : (user.id || user.userId)))" aria-label="Select all visible users"></th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
           <template x-for="(user,index) in visibleUsers" :key="user.id || user.userId || user.email || index">
             <tr class="hover:bg-gray-50">
-              <td class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" :value="user.id || user.userId" x-model="selectedUserIds" :aria-label="'Select ' + userName(user)"></td>
+              <td class="px-3 py-3"><input type="checkbox" :value="activeTab==='crm' ? crmUserId(user) : (user.id || user.userId)" x-model="selectedUserIds" :aria-label="'Select ' + userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmBranchTeam(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccAgentStatus(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccSiteTeam(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : '—')"></td>
-              <td class="sticky right-0 whitespace-nowrap bg-white px-3 py-3" x-show="activeTab==='webex'">
-                <button type="button" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
-                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button>
+              <td class="sticky right-0 whitespace-nowrap bg-white px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">
+                <template x-if="activeTab==='crm'"><button type="button" @click="openCrmEditUser(user)" class="text-emerald-700 hover:underline">Edit</button></template>
+                <template x-if="activeTab==='webex'"><span><button type="button" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
+                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button></span></template>
               </td>
             </tr>
           </template>
