@@ -163,3 +163,13 @@ The CRM Manager navigation restores the seven stable-v6 sections in their origin
 
 
 The **Users & Agents** main section contains two independent subtabs: **CRM Users & Agents** (CRM user inventory) and **WxCC Users & Agents** (WxCC inventory). These inventories are not merged by email or ID. Opening the CRM subtab requests only `/api/crm/users`; opening the WxCC subtab requests only `/api/wxcc/inventory`. Webex organization directory users are not silently mixed into the WxCC agent list. WxCC agent settings and Contact Center status actions operate on the WxCC inventory identities.
+
+## CRM Manager inventory and filter behavior
+
+- CRM Manager renders its content at full available width; wide tables retain horizontal scrolling and keep the Webex/WxCC Actions column visible while scrolling.
+- Record-only date, branch, status and local filters are instantiated only for Tickets, Leads and Calls. They are not rendered on Assignment Rules, Facebook Forms, Users or API Log tabs, avoiding Alpine expression evaluation against missing per-tab filter state.
+- Calls inventory defaults its start date to the first day of the current local month when CRM Manager initializes. The user can change the date range.
+- Ticket status defaults exclude Closed. Closed remains selectable when the user explicitly requests it.
+- CRM Users API rows are wrapper objects containing `user` and optional `agent_profile`; CRM Manager reads identity fields from the nested user and branch/team mappings from the associated agent-profile user.
+- The Webex Users view loads the SCIM organization directory and WxCC inventory independently, then enriches matching Webex identities with WxCC site/team and Contact Center assignment data by email. SCIM `active=false` takes precedence over an API status string such as `OPEN`, so a disabled identity is not displayed as active.
+- CRM user Create/Edit/Bulk Update remain intentionally unavailable until an authoritative CRM user mutation endpoint, payload contract, authorization scope and tenant permission model are verified. Existing CRM user inventory is a read-only API. Do not infer user CRUD support from assignment-rule or Facebook-form mutation endpoints.
