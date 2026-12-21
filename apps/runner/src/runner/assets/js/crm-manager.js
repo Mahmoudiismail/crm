@@ -222,7 +222,7 @@ window.crmManager = function () {
                     .some((value) => String(value || "").toLowerCase().includes(query))) return false;
                 if (this.formFilters.branchId && String(form.branch_id || "") !== this.formFilters.branchId) return false;
                 if (this.formFilters.status && String(form.status || "").toLowerCase() !== this.formFilters.status) return false;
-                if (this.formFilters.enabled && String(Boolean(form.is_enabled)) !== this.formFilters.enabled) return false;
+                if (this.formFilters.enabled && String(Boolean(form.is_enabled ?? form.enabled)) !== this.formFilters.enabled) return false;
                 return true;
             });
         },
@@ -253,9 +253,10 @@ window.crmManager = function () {
                         ? String(crmRecord.active ?? crmRecord.status ?? "").toLowerCase()
                         : this.wxccAgentStatus(user).toLowerCase();
                     if (!status) return false;
-                    const active = ["true", "active", "enabled", "1"].includes(status);
+                    const active = ["true", "active", "enabled", "1", "open"].includes(status);
+                    const inactive = ["false", "inactive", "disabled", "0", "closed"].includes(status);
                     if (this.userStatusFilter === "active" && !active) return false;
-                    if (this.userStatusFilter === "disabled" && active) return false;
+                    if (this.userStatusFilter === "disabled" && !inactive) return false;
                 }
                 if (this.activeTab === "webex" && this.userSiteFilter && user.siteId !== this.userSiteFilter) return false;
                 if (this.userTeamFilter) {
