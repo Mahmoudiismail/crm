@@ -1418,19 +1418,254 @@ pub(crate) async fn handle_api_crm_records_cancel(
     ))
 }
 
+const CRM_MANAGER_CACHE_TTL_SECONDS: u64 = 48 * 60 * 60;
+static CRM_MANAGER_CACHE_FILE_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
+    std::sync::OnceLock::new();
+static CRM_MANAGER_CACHE_GROUP_LOCKS: std::sync::OnceLock<
+    tokio::sync::Mutex<HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+> = std::sync::OnceLock::new();
+
+fn crm_manager_cache_path(handle: &RunnerHandle) -> std::path::PathBuf {
+    std::path::Path::new(&handle.runner_config_path)
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .join("crm-manager-cache.json")
+}
+
+async fn crm_manager_cache_group_lock(group: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    let locks =
+        CRM_MANAGER_CACHE_GROUP_LOCKS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()));
+    let mut locks = locks.lock().await;
+    locks
+        .entry(group.to_string())
+        .or_insert_with(|| std::sync::Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
+}
+
+fn crm_manager_cache_group(operation: &str) -> Option<&'static str> {
+    match operation {
+        "crm-master-menus-list" => Some("master-menus"),
+        "crm-assignment-rules-list" => Some("assignment-rules"),
+        "crm-call-event-options" => Some("call-event-options"),
+        _ => None,
+    }
+}
+
+async fn read_crm_manager_cache(path: &std::path::Path) -> serde_json::Value {
+    match tokio::fs::read(path).await {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| serde_json::json!({"version": 1, "groups": {}})),
+        Err(_) => serde_json::json!({"version": 1, "groups": {}}),
+    }
+}
+
+async fn cached_crm_manager_response(path: &std::path::Path, group: &str) -> Option<String> {
+    let cache = read_crm_manager_cache(path).await;
+    let entry = cache.get("groups")?.get(group)?;
+    let fetched_at = entry.get("fetched_at")?.as_u64()?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    if now.saturating_sub(fetched_at) > CRM_MANAGER_CACHE_TTL_SECONDS {
+        return None;
+    }
+    serde_json::to_string(entry.get("response")?).ok()
+}
+
+async fn store_crm_manager_response(
+    path: &std::path::Path,
+    group: &str,
+    response: &str,
+) -> Result<()> {
+    let _file_guard = CRM_MANAGER_CACHE_FILE_LOCK
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await;
+    let mut cache = read_crm_manager_cache(path).await;
+    if !cache
+        .get("groups")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        cache["groups"] = serde_json::json!({});
+    }
+    let fetched_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    cache["version"] = serde_json::json!(1);
+    let response_value = serde_json::from_str::<serde_json::Value>(response)
+        .context("CRM Manager cache response was not valid JSON")?;
+    cache["groups"][group] = serde_json::json!({
+        "fetched_at": fetched_at,
+        "response": response_value
+    });
+    let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    tokio::fs::create_dir_all(parent).await?;
+    let temporary = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    tokio::fs::write(&temporary, serde_json::to_vec_pretty(&cache)?).await?;
+    tokio::fs::rename(&temporary, path).await?;
+    Ok(())
+}
+
+pub(crate) async fn handle_api_crm_cache_clear(
+    handle: &RunnerHandle,
+    payload: serde_json::Value,
+) -> Result<(u16, &'static str, String)> {
+    let requested = payload
+        .get("groups")
+        .and_then(serde_json::Value::as_array)
+        .map(|groups| {
+            groups
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect::<std::collections::HashSet<_>>()
+        })
+        .unwrap_or_default();
+    let clear_all = requested.is_empty();
+    let mut lock_groups = if clear_all {
+        vec![
+            "master-menus".to_string(),
+            "assignment-rules".to_string(),
+            "call-event-options".to_string(),
+        ]
+    } else {
+        requested.iter().cloned().collect::<Vec<_>>()
+    };
+    lock_groups.sort();
+    let mut group_guards = Vec::new();
+    for group in &lock_groups {
+        let group_lock = crm_manager_cache_group_lock(group).await;
+        group_guards.push(group_lock.lock_owned().await);
+    }
+
+    let path = crm_manager_cache_path(handle);
+    let _file_guard = CRM_MANAGER_CACHE_FILE_LOCK
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await;
+    let mut cache = read_crm_manager_cache(&path).await;
+    let groups = cache
+        .get_mut("groups")
+        .and_then(serde_json::Value::as_object_mut);
+    let mut cleared = Vec::new();
+    if let Some(groups) = groups {
+        if clear_all {
+            cleared.extend(groups.keys().cloned());
+            groups.clear();
+        } else {
+            for group in requested {
+                if groups.remove(&group).is_some() {
+                    cleared.push(group);
+                }
+            }
+        }
+    }
+    if path.exists() {
+        let temporary = path.with_extension(format!("json.{}.tmp", std::process::id()));
+        tokio::fs::write(&temporary, serde_json::to_vec_pretty(&cache)?).await?;
+        tokio::fs::rename(&temporary, &path).await?;
+    }
+    drop(group_guards);
+    Ok((
+        200,
+        "application/json",
+        serde_json::json!({
+            "success": true,
+            "data": {"cleared": cleared, "all": clear_all}
+        })
+        .to_string(),
+    ))
+}
+
+async fn invalidate_crm_manager_cache_group(handle: &RunnerHandle, group: &str) -> Result<()> {
+    let group_lock = crm_manager_cache_group_lock(group).await;
+    let _group_guard = group_lock.lock().await;
+    let path = crm_manager_cache_path(handle);
+    let _file_guard = CRM_MANAGER_CACHE_FILE_LOCK
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await;
+    let mut cache = read_crm_manager_cache(&path).await;
+    let removed = cache
+        .get_mut("groups")
+        .and_then(serde_json::Value::as_object_mut)
+        .is_some_and(|groups| groups.remove(group).is_some());
+    if removed && path.exists() {
+        let temporary = path.with_extension(format!("json.{}.tmp", std::process::id()));
+        tokio::fs::write(&temporary, serde_json::to_vec_pretty(&cache)?).await?;
+        tokio::fs::rename(&temporary, &path).await?;
+    }
+    Ok(())
+}
+
+fn crm_manager_cache_invalidation_group(operation: &str) -> Option<&'static str> {
+    match operation {
+        "crm-assignment-rule-create" | "crm-assignment-rule-update" => Some("assignment-rules"),
+        _ => None,
+    }
+}
+
 pub(crate) async fn handle_api_crm_aux_operation(
     handle: &RunnerHandle,
     operation: &str,
     payload: serde_json::Value,
 ) -> Result<(u16, &'static str, String)> {
-    handle_api_crm_operation(
+    let Some(group) = crm_manager_cache_group(operation) else {
+        let result = handle_api_crm_operation(
+            handle,
+            operation,
+            payload,
+            String::new(),
+            std::time::Duration::from_secs(180),
+        )
+        .await?;
+        if result.0 == 200 {
+            if let Some(group) = crm_manager_cache_invalidation_group(operation) {
+                if let Err(error) = invalidate_crm_manager_cache_group(handle, group).await {
+                    warn!(
+                        "Could not invalidate CRM Manager cache group={}: {:#}",
+                        group, error
+                    );
+                }
+            }
+        }
+        return Ok(result);
+    };
+    let path = crm_manager_cache_path(handle);
+    let group_guard = crm_manager_cache_group_lock(group).await;
+    let _group_guard = group_guard.lock().await;
+    if let Some(response) = cached_crm_manager_response(&path, group).await {
+        info!("CRM Manager cache hit group={}", group);
+        return Ok((200, "application/json", response));
+    }
+
+    let result = handle_api_crm_operation(
         handle,
         operation,
         payload,
         String::new(),
         std::time::Duration::from_secs(180),
     )
-    .await
+    .await?;
+    if result.0 == 200 {
+        let parsed = serde_json::from_str::<serde_json::Value>(&result.2).ok();
+        if parsed
+            .as_ref()
+            .and_then(|value| value.get("success"))
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+        {
+            if let Err(error) = store_crm_manager_response(&path, group, &result.2).await {
+                warn!(
+                    "Could not persist CRM Manager cache group={}: {:#}",
+                    group, error
+                );
+            }
+        }
+    }
+    Ok(result)
 }
 
 pub(crate) async fn handle_api_crm_calls_report(

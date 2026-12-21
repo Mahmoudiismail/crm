@@ -13,6 +13,7 @@ function createManager() {
     const calls = [];
     const responses = {
         "/api/crm/users": { success: true, data: { users: [{ id: "crm-1", email: "crm@example.com" }] } },
+        "/api/crm/cache/clear": { success: true, data: { cleared: ["master-menus", "assignment-rules", "call-event-options"], all: true } },
         "/api/crm/tickets": { success: true, data: { count: 1, records: [{ id: "ticket-1", display_id: "T-1", display_name: "Test ticket", status: { name: "Open" }, priority: { name: "High" } }] } },
         "/api/crm/leads": { success: true, data: { count: 1, records: [{ id: "lead-1", display_id: "L-1", display_name: "Test lead", status: { name: "Open Lead" } }] } },
         "/api/crm/calls": { success: true, data: { count: 1, records: [{ id: "call-1", call_id: "C-1", call_type: "Inbound", _queue_status: "open" }] } },
@@ -26,7 +27,7 @@ function createManager() {
         "/api/wxcc/inventory": { success: true, data: { users: [{ id: "agent-1", email: "agent@example.com", contactCenterEnabled: true, siteName: "Cairo" }], sites: [], teams: [] } },
     };
     const context = {
-        window: { confirm: () => true },
+        window: { confirm: () => true, prompt: () => "master-menus" },
         fetch: async (url) => {
             calls.push(url);
             const parsedUrl = new URL(url, "http://runner.local");
@@ -697,11 +698,13 @@ test("Ticket and Calls bulk routes and selection controls are present in the Run
 });
 
 
-test("Calls bulk dialog loads event names and outcomes from CRM.exe", async () => {
+test("Calls bulk dialog caches event options after the first load", async () => {
     const { manager } = createManager();
     manager.selectedCallIds = ["call-1"];
+    let requests = 0;
     manager.loadJson = async (url) => {
         assert.equal(url, "/api/crm/calls/event-options");
+        requests += 1;
         return {
             event_names: [{ id: "consult_new_request", name: "Consult New Request" }],
             outcomes: [{ id: "outcome-1", name: "Completed" }],
@@ -711,4 +714,56 @@ test("Calls bulk dialog loads event names and outcomes from CRM.exe", async () =
     assert.equal(manager.bulkCallModal.eventName, "consult_new_request");
     assert.equal(manager.bulkCallModal.outcomeId, "outcome-1");
     assert.equal(manager.bulkCallModal.summary, "Ready to process 1 call(s).");
+    await manager.openBulkCallModal();
+    assert.equal(requests, 1, "reopening the modal should reuse cached event options");
+});
+
+test("Concurrent Calls bulk dialogs share one event-options request", async () => {
+    const { manager } = createManager();
+    manager.selectedCallIds = ["call-1"];
+    let requests = 0;
+    let resolveOptions;
+    manager.loadJson = async () => {
+        requests += 1;
+        return new Promise((resolve) => { resolveOptions = resolve; });
+    };
+    const first = manager.openBulkCallModal();
+    const second = manager.openBulkCallModal();
+    assert.equal(requests, 1);
+    resolveOptions({
+        event_names: [{ id: "event-1", name: "Event" }],
+        outcomes: [{ id: "outcome-1", name: "Outcome" }],
+    });
+    await Promise.all([first, second]);
+    assert.equal(requests, 1);
+    assert.equal(manager.bulkCallModal.eventName, "event-1");
+    assert.equal(manager.bulkCallModal.outcomeId, "outcome-1");
+});
+
+
+test("CRM cache clear calls the backend and invalidates loaded lookup state", async () => {
+    const { manager, calls } = createManager();
+    manager.loadedTabs = { rules: true, forms: true };
+    manager.masterMenusLoaded = true;
+    manager.callEventOptionsCache = { names: [], outcomes: [] };
+    manager.mainTab = "users";
+    manager.activeTab = "crm";
+
+    await manager.clearCrmCache();
+
+    assert.ok(calls.includes("/api/crm/cache/clear"));
+    assert.ok(calls.includes("/api/crm/users"), "active CRM tab reloads after clearing cache");
+    assert.equal(manager.masterMenusLoaded, false);
+    assert.equal(manager.callEventOptionsCache, null);
+});
+
+
+test("CRM Manager selected cache clear forwards only selected groups", async () => {
+    const { manager } = createManager();
+    let selectedGroups = null;
+    manager.clearCrmCache = async (groups) => { selectedGroups = groups; };
+
+    await manager.clearSelectedCrmCache();
+
+    assert.deepEqual(Array.from(selectedGroups), ["master-menus"]);
 });

@@ -60,6 +60,9 @@ window.crmManager = function () {
         selectedCallIds: [],
         eventNameOptions: [],
         eventOutcomeOptions: [],
+        callEventOptionsCache: null,
+        callEventOptionsPromise: null,
+        cacheBusy: false,
         bulkTicketModal: { open: false, running: false, batchSize: 100, clearAgentOnTeamChange: true, statusId: "", teamId: "", error: "", summary: "" },
         bulkCallModal: { open: false, running: false, linkContact: true, createIfMissingContact: false, firstName: "Refused", lastName: "Refused", genderId: "8bcb4464-c6c5-4bde-a5c9-e5c8b6541823", nationalityId: "989dfa4b-0c74-4d33-86c5-69e95b7fc835", createEvent: true, eventName: "consult_new_request", outcomeId: "f5740522-aecc-4913-a404-4fc37c9f7d23", error: "", summary: "" },
         recordFilter: "",
@@ -502,6 +505,27 @@ window.crmManager = function () {
             }
         },
 
+        async loadCallEventOptions() {
+            if (this.callEventOptionsCache) return this.callEventOptionsCache;
+            if (this.callEventOptionsPromise) return this.callEventOptionsPromise;
+
+            this.callEventOptionsPromise = this.loadJson("/api/crm/calls/event-options")
+                .then((options) => {
+                    const cached = {
+                        event_names: Array.isArray(options.event_names) ? options.event_names : [],
+                        outcomes: Array.isArray(options.outcomes) ? options.outcomes : [],
+                    };
+                    this.callEventOptionsCache = cached;
+                    this.eventNameOptions = cached.event_names;
+                    this.eventOutcomeOptions = cached.outcomes;
+                    return cached;
+                })
+                .finally(() => {
+                    this.callEventOptionsPromise = null;
+                });
+            return this.callEventOptionsPromise;
+        },
+
         async openBulkCallModal() {
             if (!this.selectedCallIds.length) return;
             this.bulkCallModal = {
@@ -514,14 +538,12 @@ window.crmManager = function () {
                 error: "", summary: "Loading event names & outcomes..."
             };
             try {
-                const options = await this.loadJson("/api/crm/calls/event-options");
-                this.eventNameOptions = Array.isArray(options.event_names) ? options.event_names : [];
-                this.eventOutcomeOptions = Array.isArray(options.outcomes) ? options.outcomes : [];
+                const options = await this.loadCallEventOptions();
                 if (!this.eventNameOptions.some((item) => item.id === this.bulkCallModal.eventName)) {
-                    this.bulkCallModal.eventName = this.eventNameOptions[0]?.id || "";
+                    this.bulkCallModal.eventName = options.event_names[0]?.id || "";
                 }
                 if (!this.eventOutcomeOptions.some((item) => item.id === this.bulkCallModal.outcomeId)) {
-                    this.bulkCallModal.outcomeId = this.eventOutcomeOptions[0]?.id || "";
+                    this.bulkCallModal.outcomeId = options.outcomes[0]?.id || "";
                 }
                 this.bulkCallModal.summary = "Ready to process " + this.selectedCallIds.length + " call(s).";
             } catch (error) {
@@ -897,6 +919,44 @@ window.crmManager = function () {
                 this.error = error.message || "Could not generate Calls report";
             } finally {
                 this.loading = false;
+            }
+        },
+
+        async clearSelectedCrmCache() {
+            const available = ["master-menus", "assignment-rules", "call-event-options"];
+            const selection = window.prompt(
+                "Enter cache groups to clear, separated by commas:\n" + available.join(", "),
+                available.join(", "),
+            );
+            if (selection === null) return;
+            const groups = selection.split(",").map((item) => item.trim()).filter(Boolean);
+            if (!groups.length || groups.some((group) => !available.includes(group))) {
+                this.error = "Choose one or more valid CRM cache groups.";
+                return;
+            }
+            await this.clearCrmCache(groups);
+        },
+
+        async clearCrmCache(groups = []) {
+            if (this.cacheBusy) return;
+            if (!window.confirm("Clear the saved CRM lookup cache? The next load will fetch fresh data from CRM.")) return;
+            this.cacheBusy = true;
+            try {
+                await this.loadJson("/api/crm/cache/clear", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ groups }),
+                });
+                this.loadedTabs = {};
+                this.masterMenusLoaded = false;
+                this.callEventOptionsCache = null;
+                this.callEventOptionsPromise = null;
+                const tab = this.mainTab === "users" ? this.activeTab : this.mainTab;
+                await this.loadTab(tab, true);
+            } catch (error) {
+                this.error = error.message || "Could not clear CRM cache";
+            } finally {
+                this.cacheBusy = false;
             }
         },
 
