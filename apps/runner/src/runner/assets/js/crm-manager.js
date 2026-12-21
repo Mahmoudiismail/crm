@@ -276,7 +276,7 @@ window.crmManager = function () {
                     const ids = this.activeTab === "crm"
                         ? this.crmTeamIds(user)
                         : (Array.isArray(user.teamIds)
-                            ? user.teamIds.map((item) => typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id))
+                            ? user.teamIds.map((item) => typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id || item?.team?.id))
                             : []);
                     if (!ids.includes(this.userTeamFilter)) return false;
                 }
@@ -1061,9 +1061,9 @@ window.crmManager = function () {
             const siteName = user?.siteName || user?.site?.name || site?.name || site?.siteName || siteId;
             const rawTeams = Array.isArray(user?.teamIds) ? user.teamIds : (Array.isArray(user?.teams) ? user.teams : []);
             const teams = rawTeams.map((item) => {
-                const id = typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id || "");
+                const id = typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id || item?.team?.id || "");
                 const match = (this.wxccTeams || []).find((team) => team.id === id || team.teamId === id);
-                return (typeof item === "object" && (item?.name || item?.teamName)) || match?.name || match?.teamName || id;
+                return (typeof item === "object" && (item?.name || item?.teamName || item?.team?.name)) || match?.name || match?.teamName || id;
             }).filter(Boolean);
             if (!teams.length && (user?.teamName || user?.team?.name)) teams.push(user.teamName || user.team.name);
             return [siteName, ...teams].filter(Boolean).join(" / ") || "—";
