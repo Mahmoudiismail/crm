@@ -455,10 +455,14 @@ pub async fn bulk_update_crm_calls(
     let last_name = payload.get("last_name").and_then(Value::as_str).unwrap_or("Refused").to_string();
     let gender_id = payload.get("gender_id").and_then(Value::as_str).unwrap_or("8bcb4464-c6c5-4bde-a5c9-e5c8b6541823").to_string();
     let nationality_id = payload.get("nationality_id").and_then(Value::as_str).unwrap_or("989dfa4b-0c74-4d33-86c5-69e95b7fc835").to_string();
-    let mut tasks = tokio::task::JoinSet::new();
-    for value in ids {
+    let clean_ids = ids.iter().map(|value| {
         let id = value.as_str().context("Call IDs must be strings")?.to_string();
         validate_crm_api_id(&id)?;
+        Ok::<String, anyhow::Error>(id)
+    }).collect::<Result<Vec<_>>>()?;
+    let mut pending = clean_ids.into_iter();
+    let mut tasks = tokio::task::JoinSet::new();
+    let spawn_call = |tasks: &mut tokio::task::JoinSet<(String, Result<Value>)>, id: String| {
         let config = config.clone();
         let client = client.clone();
         let first_name = first_name.clone();
@@ -469,11 +473,15 @@ pub async fn bulk_update_crm_calls(
         let outcome_id = outcome_id.to_string();
         tasks.spawn(async move {
             let context = GuiFetchContext { config };
-            process_bulk_crm_call(
+            let result = process_bulk_crm_call(
                 &context, &client, &id, link_contact, create_missing, create_event,
                 &first_name, &last_name, &gender_id, &nationality_id, &event_name, &outcome_id
-            ).await.map(|result| (id, result))
+            ).await;
+            (id, result)
         });
+    };
+    for _ in 0..20 {
+        if let Some(id) = pending.next() { spawn_call(&mut tasks, id); }
     }
     let mut processed = 0usize;
     let mut linked = 0usize;
@@ -483,7 +491,7 @@ pub async fn bulk_update_crm_calls(
     while let Some(joined) = tasks.join_next().await {
         processed += 1;
         match joined {
-            Ok(Ok((id, result))) => {
+            Ok((id, Ok(result))) => {
                 linked += if result.get("linked").and_then(Value::as_bool).unwrap_or(false) { 1 } else { 0 };
                 events_created += if result.get("event_created").and_then(Value::as_bool).unwrap_or(false) { 1 } else { 0 };
                 if let Some(error) = result.get("error").and_then(Value::as_str) {
@@ -491,15 +499,16 @@ pub async fn bulk_update_crm_calls(
                     errors.push(serde_json::json!({"call_log_id": id, "error": error}));
                 }
             }
-            Ok(Err(error)) => {
+            Ok((id, Err(error))) => {
                 failed += 1;
-                errors.push(serde_json::json!({"error": format!("{error:#}")}));
+                errors.push(serde_json::json!({"call_log_id": id, "error": format!("{error:#}")}));
             }
             Err(error) => {
                 failed += 1;
                 errors.push(serde_json::json!({"error": format!("Call worker failed: {error}")}));
             }
         }
+        if let Some(id) = pending.next() { spawn_call(&mut tasks, id); }
     }
     Ok(serde_json::json!({
         "processed": processed, "linked": linked, "events_created": events_created,
