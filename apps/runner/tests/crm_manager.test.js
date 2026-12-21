@@ -393,3 +393,35 @@ test("CRM user and agent profile statuses are visible and filterable", () => {
     manager.userAgentStatusFilter = "agent_inactive";
     assert.equal(manager.visibleUsers.length, 0);
 });
+
+
+test("CRM bulk updates are sent as one authenticated batch with per-user changes", async () => {
+    const { manager } = createManager();
+    manager.crmUsers = [
+        { user: { id: "crm-user-1", email: "one@example.invalid", active: true }, agent_profile: { id: "profile-1", active: true, user: {} } },
+        { user: { id: "crm-user-2", email: "two@example.invalid", active: true }, agent_profile: { id: "profile-2", active: true, user: {} } },
+    ];
+    manager.selectedUserIds = ["crm-user-1", "crm-user-2"];
+    manager.crmBulkModal = {
+        open: true, running: false, error: "", summary: "",
+        applyUserStatus: true, userStatus: "inactive",
+        applyAgentStatus: false, agentStatus: true,
+        removeCognito: false, syncEmailIdentity: false,
+        applyAccessGroup: false, accessGroupId: "",
+        applyBranches: false, branchMode: "replace", branchIds: [],
+        applyTeams: false, teamMode: "replace", teamIds: [],
+    };
+    let captured;
+    manager.crmMutation = async (path, method, payload) => {
+        captured = { path, method, payload };
+        return { updated: 2, failed: 0, results: [{ user_id: "crm-user-1", success: true }, { user_id: "crm-user-2", success: true }] };
+    };
+    manager.loadTab = async () => {};
+    await manager.applyCrmBulkUpdate();
+    assert.equal(captured.path, "/api/crm/users/bulk");
+    assert.equal(captured.method, "POST");
+    assert.equal(captured.payload.updates.length, 2);
+    assert.equal(captured.payload.updates[0].user_update.active, "inactive");
+    assert.equal(captured.payload.updates[1].user_update.active, "inactive");
+    assert.match(manager.crmBulkModal.summary, /Updated: 2, Failed: 0/);
+});
