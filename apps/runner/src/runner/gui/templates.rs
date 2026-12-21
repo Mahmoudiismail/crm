@@ -1463,7 +1463,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
             <th class="px-3 py-3"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(activeTab==='crm' ? crmUserId(user) : (user.id || user.userId)))" aria-label="Select all visible users"></th>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">Actions</th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">User Status</th><th class="px-3 py-3" x-show="activeTab==='crm'">Agent Profile</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
@@ -1472,6 +1472,8 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="px-3 py-3"><input type="checkbox" :value="activeTab==='crm' ? crmUserId(user) : (user.id || user.userId)" x-model="selectedUserIds" :aria-label="'Select ' + userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
+              <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmUserStatus(user)"></td>
+              <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmAgentStatus(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmBranchTeam(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccAgentStatus(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccSiteTeam(user)"></td>
