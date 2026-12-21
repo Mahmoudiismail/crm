@@ -884,6 +884,7 @@ async fn fetch_and_update_incomplete_reservations(
             format_redacted_headers(&headers)
         );
 
+        let request_started = Instant::now();
         let mut current_token = token.to_string();
         let mut res = client.get(&url).headers(headers.clone()).send().await?;
 
@@ -902,12 +903,23 @@ async fn fetch_and_update_incomplete_reservations(
             }
         }
 
-        if !res.status().is_success() {
-            let status = res.status();
+        let status = res.status();
+        let text: String = res.text().await?;
+        let response_payload = serde_json::from_str::<Value>(&text).ok();
+        log_crm_source_exchange(
+            "GET",
+            &url,
+            Some(status.as_u16()),
+            request_started,
+            None,
+            response_payload,
+            Some(text.len()),
+            if status.is_success() { "success" } else { "http_error" },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        ).await;
+        if !status.is_success() {
             anyhow::bail!("GET {} failed with status {}", url, status);
         }
-
-        let text: String = res.text().await?;
         let parsed: IncompleteReservationResponse =
             serde_json::from_str(&text).with_context(|| {
                 format!(
@@ -977,6 +989,7 @@ async fn fetch_and_update_incomplete_reservations(
         ticket_count
     );
 
+    let patch_started = Instant::now();
     let mut res = client
         .patch(&patch_url)
         .headers(headers.clone())
@@ -1002,18 +1015,24 @@ async fn fetch_and_update_incomplete_reservations(
         }
     }
 
-    if !res.status().is_success() {
-        let status = res.status();
-        anyhow::bail!("PATCH {} failed with status {}", patch_endpoint, status);
-    }
-
+    let patch_status = res.status();
     let text = res.text().await?;
-    let parsed: Value = serde_json::from_str(&text).with_context(|| {
-        format!(
-            "Failed to parse bulk-update response from {}",
-            patch_endpoint
-        )
-    })?;
+    let response_payload = serde_json::from_str::<Value>(&text).ok();
+    log_crm_source_exchange(
+        "PATCH",
+        patch_endpoint,
+        Some(patch_status.as_u16()),
+        patch_started,
+        serde_json::from_str::<Value>(&payload_str).ok(),
+        response_payload.clone(),
+        Some(text.len()),
+        if patch_status.is_success() { "success" } else { "http_error" },
+        (!patch_status.is_success()).then(|| format!("HTTP {}", patch_status)),
+    ).await;
+    if !patch_status.is_success() {
+        anyhow::bail!("PATCH {} failed with status {}", patch_endpoint, patch_status);
+    }
+    let parsed: Value = response_payload.context("Bulk-update response was not valid JSON")?;
 
     Ok(parsed)
 }
