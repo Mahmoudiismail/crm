@@ -738,3 +738,23 @@ test("Concurrent Calls bulk dialogs share one event-options request", async () =
     assert.equal(manager.bulkCallModal.eventName, "event-1");
     assert.equal(manager.bulkCallModal.outcomeId, "outcome-1");
 });
+
+
+test("CRM cache clear calls the backend and invalidates loaded lookup state", async () => {
+    const manager = createManager();
+    manager.loadedTabs = { rules: true, forms: true };
+    manager.masterMenusLoaded = true;
+    manager.callEventOptionsCache = { names: [], outcomes: [] };
+    manager.mainTab = "users";
+    manager.activeTab = "crm";
+    const originalConfirm = global.confirm;
+    global.confirm = () => true;
+    try {
+        await manager.clearCrmCache();
+    } finally {
+        global.confirm = originalConfirm;
+    }
+    assert.ok(manager.loadedTabs.crm, "active CRM tab reloads after clearing cache");
+    assert.equal(manager.masterMenusLoaded, false);
+    assert.equal(manager.callEventOptionsCache, null);
+});

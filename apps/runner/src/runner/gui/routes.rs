@@ -467,6 +467,10 @@ async fn route_request_inner(
             .unwrap_or("");
         return handle_api_crm_records_cancel(request_id).await;
     }
+    if request.method == "POST" && route_path == "/api/crm/cache/clear" {
+        let payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        return handle_api_crm_cache_clear(handle, payload).await;
+    }
     if request.method == "GET" && route_path == "/api/crm/master-menus" {
         return handle_api_crm_aux_operation(
             handle,
