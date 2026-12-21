@@ -1283,6 +1283,21 @@ fn apply_wxcc_user_update(user: &mut Value, payload: &Value) -> Result<()> {
         }
     }
 
+    if user.get("agentCapabilitiesEnabled").and_then(Value::as_bool) == Some(true) {
+        let site_id = user.get("siteId").and_then(Value::as_str).unwrap_or_default().trim();
+        if site_id.is_empty() {
+            bail!("Enabling Agent Capabilities requires a Site");
+        }
+        let team_ids = user.get("teamIds").and_then(Value::as_array);
+        if team_ids.is_none_or(|ids| ids.is_empty() || ids.iter().all(|id| id.as_str().is_none_or(|value| value.trim().is_empty()))) {
+            bail!("Enabling Agent Capabilities requires at least one Team");
+        }
+        let agent_profile_id = user.get("agentProfileId").and_then(Value::as_str).unwrap_or_default().trim();
+        if agent_profile_id.is_empty() {
+            bail!("Enabling Agent Capabilities requires an Agent Profile");
+        }
+    }
+
     if user.get("contactCenterEnabled").and_then(Value::as_bool) == Some(true)
         && user
             .get("agentCapabilitiesEnabled")
@@ -2870,7 +2885,10 @@ mod wxcc_user_update_tests {
         let mut user = serde_json::json!({
             "contactCenterEnabled": false,
             "agentCapabilitiesEnabled": false,
-            "supervisorCapabilitiesEnabled": false
+            "supervisorCapabilitiesEnabled": false,
+            "siteId": "site-1",
+            "teamIds": ["team-1"],
+            "agentProfileId": "profile-1"
         });
         let payload = serde_json::json!({
             "user_id": "user-1",
@@ -2880,6 +2898,49 @@ mod wxcc_user_update_tests {
         apply_wxcc_user_update(&mut user, &payload).unwrap();
         assert_eq!(user["contactCenterEnabled"], true);
         assert_eq!(user["agentCapabilitiesEnabled"], true);
+    }
+
+    #[test]
+    fn wxcc_agent_capabilities_require_site_team_and_agent_profile() {
+        for (field, value) in [
+            ("siteId", serde_json::Value::Null),
+            ("teamIds", serde_json::json!([])),
+            ("agentProfileId", serde_json::Value::Null),
+        ] {
+            let mut user = serde_json::json!({
+                "siteId": "site-1",
+                "teamIds": ["team-1"],
+                "agentProfileId": "profile-1",
+                "agentCapabilitiesEnabled": false
+            });
+            user[field] = value;
+            let payload = serde_json::json!({
+                "user_id": "user-1",
+                "agent_capabilities_enabled": true
+            });
+            let error = apply_wxcc_user_update(&mut user, &payload).unwrap_err().to_string();
+            assert!(error.contains(match field {
+                "siteId" => "requires a Site",
+                "teamIds" => "requires at least one Team",
+                _ => "requires an Agent Profile",
+            }));
+        }
+    }
+
+    #[test]
+    fn wxcc_user_update_preserves_existing_team_ids_when_team_ids_are_omitted() {
+        let mut user = serde_json::json!({
+            "siteId": "site-1",
+            "teamIds": ["team-1"],
+            "agentProfileId": "profile-1",
+            "agentCapabilitiesEnabled": true
+        });
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "agent_profile_id": "profile-2"
+        });
+        apply_wxcc_user_update(&mut user, &payload).unwrap();
+        assert_eq!(user["teamIds"], serde_json::json!(["team-1"]));
     }
 
     #[test]
