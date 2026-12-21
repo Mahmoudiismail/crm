@@ -30,8 +30,9 @@ pub async fn route_request(
     let elapsed_ms = started.elapsed().as_millis();
     match &result {
         Ok((status, _, body)) => {
-            let error_code = serde_json::from_str::<serde_json::Value>(body)
-                .ok()
+            let response_value = serde_json::from_str::<serde_json::Value>(body).ok();
+            let error_code = response_value
+                .as_ref()
                 .and_then(|value| value.get("error")?.get("code")?.as_str().map(str::to_owned));
             let outcome = if *status >= 500 {
                 "error"
@@ -40,6 +41,23 @@ pub async fn route_request(
             } else {
                 "success"
             };
+            let event = serde_json::json!({
+                "event": "http_exchange",
+                "method": request.method,
+                "endpoint": logged_path,
+                "status": status,
+                "outcome": outcome,
+                "duration_ms": elapsed_ms,
+                "error_code": error_code,
+                "request_body": serde_json::from_slice::<serde_json::Value>(&request.body).ok(),
+                "response_body": response_value
+            });
+            let _ = tokio::task::spawn_blocking(move || {
+                crm_tool::http_diagnostics::write_http_exchange_log("runner", event)
+            })
+            .await
+            .map_err(|error| tracing::error!(%error, "Runner HTTP diagnostics task failed"))
+            .and_then(|result| result.map_err(|error| tracing::error!(%error, "Runner HTTP diagnostics write failed")));
             write_crm_manager_log(serde_json::json!({
                 "event": "http_request",
                 "method": request.method,
@@ -54,6 +72,23 @@ pub async fn route_request(
             .await;
         }
         Err(_error) => {
+            let event = serde_json::json!({
+                "event": "http_exchange",
+                "method": request.method,
+                "endpoint": logged_path,
+                "status": 500,
+                "outcome": "internal_error",
+                "duration_ms": elapsed_ms,
+                "error": "request handler failed",
+                "request_body": serde_json::from_slice::<serde_json::Value>(&request.body).ok(),
+                "response_body": null
+            });
+            let _ = tokio::task::spawn_blocking(move || {
+                crm_tool::http_diagnostics::write_http_exchange_log("runner", event)
+            })
+            .await
+            .map_err(|error| tracing::error!(%error, "Runner HTTP diagnostics task failed"))
+            .and_then(|result| result.map_err(|error| tracing::error!(%error, "Runner HTTP diagnostics write failed")));
             write_crm_manager_log(serde_json::json!({
                 "event": "http_request",
                 "method": request.method,
