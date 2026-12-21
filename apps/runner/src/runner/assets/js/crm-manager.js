@@ -215,6 +215,7 @@ window.crmManager = function () {
                     site,
                     teamIds: Array.isArray(teams) ? teams : (agent.team ? [agent.team] : (detail.team ? [detail.team] : [])),
                     teamName: agent.teamName || agent.team_name || agent.team?.name || detail.teamName || detail.team?.name || "",
+                    active: agent.active ?? detail.active ?? identity.active,
                     contactCenterEnabled: agent.contactCenterEnabled ?? detail.contactCenterEnabled,
                     agentCapabilitiesEnabled: agent.agentCapabilitiesEnabled ?? detail.agentCapabilitiesEnabled,
                     supervisorCapabilitiesEnabled: agent.supervisorCapabilitiesEnabled ?? detail.supervisorCapabilitiesEnabled,
@@ -1710,6 +1711,25 @@ window.crmManager = function () {
             } catch (error) {
                 this.operationUnknown = Boolean(error.outcomeUnknown);
                 this.error = error.message || "WxCC Contact Center status update failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        async setWxccUserActive(user, active) {
+            const userId = user.wxccUserId || user.id || user.userId;
+            if (!userId) return;
+            const label = active ? "activate" : "suspend";
+            if (!window.confirm("Are you sure you want to " + label + " WxCC user " + this.userEmail(user) + "?")) return;
+            this.operationBusy = true;
+            this.operationUnknown = false;
+            this.error = "";
+            try {
+                await this.sendMutation("/api/wxcc/users/update", { user_id: userId, active });
+                await this.refresh();
+            } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
+                this.error = error.message || "WxCC user status update failed";
             } finally {
                 this.operationBusy = false;
             }
