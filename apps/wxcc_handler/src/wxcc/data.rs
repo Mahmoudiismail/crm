@@ -1741,19 +1741,27 @@ pub async fn assign_webex_user_licenses(
     // The configured org_id is the Contact Center/Common Identity UUID, not the
     // base64 Webex Organization ID accepted by Admin API orgId query parameters.
     // Let the authorized admin token determine its organization here.
+    let catalog_started = std::time::Instant::now();
     let catalog_response = client
         .get("https://webexapis.com/v1/licenses")
         .bearer_auth(token)
         .header(reqwest::header::ACCEPT, "application/json")
         .send()
         .await
-        .context("Webex license catalog request failed")?
-        .error_for_status()
-        .context("Webex license catalog request was rejected")?;
-    let catalog: Value = catalog_response
-        .json()
-        .await
-        .context("Webex license catalog returned invalid JSON")?;
+        .context("Webex license catalog request failed")?;
+    let catalog_status = catalog_response.status();
+    let catalog_text = catalog_response.text().await.context("Could not read Webex license catalog response")?;
+    let catalog_value = serde_json::from_str::<Value>(&catalog_text).ok();
+    log_webex_http_exchange(
+        "GET", "/v1/licenses", Some(catalog_status.as_u16()), catalog_started,
+        None, catalog_value.clone(),
+        if catalog_status.is_success() { "success" } else { "http_error" },
+        (!catalog_status.is_success()).then(|| format!("HTTP {}", catalog_status)),
+    ).await;
+    if !catalog_status.is_success() {
+        bail!("Webex license catalog request was rejected with HTTP {}", catalog_status);
+    }
+    let catalog = catalog_value.context("Webex license catalog returned invalid JSON")?;
     let available = catalog
         .get("items")
         .and_then(Value::as_array)
@@ -1767,6 +1775,7 @@ pub async fn assign_webex_user_licenses(
         }
     }
 
+    let assignment_started = std::time::Instant::now();
     let response = client
         .patch("https://webexapis.com/v1/licenses/users")
         .bearer_auth(token)
@@ -1777,17 +1786,21 @@ pub async fn assign_webex_user_licenses(
         .await
         .context("outcome_unknown: Webex license assignment request failed")?;
     let status = response.status();
+    let response_text = response.text().await.context("Could not read Webex license assignment response")?;
+    let response_value = serde_json::from_str::<Value>(&response_text).ok();
+    log_webex_http_exchange(
+        "PATCH", "/v1/licenses/users", Some(status.as_u16()), assignment_started,
+        Some(body.clone()), response_value.clone(),
+        if status.is_success() { "success" } else { "http_error" },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    ).await;
     if !status.is_success() {
-        let _ = response.bytes().await;
         bail!(
             "Webex rejected the license assignment request with HTTP {}",
             status.as_u16()
         );
     }
-    let result: Value = response
-        .json()
-        .await
-        .context("Webex license assignment response was invalid JSON")?;
+    let result = response_value.context("Webex license assignment response was invalid JSON")?;
     Ok(serde_json::json!({
         "http_status": status.as_u16(),
         "partial_success": status.as_u16() == 206,
