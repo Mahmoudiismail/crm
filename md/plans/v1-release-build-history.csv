@@ -81,3 +81,4 @@
 2026-12-21T11:20:39Z,50789274161,1,b91b6ccf14fd28d51bfd2af679fded0dad3343d6,1.1.0,all,success,success,
 2026-12-21T13:00:01Z,50806012038,1,ac0ce14592a1df3c8ae17e7f5a06656f8cb257a6,1.1.0,"runner, crm, yasweb",success,success,
 2026-12-21T13:05:43Z,50807008133,1,c801a63aeb80864eead8294ae61da260433ac137,1.1.0,"crm, runner, yasweb،webex",failed,not_started,binary build or packaging failed
+2026-12-21T13:08:02Z,50807468068,1,a4e0e6357c4c1f43f439670360b148dffcbd40ef,1.1.0,"crm, runner, yasweb,wxcc_handler",success,success,
