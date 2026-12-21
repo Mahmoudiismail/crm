@@ -1967,19 +1967,28 @@ pub async fn collect_webex_licenses(config_path: &Path, mut config: WxccConfig) 
         .build()
         .context("Failed to create Webex Admin HTTP client")?;
     // The Admin API infers the organization from the authorized admin token.
+    let started = std::time::Instant::now();
     let response = client
         .get("https://webexapis.com/v1/licenses")
         .bearer_auth(token)
         .header(reqwest::header::ACCEPT, "application/json")
         .send()
         .await
-        .context("Webex license inventory request failed")?
-        .error_for_status()
-        .context("Webex license inventory request was rejected")?;
-    let value: Value = response
-        .json()
-        .await
-        .context("Webex Licenses API returned invalid JSON")?;
+        .context("Webex license inventory request failed")?;
+    let status = response.status();
+    let response_text = response.text().await
+        .context("Could not read Webex license inventory response")?;
+    let response_value = serde_json::from_str::<Value>(&response_text).ok();
+    log_webex_http_exchange(
+        "GET", "/v1/licenses", Some(status.as_u16()), started,
+        None, response_value.clone(),
+        if status.is_success() { "success" } else { "http_error" },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    ).await;
+    if !status.is_success() {
+        bail!("Webex license inventory request was rejected with HTTP {}", status);
+    }
+    let value = response_value.context("Webex Licenses API returned invalid JSON")?;
     let items = value
         .get("items")
         .and_then(Value::as_array)
