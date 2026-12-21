@@ -451,6 +451,12 @@ pub async fn bulk_update_crm_calls(
         anyhow::ensure!(!event_name.trim().is_empty(), "Event name is required");
         validate_crm_api_id(outcome_id)?;
     }
+    if create_missing {
+        validate_crm_api_id(payload.get("gender_id").and_then(Value::as_str)
+            .unwrap_or("8bcb4464-c6c5-4bde-a5c9-e5c8b6541823"))?;
+        validate_crm_api_id(payload.get("nationality_id").and_then(Value::as_str)
+            .unwrap_or("989dfa4b-0c74-4d33-86c5-69e95b7fc835"))?;
+    }
     let first_name = payload.get("first_name").and_then(Value::as_str).unwrap_or("Refused").to_string();
     let last_name = payload.get("last_name").and_then(Value::as_str).unwrap_or("Refused").to_string();
     let gender_id = payload.get("gender_id").and_then(Value::as_str).unwrap_or("8bcb4464-c6c5-4bde-a5c9-e5c8b6541823").to_string();
@@ -516,6 +522,7 @@ pub async fn bulk_update_crm_calls(
     }))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn process_bulk_crm_call(
     context: &GuiFetchContext,
     client: &reqwest::Client,
