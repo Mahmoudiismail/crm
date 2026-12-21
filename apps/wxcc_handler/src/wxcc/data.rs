@@ -174,6 +174,10 @@ impl ApiClient {
                 }
             };
             let status = response.status();
+            let retry_after = response.headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string);
             let body = match response.text().await {
                 Ok(body) => body,
                 Err(error) => {
@@ -200,7 +204,7 @@ impl ApiClient {
                 return Ok(None);
             }
             if status.as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
-                let delay = std::time::Duration::from_secs(1_u64 << retries.min(4));
+                let delay = rate_limit_retry_delay(retry_after.as_deref(), retries);
                 tracing::warn!(
                     resource = path,
                     retry = retries + 1,
@@ -251,6 +255,10 @@ impl ApiClient {
                 }
             };
             let status = response.status();
+            let retry_after = response.headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string);
             let response_body = match response.text().await {
                 Ok(body) => body,
                 Err(error) => {
@@ -273,7 +281,7 @@ impl ApiClient {
                 (!status.is_success()).then(|| format!("HTTP {}", status)),
             ).await;
             if status.as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
-                let delay = std::time::Duration::from_secs(1_u64 << retries.min(4));
+                let delay = rate_limit_retry_delay(retry_after.as_deref(), retries);
                 tokio::time::sleep(delay).await;
                 retries += 1;
                 continue;
@@ -317,6 +325,10 @@ impl ApiClient {
                     }
                 };
                 let status = response.status();
+                let retry_after = response.headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_string);
                 let body = match response.text().await {
                     Ok(body) => body,
                     Err(error) => {
@@ -341,7 +353,7 @@ impl ApiClient {
                 ).await;
 
                 if status.as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
-                    let delay = std::time::Duration::from_secs(1_u64 << retries.min(4));
+                    let delay = rate_limit_retry_delay(retry_after.as_deref(), retries);
                     tracing::warn!(
                         resource = path,
                         page,
