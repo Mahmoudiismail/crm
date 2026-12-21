@@ -1618,7 +1618,7 @@ async fn send_get(
     token: &str,
 ) -> Result<reqwest::Response> {
     let started = Instant::now();
-    let response = client
+    let response = match client
         .get(url)
         .query(query)
         .header("account_id", account_id)
@@ -1630,7 +1630,23 @@ async fn send_get(
         .header("accept", "*/*")
         .send()
         .await
-        .context("GUI API HTTP request failed")?;
+    {
+        Ok(response) => response,
+        Err(error) => {
+            write_crm_api_payload_log(
+                "GET",
+                url,
+                None,
+                started.elapsed().as_millis(),
+                Some(serde_json::json!({"query": query})),
+                None,
+                "transport_error",
+                Some(error.to_string()),
+            )
+            .await;
+            return Err(error).context("GUI API HTTP request failed");
+        }
+    };
     write_crm_api_log(
         "GET",
         url,
