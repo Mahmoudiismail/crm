@@ -2036,6 +2036,7 @@ async fn fetch_all_statuses(
     let mut merged = Vec::new();
     let mut seen_ids = HashSet::new();
     for status_id in status_ids {
+        let status_started = Instant::now();
         let query = status_query(&base_query, status_id, sort_follow_up);
         let records = fetch_all_pages(
             client,
@@ -2050,8 +2051,21 @@ async fn fetch_all_statuses(
         )
         .await
         .with_context(|| format!("Failed to fetch {} status {}", endpoint, status_id))?;
+        info!(
+            "GUI API completed {} status_id={} records={} elapsed_ms={}",
+            endpoint,
+            status_id,
+            records.len(),
+            status_started.elapsed().as_millis()
+        );
         append_unique_records(&records, &mut merged, &mut seen_ids);
     }
+    info!(
+        "GUI API completed {} statuses={} unique_records={}",
+        endpoint,
+        status_ids.len(),
+        merged.len()
+    );
     Ok(merged)
 }
 
@@ -2088,6 +2102,7 @@ async fn fetch_all_pages(
             );
         }
         pages += 1;
+        let page_started = Instant::now();
         let mut query = base_query.clone();
         query.extend(pagination_query(page_size, offset));
 
@@ -2163,6 +2178,14 @@ async fn fetch_all_pages(
             )
         })?;
         let item_count = items.len();
+        debug!(
+            "GUI API {} page={} offset={} items={} elapsed_ms={}",
+            endpoint,
+            pages,
+            offset,
+            item_count,
+            page_started.elapsed().as_millis()
+        );
         if let Some(reported_total) = response_total(&payload).filter(|total| *total > 0) {
             total = Some(reported_total);
         }
