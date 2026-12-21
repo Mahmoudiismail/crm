@@ -52,6 +52,10 @@ pub fn parse_created_at(val: &str) -> Option<jiff::civil::DateTime> {
         "%d/%m/%Y %H:%M:%S",
         "%m/%d/%Y %H:%M:%S",
         "%Y-%m-%d %H:%M:%S",
+        // CRM GUI exports use RFC3339 timestamps with Z or numeric offsets.
+        // DateTime::strptime retains the source wall-clock fields for report dates.
+        "%Y-%m-%dT%H:%M:%S%z",
+        "%Y-%m-%dT%H:%M:%S%.f%z",
         "%d %b %y %I:%M %p",
         "%d %b %Y %I:%M %p",
     ];
