@@ -98,6 +98,15 @@ fn runner_config_log_snapshot(config: &runner_app::runner::config::RunnerConfig)
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let result = main_inner().await;
+    if let Err(error) = &result {
+        tracing::error!(error = %format!("{error:#}"), "Runner application terminated with an error");
+        eprintln!("Runner application terminated with an error: {error:#}");
+    }
+    result
+}
+
+async fn main_inner() -> Result<()> {
     if crm_tool::utils::print_build_info_if_requested("runner") {
         return Ok(());
     }
