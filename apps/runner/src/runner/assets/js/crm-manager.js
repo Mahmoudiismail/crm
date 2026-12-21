@@ -277,7 +277,8 @@ window.crmManager = function () {
                     const profile = user?.agent_profile || {};
                     if (this.userAgentStatusFilter) {
                         const hasProfile = Boolean(profile.id);
-                        const agentActive = Boolean(profile.active);
+                        const profileStatus = String(profile.active ?? profile.status ?? "").toLowerCase();
+                        const agentActive = profile.active === true || ["true", "active", "online", "1"].includes(profileStatus);
                         if (this.userAgentStatusFilter === "has_profile" && !hasProfile) return false;
                         if (this.userAgentStatusFilter === "no_profile" && hasProfile) return false;
                         if (this.userAgentStatusFilter === "agent_active" && (!hasProfile || !agentActive)) return false;
@@ -749,6 +750,20 @@ window.crmManager = function () {
             const profileUser = this.crmProfileUser(entry);
             const teams = Array.isArray(profileUser.teams) ? profileUser.teams : [];
             return [...new Set(teams.map((item) => item?.team?.id || item?.team_id || item?.id).filter(Boolean))];
+        },
+
+        crmUserStatus(entry) {
+            const value = this.crmUserRecord(entry).active ?? this.crmUserRecord(entry).status;
+            if (typeof value === "boolean") return value ? "Active" : "Disabled";
+            return String(value || "—");
+        },
+
+        crmAgentStatus(entry) {
+            const profile = entry?.agent_profile;
+            if (!profile?.id) return "No profile";
+            const value = profile.active ?? profile.status;
+            if (typeof value === "boolean") return value ? "Active" : "Disabled";
+            return String(value || "—");
         },
 
         crmAccessGroupId(entry) {
