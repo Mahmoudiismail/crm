@@ -51,6 +51,8 @@ window.crmManager = function () {
         ruleDetail: null,
         ruleRoutesJson: "[]",
         facebookForms: [],
+        selectedFormIds: [],
+        bulkFormBranchId: "",
         ticketRecords: [],
         leadRecords: [],
         callRecords: [],
@@ -864,6 +866,58 @@ window.crmManager = function () {
         async saveFacebookFormBranch(form) {
             await this.sendMutation("/api/crm/facebook/forms/" + encodeURIComponent(form.form_id) + "/branch", { branch_id: form._branchDraft || null }, "PATCH");
             form.branch_id = form._branchDraft || null;
+        },
+
+        toggleFormSelection(formId, checked) {
+            const selected = new Set(this.selectedFormIds);
+            if (checked) selected.add(formId);
+            else selected.delete(formId);
+            this.selectedFormIds = [...selected];
+        },
+
+        selectVisibleForms(checked) {
+            const selected = new Set(this.selectedFormIds);
+            for (const form of this.visibleFacebookForms) {
+                if (checked) selected.add(form.form_id);
+                else selected.delete(form.form_id);
+            }
+            this.selectedFormIds = [...selected];
+        },
+
+        async applyFacebookFormsBulk(action) {
+            const targets = this.facebookForms.filter((form) => this.selectedFormIds.includes(form.form_id));
+            if (!targets.length || !["enable", "disable", "branch"].includes(action)) return;
+            const description = action === "branch" ? "update the branch for" : (action === "enable" ? "enable" : "disable");
+            if (!window.confirm("Apply this bulk operation to " + targets.length + " Facebook forms?")) return;
+            this.operationBusy = true;
+            this.error = "";
+            const failures = [];
+            let updated = 0;
+            try {
+                for (const form of targets) {
+                    try {
+                        if (action === "branch") {
+                            const branchId = this.bulkFormBranchId || null;
+                            await this.sendMutation("/api/crm/facebook/forms/" + encodeURIComponent(form.form_id) + "/branch", { branch_id: branchId }, "PATCH");
+                            form.branch_id = branchId;
+                            form._branchDraft = branchId || "";
+                        } else {
+                            const enabled = action === "enable";
+                            await this.sendMutation("/api/crm/facebook/forms/" + encodeURIComponent(form.form_id) + "/toggle-enabled", { is_enabled: enabled }, "PATCH");
+                            form.is_enabled = enabled;
+                        }
+                        updated += 1;
+                    } catch (error) {
+                        failures.push(form.form_name || form.form_id);
+                    }
+                }
+                this.error = failures.length
+                    ? "Bulk update: " + updated + " updated, " + failures.length + " failed (" + failures.join(", ") + ")."
+                    : "Bulk update completed: " + updated + " forms updated.";
+                this.selectedFormIds = [];
+            } finally {
+                this.operationBusy = false;
+            }
         },
 
         crmUserRecord(entry) {
