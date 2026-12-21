@@ -86,7 +86,9 @@ async fn write_crm_api_payload_log(
     })
     .await
     .map_err(|error| tracing::error!(%error, "CRM API diagnostics task failed"))
-    .and_then(|result| result.map_err(|error| tracing::error!(%error, "CRM API diagnostics write failed")));
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "CRM API diagnostics write failed"))
+    });
 }
 
 const USER_PAGE_SIZE: usize = 500;
@@ -344,7 +346,11 @@ async fn load_branch_options_with_context(
         request_started.elapsed().as_millis(),
         None,
         response_payload.clone(),
-        if status.is_success() { "success" } else { "http_error" },
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!status.is_success()).then(|| format!("HTTP {}", status)),
     )
     .await;
@@ -491,7 +497,11 @@ async fn load_status_options_with_context(
         request_started.elapsed().as_millis(),
         None,
         response_payload.clone(),
-        if status.is_success() { "success" } else { "http_error" },
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!status.is_success()).then(|| format!("HTTP {}", status)),
     )
     .await;
@@ -840,7 +850,11 @@ async fn send_gui_json(
             started.elapsed().as_millis(),
             payload.cloned(),
             response_payload.clone(),
-            if status.is_success() { "success" } else { "http_error" },
+            if status.is_success() {
+                "success"
+            } else {
+                "http_error"
+            },
             (!status.is_success()).then(|| format!("HTTP {}", status)),
         )
         .await;
@@ -1586,7 +1600,11 @@ async fn fetch_all_pages(
             request_started.elapsed().as_millis(),
             Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
             response_payload.clone(),
-            if status.is_success() { "success" } else { "http_error" },
+            if status.is_success() {
+                "success"
+            } else {
+                "http_error"
+            },
             (!status.is_success()).then(|| format!("HTTP {}", status)),
         )
         .await;

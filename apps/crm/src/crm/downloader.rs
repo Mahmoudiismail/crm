@@ -34,7 +34,9 @@ async fn log_crm_download_exchange(
     })
     .await
     .map_err(|error| tracing::error!(%error, "CRM download diagnostics task failed"))
-    .and_then(|result| result.map_err(|error| tracing::error!(%error, "CRM download diagnostics write failed")));
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "CRM download diagnostics write failed"))
+    });
 }
 
 /// Download a CSV file from a signed URL.
@@ -70,8 +72,14 @@ pub async fn download_csv(
         Ok(r) => r,
         Err(e) => {
             log_crm_download_exchange(
-                url, None, request_started, 0, "transport_error", Some(e.without_url().to_string())
-            ).await;
+                url,
+                None,
+                request_started,
+                0,
+                "transport_error",
+                Some(e.without_url().to_string()),
+            )
+            .await;
             let _ = tokio::fs::remove_file(&temp_dest_path).await;
             anyhow::bail!(
                 "Failed to GET CSV for report {}: {}",
@@ -85,9 +93,14 @@ pub async fn download_csv(
     let content_length = resp.content_length();
     if !status.is_success() {
         log_crm_download_exchange(
-            url, Some(status.as_u16()), request_started, content_length.unwrap_or_default(),
-            "http_error", Some(format!("HTTP {}", status))
-        ).await;
+            url,
+            Some(status.as_u16()),
+            request_started,
+            content_length.unwrap_or_default(),
+            "http_error",
+            Some(format!("HTTP {}", status)),
+        )
+        .await;
         let _ = tokio::fs::remove_file(&temp_dest_path).await;
         anyhow::bail!("[{}] Download failed with HTTP {}", report_key, status);
     }
@@ -103,9 +116,14 @@ pub async fn download_csv(
             Ok(c) => c,
             Err(e) => {
                 log_crm_download_exchange(
-                    url, Some(status.as_u16()), request_started, downloaded,
-                    "response_stream_error", Some(e.to_string())
-                ).await;
+                    url,
+                    Some(status.as_u16()),
+                    request_started,
+                    downloaded,
+                    "response_stream_error",
+                    Some(e.to_string()),
+                )
+                .await;
                 let _ = tokio::fs::remove_file(&temp_dest_path).await;
                 anyhow::bail!("[{}] Error reading stream: {}", report_key, e);
             }
@@ -128,8 +146,14 @@ pub async fn download_csv(
         anyhow::bail!("[{}] Error renaming temp file to final: {}", report_key, e);
     }
     log_crm_download_exchange(
-        url, Some(status.as_u16()), request_started, downloaded, "success", None
-    ).await;
+        url,
+        Some(status.as_u16()),
+        request_started,
+        downloaded,
+        "success",
+        None,
+    )
+    .await;
     info!(
         "[{}] Download complete: {} ({} bytes)",
         report_key, filename, downloaded

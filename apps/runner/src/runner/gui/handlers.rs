@@ -1294,7 +1294,10 @@ pub(crate) async fn handle_api_crm_logs(
             let executable =
                 crate::runner::engine::validation::resolve_executable(&app.executable_path);
             if let Some(directory) = executable.parent() {
-                paths.push(("wxcc_handler", directory.join("logs").join("wxcc_handler_api.log")));
+                paths.push((
+                    "wxcc_handler",
+                    directory.join("logs").join("wxcc_handler_api.log"),
+                ));
             }
         }
         if let Some(app) = config

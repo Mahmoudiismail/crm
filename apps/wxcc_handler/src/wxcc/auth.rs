@@ -48,7 +48,9 @@ async fn log_webex_oauth_exchange(
     })
     .await
     .map_err(|error| tracing::error!(%error, "Webex OAuth diagnostics task failed"))
-    .and_then(|result| result.map_err(|error| tracing::error!(%error, "Webex OAuth diagnostics write failed")));
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "Webex OAuth diagnostics write failed"))
+    });
 }
 
 #[derive(Debug, Deserialize)]
@@ -386,21 +388,32 @@ pub async fn exchange_code(
         .await
         .context("Failed to exchange Webex authorization code")?;
     let status = response.status();
-    let response_text = response.text().await.context("Could not read Webex token response")?;
+    let response_text = response
+        .text()
+        .await
+        .context("Could not read Webex token response")?;
     let response_body = serde_json::from_str::<serde_json::Value>(&response_text).ok();
     log_webex_oauth_exchange(
         request_started,
         request_body,
         Some(status.as_u16()),
         response_body.clone(),
-        if status.is_success() { "success" } else { "http_error" },
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!status.is_success()).then(|| format!("HTTP {}", status)),
-    ).await;
+    )
+    .await;
     if !status.is_success() {
-        anyhow::bail!("Webex rejected the authorization-code exchange (HTTP {})", status);
+        anyhow::bail!(
+            "Webex rejected the authorization-code exchange (HTTP {})",
+            status
+        );
     }
-    let tokens: TokenResponse = serde_json::from_str(&response_text)
-        .context("Webex returned an invalid token response")?;
+    let tokens: TokenResponse =
+        serde_json::from_str(&response_text).context("Webex returned an invalid token response")?;
     apply_tokens(&mut config, tokens);
     config.pending_oauth_state = None;
     config.save(config_path)
@@ -432,16 +445,24 @@ pub async fn refresh_token(config_path: &Path, mut config: WxccConfig) -> Result
         .await
         .context("Failed to refresh the Webex access token")?;
     let status = response.status();
-    let response_text = response.text().await.context("Could not read Webex refresh response")?;
+    let response_text = response
+        .text()
+        .await
+        .context("Could not read Webex refresh response")?;
     let response_body = serde_json::from_str::<serde_json::Value>(&response_text).ok();
     log_webex_oauth_exchange(
         request_started,
         request_body,
         Some(status.as_u16()),
         response_body,
-        if status.is_success() { "success" } else { "http_error" },
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!status.is_success()).then(|| format!("HTTP {}", status)),
-    ).await;
+    )
+    .await;
     if !status.is_success() {
         anyhow::bail!("Webex rejected the refresh-token request (HTTP {})", status);
     }

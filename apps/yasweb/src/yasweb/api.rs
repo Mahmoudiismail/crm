@@ -36,7 +36,9 @@ async fn log_yasweb_http_exchange(event: Value) {
     })
     .await
     .map_err(|error| tracing::error!(%error, "YASWEB API diagnostics task failed"))
-    .and_then(|result| result.map_err(|error| tracing::error!(%error, "YASWEB API diagnostics write failed")));
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "YASWEB API diagnostics write failed"))
+    });
 }
 
 #[derive(Debug, Clone)]
@@ -281,7 +283,8 @@ impl ApiClient {
             "response_body": serde_json::from_slice::<Value>(&settings_body).ok(),
             "response_bytes": settings_body.len(),
             "outcome": if settings_status.is_success() { "success" } else { "http_error" }
-        })).await;
+        }))
+        .await;
         if !settings_status.is_success() {
             bail!(
                 "Yasweb app-settings request failed with HTTP {}",
@@ -428,7 +431,8 @@ impl ApiClient {
                     "response_body": null,
                     "outcome": "transport_error",
                     "error": safe_error
-                })).await;
+                }))
+                .await;
                 return Err(error).context("Yasweb API HTTP request failed");
             }
         };
@@ -468,7 +472,8 @@ impl ApiClient {
                     "response_body": null,
                     "outcome": "response_read_error",
                     "error": safe_error
-                })).await;
+                }))
+                .await;
                 return Err(error).context("Could not read Yasweb API response body");
             }
         };
@@ -499,7 +504,8 @@ impl ApiClient {
             "response_body": serde_json::from_slice::<Value>(&body).ok(),
             "response_bytes": body.len(),
             "outcome": if status.is_success() { "success" } else { "http_error" }
-        })).await;
+        }))
+        .await;
         Ok(ApiHttpResponse {
             status,
             headers,
@@ -565,7 +571,8 @@ impl ApiClient {
             "response_body": null,
             "response_bytes": key.len(),
             "outcome": if status.is_success() { "success" } else { "http_error" }
-        })).await;
+        }))
+        .await;
         if !status.is_success() {
             bail!("Yasweb public-key request failed with HTTP {}", status);
         }

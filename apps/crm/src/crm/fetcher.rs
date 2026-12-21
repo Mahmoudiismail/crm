@@ -40,7 +40,9 @@ async fn log_crm_source_exchange(
     })
     .await
     .map_err(|error| tracing::error!(%error, "CRM source diagnostics task failed"))
-    .and_then(|result| result.map_err(|error| tracing::error!(%error, "CRM source diagnostics write failed")));
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "CRM source diagnostics write failed"))
+    });
 }
 
 #[derive(Debug, Deserialize)]
@@ -762,9 +764,17 @@ async fn fetch_users_report(
         Ok(response) => response,
         Err(error) => {
             log_crm_source_exchange(
-                "GET", endpoint, None, start_time, None, None, None,
-                "transport_error", Some(error.to_string())
-            ).await;
+                "GET",
+                endpoint,
+                None,
+                start_time,
+                None,
+                None,
+                None,
+                "transport_error",
+                Some(error.to_string()),
+            )
+            .await;
             return Err(error).with_context(|| format!("HTTP request to {} failed", endpoint));
         }
     };
@@ -790,10 +800,19 @@ async fn fetch_users_report(
                 Ok(response) => response,
                 Err(error) => {
                     log_crm_source_exchange(
-                        "GET", endpoint, None, start_time, None, None, None,
-                        "transport_error_after_auth_retry", Some(error.to_string())
-                    ).await;
-                    return Err(error).with_context(|| format!("Retry HTTP request to {} failed", endpoint));
+                        "GET",
+                        endpoint,
+                        None,
+                        start_time,
+                        None,
+                        None,
+                        None,
+                        "transport_error_after_auth_retry",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error)
+                        .with_context(|| format!("Retry HTTP request to {} failed", endpoint));
                 }
             };
         }
@@ -811,9 +830,14 @@ async fn fetch_users_report(
         None,
         Some(Value::String(body.clone())),
         Some(body.len()),
-        if status.is_success() { "success" } else { "http_error" },
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!status.is_success()).then(|| format!("HTTP {}", status)),
-    ).await;
+    )
+    .await;
 
     if !status.is_success() {
         anyhow::bail!("{} returned HTTP {}", endpoint, status);
@@ -932,9 +956,14 @@ async fn fetch_and_update_incomplete_reservations(
             None,
             response_payload,
             Some(text.len()),
-            if status.is_success() { "success" } else { "http_error" },
+            if status.is_success() {
+                "success"
+            } else {
+                "http_error"
+            },
             (!status.is_success()).then(|| format!("HTTP {}", status)),
-        ).await;
+        )
+        .await;
         if !status.is_success() {
             anyhow::bail!("GET {} failed with status {}", url, status);
         }
@@ -1044,11 +1073,20 @@ async fn fetch_and_update_incomplete_reservations(
         serde_json::from_str::<Value>(&payload_str).ok(),
         response_payload.clone(),
         Some(text.len()),
-        if patch_status.is_success() { "success" } else { "http_error" },
+        if patch_status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!patch_status.is_success()).then(|| format!("HTTP {}", patch_status)),
-    ).await;
+    )
+    .await;
     if !patch_status.is_success() {
-        anyhow::bail!("PATCH {} failed with status {}", patch_endpoint, patch_status);
+        anyhow::bail!(
+            "PATCH {} failed with status {}",
+            patch_endpoint,
+            patch_status
+        );
     }
     let parsed: Value = response_payload.context("Bulk-update response was not valid JSON")?;
 
@@ -1415,10 +1453,17 @@ async fn fetch_single(
         Ok(response) => response,
         Err(error) => {
             log_crm_source_exchange(
-                "GET", endpoint, None, request_started,
-                Some(serde_json::json!({"query": query})), None, None,
-                "transport_error", Some(error.to_string())
-            ).await;
+                "GET",
+                endpoint,
+                None,
+                request_started,
+                Some(serde_json::json!({"query": query})),
+                None,
+                None,
+                "transport_error",
+                Some(error.to_string()),
+            )
+            .await;
             return Err(error).with_context(|| format!("HTTP request to {} failed", endpoint));
         }
     };
@@ -1445,11 +1490,19 @@ async fn fetch_single(
                 Ok(response) => response,
                 Err(error) => {
                     log_crm_source_exchange(
-                        "GET", endpoint, None, request_started,
-                        Some(serde_json::json!({"query": query})), None, None,
-                        "transport_error_after_auth_retry", Some(error.to_string())
-                    ).await;
-                    return Err(error).with_context(|| format!("Retry HTTP request to {} failed", endpoint));
+                        "GET",
+                        endpoint,
+                        None,
+                        request_started,
+                        Some(serde_json::json!({"query": query})),
+                        None,
+                        None,
+                        "transport_error_after_auth_retry",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error)
+                        .with_context(|| format!("Retry HTTP request to {} failed", endpoint));
                 }
             };
         }
@@ -1469,9 +1522,14 @@ async fn fetch_single(
         Some(serde_json::json!({"query": query})),
         response_payload,
         Some(body.len()),
-        if status.is_success() { "success" } else { "http_error" },
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!status.is_success()).then(|| format!("HTTP {}", status)),
-    ).await;
+    )
+    .await;
 
     debug!(
         "Response from {} [{} to {}] — status: {}, elapsed_ms: {}, headers: {}, body_bytes: {}",

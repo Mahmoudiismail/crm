@@ -16,7 +16,9 @@ static LOG_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
     let safe_name = app_name
         .chars()
-        .filter(|character| character.is_ascii_alphanumeric() || *character == '_' || *character == '-')
+        .filter(|character| {
+            character.is_ascii_alphanumeric() || *character == '_' || *character == '-'
+        })
         .collect::<String>();
     anyhow::ensure!(!safe_name.is_empty(), "HTTP diagnostics app name is empty");
 
@@ -35,7 +37,10 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
             "session_id".to_string(),
             Value::String(crate::utils::process_session_id().to_string()),
         );
-        object.insert("process_id".to_string(), serde_json::json!(std::process::id()));
+        object.insert(
+            "process_id".to_string(),
+            serde_json::json!(std::process::id()),
+        );
     }
 
     let _guard = LOG_LOCK
@@ -55,7 +60,8 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
     if file.metadata()?.len() == 0 {
         file.write_all(crate::utils::log_metadata_header(&format!("{safe_name}_api")).as_bytes())?;
     }
-    serde_json::to_writer(&mut file, &event).context("Could not serialize HTTP diagnostic event")?;
+    serde_json::to_writer(&mut file, &event)
+        .context("Could not serialize HTTP diagnostic event")?;
     file.write_all(b"\n")?;
     Ok(())
 }
@@ -208,6 +214,12 @@ mod tests {
         redact_event(&mut event);
         assert_eq!(event["request_body"]["reason"], "non_json_body");
         assert_eq!(event["response_body"]["truncated"], true);
-        assert!(event["response_body"]["redacted_preview"].as_str().unwrap().len() <= MAX_BODY_BYTES);
+        assert!(
+            event["response_body"]["redacted_preview"]
+                .as_str()
+                .unwrap()
+                .len()
+                <= MAX_BODY_BYTES
+        );
     }
 }

@@ -57,7 +57,11 @@ pub async fn route_request(
             })
             .await
             .map_err(|error| tracing::error!(%error, "Runner HTTP diagnostics task failed"))
-            .and_then(|result| result.map_err(|error| tracing::error!(%error, "Runner HTTP diagnostics write failed")));
+            .and_then(|result| {
+                result.map_err(
+                    |error| tracing::error!(%error, "Runner HTTP diagnostics write failed"),
+                )
+            });
             write_crm_manager_log(serde_json::json!({
                 "event": "http_request",
                 "method": request.method,
@@ -88,7 +92,11 @@ pub async fn route_request(
             })
             .await
             .map_err(|error| tracing::error!(%error, "Runner HTTP diagnostics task failed"))
-            .and_then(|result| result.map_err(|error| tracing::error!(%error, "Runner HTTP diagnostics write failed")));
+            .and_then(|result| {
+                result.map_err(
+                    |error| tracing::error!(%error, "Runner HTTP diagnostics write failed"),
+                )
+            });
             write_crm_manager_log(serde_json::json!({
                 "event": "http_request",
                 "method": request.method,

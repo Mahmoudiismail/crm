@@ -34,7 +34,10 @@ async fn log_crm_auth_exchange(
     })
     .await
     .map_err(|error| tracing::error!(%error, "CRM authentication diagnostics task failed"))
-    .and_then(|result| result.map_err(|error| tracing::error!(%error, "CRM authentication diagnostics write failed")));
+    .and_then(|result| {
+        result
+            .map_err(|error| tracing::error!(%error, "CRM authentication diagnostics write failed"))
+    });
 }
 
 type HmacSha256 = Hmac<Sha256>;
@@ -275,9 +278,14 @@ async fn initiate_auth(
         initiate_body.clone(),
         Some(status.as_u16()),
         serde_json::from_str::<serde_json::Value>(&resp_text).ok(),
-        if status.is_success() { "success" } else { "http_error" },
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!status.is_success()).then(|| format!("HTTP {}", status)),
-    ).await;
+    )
+    .await;
     debug!("InitiateAuth response status: {}", status);
     debug!("InitiateAuth response size: {} bytes", resp_text.len());
 
@@ -377,9 +385,14 @@ async fn respond_to_auth_challenge(
         challenge_body.clone(),
         Some(status.as_u16()),
         serde_json::from_str::<serde_json::Value>(&resp_text).ok(),
-        if status.is_success() { "success" } else { "http_error" },
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!status.is_success()).then(|| format!("HTTP {}", status)),
-    ).await;
+    )
+    .await;
     debug!("RespondToAuthChallenge response status: {}", status);
     debug!(
         "RespondToAuthChallenge response size: {} bytes",
@@ -474,9 +487,14 @@ async fn refresh_cognito_tokens(
         body.clone(),
         Some(status.as_u16()),
         serde_json::from_str::<serde_json::Value>(&response_text).ok(),
-        if status.is_success() { "success" } else { "http_error" },
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
         (!status.is_success()).then(|| format!("HTTP {}", status)),
-    ).await;
+    )
+    .await;
     if !status.is_success() {
         let safe_message = serde_json::from_str::<serde_json::Value>(&response_text)
             .ok()
