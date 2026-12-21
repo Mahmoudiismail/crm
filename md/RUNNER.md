@@ -181,7 +181,7 @@ The **Users & Agents** main section contains two independent subtabs: **CRM User
 - Events include method, endpoint path (not signed query strings), HTTP status when available, elapsed time, outcome, request/response payloads where JSON parsing is safe, response byte counts, and error classification for transport failures.
 - Payloads are recursively redacted before persistence. Credentials, tokens, cookies, OAuth codes, passwords, email/phone/contact identifiers, user identity fields, patient identifiers, and signed/download URLs are not written in clear text.
 - JSON payloads are retained up to 8 MiB per request/response body. Larger payloads are marked as truncated with original size and a redacted preview. Non-JSON and binary response bodies are represented by size/outcome metadata; downloaded reports remain in their normal report output files and are not duplicated into logs.
-- Tasker has no direct source HTTP client in the current implementation; its operational and fatal errors are written to the Tasker application log. Application entry points log fatal errors before returning.
+- Tasker and CRM Updater currently use local files/Outlook COM/PowerShell rather than a source HTTP client; their operational and fatal errors are written to their application logs. Application entry points log fatal errors before returning.
 
 ## CRM user management
 
