@@ -793,16 +793,45 @@ async fn send_gui_json(
             request = request.json(body);
         }
         let started = Instant::now();
-        let response = request.send().await.context("CRM GUI API request failed")?;
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(error) => {
+                write_crm_api_payload_log(
+                    method.as_str(),
+                    &url,
+                    None,
+                    started.elapsed().as_millis(),
+                    payload.cloned(),
+                    None,
+                    "transport_error",
+                    Some(error.to_string()),
+                )
+                .await;
+                return Err(error).context("CRM GUI API request failed");
+            }
+        };
         if response.status() == reqwest::StatusCode::UNAUTHORIZED && attempt == 0 {
             token = context.refresh_token(client, &token).await?;
             continue;
         }
         let status = response.status();
-        let body = response
-            .text()
-            .await
-            .context("Failed to read CRM GUI API response")?;
+        let body = match response.text().await {
+            Ok(body) => body,
+            Err(error) => {
+                write_crm_api_payload_log(
+                    method.as_str(),
+                    &url,
+                    Some(status.as_u16()),
+                    started.elapsed().as_millis(),
+                    payload.cloned(),
+                    None,
+                    "response_read_error",
+                    Some(error.to_string()),
+                )
+                .await;
+                return Err(error).context("Failed to read CRM GUI API response");
+            }
+        };
         let response_payload = serde_json::from_str::<Value>(&body).ok();
         write_crm_api_payload_log(
             method.as_str(),
