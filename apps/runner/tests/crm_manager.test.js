@@ -570,3 +570,73 @@ test("WxCC Suspend User updates active independently from Contact Center access"
     assert.equal(captured.payload.active, false);
     assert.equal(manager.operationBusy, false);
 });
+
+
+test("Tickets bulk update uses the CRM.exe bulk-ticket route with validated options and batches", async () => {
+    const { manager } = createManager();
+    manager.selectedTicketIds = ["ticket-1", "ticket-2", "ticket-3"];
+    manager.bulkTicketModal = {
+        open: true, running: false, batchSize: 2, clearAgentOnTeamChange: true,
+        statusId: "status-closed", teamId: "team-7", error: "", summary: "",
+    };
+    const requests = [];
+    manager.crmMutation = async (path, method, payload) => {
+        requests.push({ path, method, payload });
+        return {};
+    };
+    manager.reloadRecords = async (tab) => assert.equal(tab, "tickets");
+    await manager.submitBulkTicketUpdate();
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].path, "/api/crm/tickets/bulk");
+    assert.equal(requests[0].method, "POST");
+    assert.deepEqual(requests[0].payload.ids, ["ticket-1", "ticket-2"]);
+    assert.equal(requests[0].payload.status_id, "status-closed");
+    assert.equal(requests[0].payload.assigned_team_id, "team-7");
+    assert.equal(requests[0].payload.clear_agent_on_team_change, true);
+    assert.deepEqual(requests[1].payload.ids, ["ticket-3"]);
+    assert.deepEqual(manager.selectedTicketIds, []);
+    assert.match(manager.bulkTicketModal.summary, /Updated: 3, Failed: 0/);
+});
+
+test("Calls bulk update delegates contact linking and event creation to CRM.exe", async () => {
+    const { manager } = createManager();
+    manager.selectedCallIds = ["call-1", "call-2"];
+    manager.bulkCallModal = {
+        open: true, running: false, linkContact: true, createIfMissingContact: true,
+        firstName: "Refused", lastName: "Caller", genderId: "gender-1", nationalityId: "nation-1",
+        createEvent: true, eventName: "consult_new_request", outcomeId: "outcome-1",
+        error: "", summary: "",
+    };
+    let captured;
+    manager.crmMutation = async (path, method, payload) => {
+        captured = { path, method, payload };
+        return { processed: 2, linked: 1, events_created: 2, failed: 0, errors: [] };
+    };
+    manager.reloadRecords = async (tab) => assert.equal(tab, "calls");
+    await manager.submitBulkCallUpdate();
+    assert.equal(captured.path, "/api/crm/calls/bulk");
+    assert.equal(captured.method, "POST");
+    assert.deepEqual(captured.payload.ids, ["call-1", "call-2"]);
+    assert.equal(captured.payload.link_contact, true);
+    assert.equal(captured.payload.create_if_missing_contact, true);
+    assert.equal(captured.payload.create_event, true);
+    assert.equal(captured.payload.event_name, "consult_new_request");
+    assert.deepEqual(manager.selectedCallIds, []);
+    assert.match(manager.bulkCallModal.summary, /Linked: 1, Events: 2, Failed: 0/);
+});
+
+test("Ticket and Calls bulk routes and selection controls are present in the Runner UI", () => {
+    const template = fs.readFileSync(path.join(__dirname, "../src/runner/gui/templates.rs"), "utf8");
+    const routes = fs.readFileSync(path.join(__dirname, "../src/runner/gui/routes.rs"), "utf8");
+    const main = fs.readFileSync(path.join(__dirname, "../../crm/src/main.rs"), "utf8");
+    const fetcher = fs.readFileSync(path.join(__dirname, "../../crm/src/crm/gui_fetcher.rs"), "utf8");
+    assert.match(template, /Bulk Update Tickets/);
+    assert.match(template, /Bulk Update Calls/);
+    assert.match(routes, /crm-bulk-ticket-update/);
+    assert.match(routes, /crm-bulk-call-update/);
+    assert.match(main, /bulk_update_crm_tickets/);
+    assert.match(main, /bulk_update_crm_calls/);
+    assert.match(fetcher, /task\/bulk-ticket/);
+    assert.match(fetcher, /task\/call-log\/\{call_log_id\}/);
+    assert.match(fetcher, /task\/events/);
+});
