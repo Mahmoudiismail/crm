@@ -958,75 +958,79 @@ window.crmManager = function () {
                 modal.error = "Select a CRM access group.";
                 return;
             }
-            const targets = this.crmUsers.filter((entry) => this.selectedUserIds.includes(this.crmUserRecord(entry).id));
-            modal.running = true;
-            modal.error = "";
-            let updated = 0;
-            let failed = 0;
+            const targets = this.crmUsers.filter((entry) => this.selectedUserIds.includes(this.crmUserId(entry)));
+            const updates = [];
             for (const entry of targets) {
                 const user = this.crmUserRecord(entry);
                 const profile = entry.agent_profile || {};
                 const email = user.email || user.ad_username || "";
-                try {
-                    if (modal.applyAccessGroup || modal.applyBranches || modal.applyTeams) {
-                        const currentBranches = this.crmBranchIds(entry);
-                        const currentTeams = this.crmTeamIds(entry);
-                        const nextBranches = modal.applyBranches
-                            ? (modal.branchMode === "append" ? [...new Set([...currentBranches, ...modal.branchIds])] : modal.branchIds)
-                            : currentBranches;
-                        const nextTeams = modal.applyTeams
-                            ? (modal.teamMode === "append" ? [...new Set([...currentTeams, ...modal.teamIds])] : modal.teamIds)
-                            : currentTeams;
-                        const form = {
-                            first_name: user.first_name || "",
-                            last_name: user.last_name || "",
-                            email,
-                            phone: user.phone || "",
-                            country_code: user.country_code || "+966",
-                            type: user.type || "user",
-                            accessGroupId: modal.applyAccessGroup ? modal.accessGroupId : this.crmAccessGroupId(entry),
-                            branchIds: nextBranches,
-                            teamIds: nextTeams,
-                            cognito_username: user.cognito_username || "",
-                            also_create_agent: Boolean(profile.id),
-                            priline: profile.priline_number || ""
-                        };
-                        const payload = this.buildCrmUserPayload(
-                            form,
-                            modal.applyAccessGroup && modal.accessGroupId !== this.crmAccessGroupId(entry)
-                        );
-                        await this.crmMutation("/api/crm/users/" + encodeURIComponent(user.id), "PUT", payload);
-                    }
-                    if (modal.applyUserStatus) {
-                        await this.crmMutation("/api/crm/users/" + encodeURIComponent(user.id), "PUT", { active: modal.userStatus });
-                    }
-                    if (modal.removeCognito) {
-                        await this.crmMutation("/api/crm/users/" + encodeURIComponent(user.id), "PUT", {
-                            cognito_username: null,
-                            cognito_password: null
-                        });
-                    }
-                    if ((modal.applyAgentStatus || modal.syncEmailIdentity) && profile.id) {
-                        await this.crmMutation("/api/crm/agent-profiles/" + encodeURIComponent(profile.id), "POST", {
-                            user_id: profile.user_id || user.id,
-                            agent_id: modal.syncEmailIdentity ? (email || null) : (profile.agent_id || email || null),
-                            priline_number: profile.priline_number || null,
-                            branch_id: profile.branch_id || this.crmBranchIds(entry)[0] || null,
-                            active: modal.applyAgentStatus ? Boolean(modal.agentStatus) : Boolean(profile.active),
-                            role: profile.role || "agent"
-                        });
-                    }
-                    updated++;
-                } catch (error) {
-                    failed++;
-                    modal.error = "Last error (" + (user.email || user.id) + "): " + (error.message || "Update failed");
+                const userUpdate = {};
+                if (modal.applyAccessGroup || modal.applyBranches || modal.applyTeams) {
+                    const currentBranches = this.crmBranchIds(entry);
+                    const currentTeams = this.crmTeamIds(entry);
+                    const nextBranches = modal.applyBranches
+                        ? (modal.branchMode === "append" ? [...new Set([...currentBranches, ...modal.branchIds])] : modal.branchIds)
+                        : currentBranches;
+                    const nextTeams = modal.applyTeams
+                        ? (modal.teamMode === "append" ? [...new Set([...currentTeams, ...modal.teamIds])] : modal.teamIds)
+                        : currentTeams;
+                    const form = {
+                        first_name: user.first_name || "",
+                        last_name: user.last_name || "",
+                        email,
+                        phone: user.phone || "",
+                        country_code: user.country_code || "+966",
+                        type: user.type || "user",
+                        accessGroupId: modal.applyAccessGroup ? modal.accessGroupId : this.crmAccessGroupId(entry),
+                        branchIds: nextBranches,
+                        teamIds: nextTeams,
+                        cognito_username: user.cognito_username || "",
+                        also_create_agent: Boolean(profile.id),
+                        priline: profile.priline_number || ""
+                    };
+                    Object.assign(userUpdate, this.buildCrmUserPayload(
+                        form,
+                        modal.applyAccessGroup && modal.accessGroupId !== this.crmAccessGroupId(entry)
+                    ));
                 }
-                modal.summary = "Processed " + (updated + failed) + " of " + targets.length + " — Updated: " + updated + ", Failed: " + failed;
+                if (modal.applyUserStatus) userUpdate.active = modal.userStatus;
+                if (modal.removeCognito) {
+                    userUpdate.cognito_username = null;
+                    userUpdate.cognito_password = null;
+                }
+                const item = { user_id: this.crmUserId(entry) };
+                if (Object.keys(userUpdate).length) item.user_update = userUpdate;
+                if ((modal.applyAgentStatus || modal.syncEmailIdentity) && profile.id) {
+                    item.agent_profile_id = profile.id;
+                    item.agent_profile_update = {
+                        user_id: profile.user_id || user.id,
+                        agent_id: modal.syncEmailIdentity ? (email || null) : (profile.agent_id || email || null),
+                        priline_number: profile.priline_number || null,
+                        branch_id: profile.branch_id || this.crmBranchIds(entry)[0] || null,
+                        active: modal.applyAgentStatus ? Boolean(modal.agentStatus) : Boolean(profile.active),
+                        role: profile.role || "agent"
+                    };
+                }
+                updates.push(item);
             }
-            modal.running = false;
-            if (updated > 0) {
-                this.selectedUserIds = [];
-                await this.loadTab("crm", true);
+            modal.running = true;
+            modal.error = "";
+            modal.summary = "Updating " + updates.length + " CRM users…";
+            try {
+                const result = await this.crmMutation("/api/crm/users/bulk", "POST", { updates });
+                const updated = Number(result.updated || 0);
+                const failed = Number(result.failed || 0);
+                modal.summary = "Processed " + updates.length + " users — Updated: " + updated + ", Failed: " + failed;
+                const firstFailure = (result.results || []).find((item) => item && item.success === false);
+                if (firstFailure) modal.error = "User " + firstFailure.user_id + ": " + (firstFailure.errors || []).join("; ");
+                if (updated > 0) {
+                    this.selectedUserIds = [];
+                    await this.loadTab("crm", true);
+                }
+            } catch (error) {
+                modal.error = error.message || "CRM bulk update failed";
+            } finally {
+                modal.running = false;
             }
         },
 
