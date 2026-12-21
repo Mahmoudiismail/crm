@@ -22,8 +22,14 @@ window.crmManager = function () {
         ruleSearch: "",
         formSearch: "",
         userStatusFilter: "",
+        userAgentStatusFilter: "",
+        userTypeFilter: "",
+        userAccessGroupFilter: "",
+        userBranchFilter: "",
         userSiteFilter: "",
         userTeamFilter: "",
+        userUpdatedFrom: "",
+        userUpdatedTo: "",
         apiLogFilter: "",
         activeTab: "crm",
         loading: false,
@@ -203,11 +209,31 @@ window.crmManager = function () {
                     if (this.userStatusFilter === "disabled" && active) return false;
                 }
                 if (this.activeTab === "webex" && this.userSiteFilter && user.siteId !== this.userSiteFilter) return false;
-                if (this.activeTab === "webex" && this.userTeamFilter) {
-                    const ids = Array.isArray(user.teamIds)
-                        ? user.teamIds.map((item) => typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id))
-                        : [];
+                if (this.userTeamFilter) {
+                    const ids = this.activeTab === "crm"
+                        ? this.crmTeamIds(user)
+                        : (Array.isArray(user.teamIds)
+                            ? user.teamIds.map((item) => typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id))
+                            : []);
                     if (!ids.includes(this.userTeamFilter)) return false;
+                }
+                if (this.activeTab === "crm") {
+                    const record = this.crmUserRecord(user);
+                    const profile = user?.agent_profile || {};
+                    if (this.userAgentStatusFilter) {
+                        const hasProfile = Boolean(profile.id);
+                        const agentActive = Boolean(profile.active);
+                        if (this.userAgentStatusFilter === "has_profile" && !hasProfile) return false;
+                        if (this.userAgentStatusFilter === "no_profile" && hasProfile) return false;
+                        if (this.userAgentStatusFilter === "agent_active" && (!hasProfile || !agentActive)) return false;
+                        if (this.userAgentStatusFilter === "agent_inactive" && (!hasProfile || agentActive)) return false;
+                    }
+                    if (this.userTypeFilter && String(record.type || "") !== this.userTypeFilter) return false;
+                    if (this.userAccessGroupFilter && this.crmAccessGroupId(user) !== this.userAccessGroupFilter) return false;
+                    if (this.userBranchFilter && !this.crmBranchIds(user).includes(this.userBranchFilter)) return false;
+                    const updated = Date.parse(profile.updated_at || record.updated_at || record.created_at || "");
+                    if (this.userUpdatedFrom && (!Number.isFinite(updated) || updated < Date.parse(this.userUpdatedFrom))) return false;
+                    if (this.userUpdatedTo && (!Number.isFinite(updated) || updated > Date.parse(this.userUpdatedTo + "T23:59:59"))) return false;
                 }
                 return true;
             });
