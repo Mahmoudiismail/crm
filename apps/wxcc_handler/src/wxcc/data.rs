@@ -1457,6 +1457,7 @@ pub async fn create_webex_org_user(
     let (client, base, token) = prepare_webex_scim(config_path, config, true).await?;
 
     let filter_email = email.replace('\\', "\\\\").replace('"', "\\\"");
+    let duplicate_started = std::time::Instant::now();
     let existing_response = client
         .get(&base)
         .query(&[("filter", format!("userName eq \"{}\"", filter_email))])
@@ -1464,13 +1465,23 @@ pub async fn create_webex_org_user(
         .header(reqwest::header::ACCEPT, "application/scim+json")
         .send()
         .await
-        .context("Webex SCIM duplicate check failed")?
-        .error_for_status()
-        .context("Webex SCIM duplicate check was rejected")?;
-    let existing: Value = existing_response
-        .json()
-        .await
-        .context("Webex SCIM duplicate check returned invalid JSON")?;
+        .context("Webex SCIM duplicate check failed")?;
+    let duplicate_status = existing_response.status();
+    let duplicate_text = existing_response.text().await
+        .context("Webex SCIM duplicate check response could not be read")?;
+    let existing = serde_json::from_str::<Value>(&duplicate_text).ok();
+    log_webex_http_exchange(
+        "GET", "/identity/scim/v2/Users",
+        Some(duplicate_status.as_u16()), duplicate_started,
+        Some(serde_json::json!({"filter": "userName eq [REDACTED]"})),
+        existing.clone(),
+        if duplicate_status.is_success() { "success" } else { "http_error" },
+        (!duplicate_status.is_success()).then(|| format!("HTTP {}", duplicate_status)),
+    ).await;
+    if !duplicate_status.is_success() {
+        bail!("Webex SCIM duplicate check was rejected with HTTP {}", duplicate_status);
+    }
+    let existing = existing.context("Webex SCIM duplicate check returned invalid JSON")?;
     if let Some(user) = existing
         .get("Resources")
         .and_then(Value::as_array)
@@ -1493,6 +1504,7 @@ pub async fn create_webex_org_user(
         "emails": [{"value": email, "type": "work", "primary": true}],
         "active": true,
     });
+    let create_started = std::time::Instant::now();
     let response = client
         .post(&base)
         .bearer_auth(&token)
@@ -1501,13 +1513,22 @@ pub async fn create_webex_org_user(
         .json(&body)
         .send()
         .await
-        .context("outcome_unknown: Webex SCIM user creation request failed")?
-        .error_for_status()
-        .context("Webex SCIM rejected user creation")?;
-    let user: Value = response
-        .json()
-        .await
-        .context("Webex SCIM create response was invalid JSON")?;
+        .context("outcome_unknown: Webex SCIM user creation request failed")?;
+    let create_status = response.status();
+    let create_text = response.text().await
+        .context("Webex SCIM create response could not be read")?;
+    let user = serde_json::from_str::<Value>(&create_text).ok();
+    log_webex_http_exchange(
+        "POST", "/identity/scim/v2/Users",
+        Some(create_status.as_u16()), create_started,
+        Some(body.clone()), user.clone(),
+        if create_status.is_success() { "success" } else { "http_error" },
+        (!create_status.is_success()).then(|| format!("HTTP {}", create_status)),
+    ).await;
+    if !create_status.is_success() {
+        bail!("Webex SCIM rejected user creation with HTTP {}", create_status);
+    }
+    let user = user.context("Webex SCIM create response was invalid JSON")?;
     Ok(serde_json::json!({"created": true, "already_exists": false, "user": user}))
 }
 
@@ -1551,6 +1572,7 @@ pub async fn update_webex_org_user(
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
         "Operations": operations,
     });
+    let update_started = std::time::Instant::now();
     let response = client
         .patch(&endpoint)
         .bearer_auth(&token)
@@ -1559,13 +1581,22 @@ pub async fn update_webex_org_user(
         .json(&body)
         .send()
         .await
-        .context("outcome_unknown: Webex SCIM user update request failed")?
-        .error_for_status()
-        .context("Webex SCIM rejected user update")?;
-    let user: Value = response
-        .json()
-        .await
-        .context("Webex SCIM update response was invalid JSON")?;
+        .context("outcome_unknown: Webex SCIM user update request failed")?;
+    let update_status = response.status();
+    let update_text = response.text().await
+        .context("Webex SCIM update response could not be read")?;
+    let user = serde_json::from_str::<Value>(&update_text).ok();
+    log_webex_http_exchange(
+        "PATCH", "/identity/scim/v2/Users/{user_id}",
+        Some(update_status.as_u16()), update_started,
+        Some(body.clone()), user.clone(),
+        if update_status.is_success() { "success" } else { "http_error" },
+        (!update_status.is_success()).then(|| format!("HTTP {}", update_status)),
+    ).await;
+    if !update_status.is_success() {
+        bail!("Webex SCIM rejected user update with HTTP {}", update_status);
+    }
+    let user = user.context("Webex SCIM update response was invalid JSON")?;
     Ok(serde_json::json!({"updated": true, "user": user}))
 }
 
@@ -1592,6 +1623,7 @@ pub async fn set_webex_org_user_status(
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
         "Operations": [{"op": "replace", "path": "active", "value": active}],
     });
+    let status_started = std::time::Instant::now();
     let response = client
         .patch(&endpoint)
         .bearer_auth(&token)
@@ -1600,13 +1632,22 @@ pub async fn set_webex_org_user_status(
         .json(&body)
         .send()
         .await
-        .context("outcome_unknown: Webex SCIM status request failed")?
-        .error_for_status()
-        .context("Webex SCIM rejected status change")?;
-    let user: Value = response
-        .json()
-        .await
-        .context("Webex SCIM status response was invalid JSON")?;
+        .context("outcome_unknown: Webex SCIM status request failed")?;
+    let status_code = response.status();
+    let status_text = response.text().await
+        .context("Webex SCIM status response could not be read")?;
+    let user = serde_json::from_str::<Value>(&status_text).ok();
+    log_webex_http_exchange(
+        "PATCH", "/identity/scim/v2/Users/{user_id}",
+        Some(status_code.as_u16()), status_started,
+        Some(body.clone()), user.clone(),
+        if status_code.is_success() { "success" } else { "http_error" },
+        (!status_code.is_success()).then(|| format!("HTTP {}", status_code)),
+    ).await;
+    if !status_code.is_success() {
+        bail!("Webex SCIM rejected status change with HTTP {}", status_code);
+    }
+    let user = user.context("Webex SCIM status response was invalid JSON")?;
     Ok(serde_json::json!({"updated": true, "active": active, "user": user}))
 }
 
