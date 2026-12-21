@@ -473,9 +473,33 @@ test("Table sorting supports multiple ordered columns", () => {
         { user: { first_name: "Zoe", email: "b@example.invalid" } },
     ];
     const sorted = manager.sortRows(rows, "users");
-    assert.deepEqual(sorted.map((row) => row.user.email), [
+    assert.equal(sorted.map((row) => row.user.email).join(","), [
         "z@example.invalid",
         "a@example.invalid",
         "b@example.invalid",
-    ]);
+    ].join(","));
+});
+
+
+test("Set Online updates the existing CRM agent profile through its authenticated route", async () => {
+    const { manager } = createManager();
+    const user = {
+        user: { id: "crm-user-online", email: "online@example.invalid" },
+        agent_profile: { id: "agent-profile-online", user_id: "crm-user-online", active: false, role: "agent", priline_number: "1001", branch_id: "branch-1" },
+    };
+    manager.crmUsers = [user];
+    manager.crmMutation = async (path, method, payload) => {
+        assert.equal(path, "/api/crm/agent-profiles/agent-profile-online");
+        assert.equal(method, "POST");
+        assert.equal(payload.user_id, "crm-user-online");
+        assert.equal(payload.agent_id, "online@example.invalid");
+        assert.equal(payload.active, true);
+        return {};
+    };
+    manager.loadTab = async () => {};
+    const originalConfirm = global.window.confirm;
+    global.window.confirm = () => true;
+    try { await manager.setCrmAgentOnline(user); }
+    finally { global.window.confirm = originalConfirm; }
+    assert.equal(manager.operationBusy, false);
 });
