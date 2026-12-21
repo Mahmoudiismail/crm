@@ -1471,6 +1471,65 @@ pub(crate) fn render_crm_manager_page() -> String {
 
   </div>
 
+  <div x-cloak x-show="crmUserModal.open" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/60 p-4" @click.self="if(!crmUserModal.saving) crmUserModal.open=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="crm-user-modal-title" class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h3 id="crm-user-modal-title" class="text-lg font-semibold" x-text="crmUserModal.mode==='create' ? 'Create CRM User' : 'Edit CRM User'"></h3>
+        <button type="button" @click="crmUserModal.open=false" :disabled="crmUserModal.saving" class="text-sm text-gray-500">Close</button>
+      </div>
+      <div x-show="crmUserModal.error" x-text="crmUserModal.error" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <label class="text-xs text-gray-600">First name *<input x-model="crmUserModal.form.first_name" class="mt-1 w-full rounded border px-3 py-2 text-sm" required></label>
+        <label class="text-xs text-gray-600">Last name *<input x-model="crmUserModal.form.last_name" class="mt-1 w-full rounded border px-3 py-2 text-sm" required></label>
+        <label class="text-xs text-gray-600">Email *<input type="email" x-model="crmUserModal.form.email" class="mt-1 w-full rounded border px-3 py-2 text-sm" required></label>
+        <label class="text-xs text-gray-600">Phone *<input x-model="crmUserModal.form.phone" class="mt-1 w-full rounded border px-3 py-2 text-sm" required></label>
+        <label class="text-xs text-gray-600">Country code<input x-model="crmUserModal.form.country_code" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600">User type<input x-model="crmUserModal.form.type" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600">CRM access group *<select x-model="crmUserModal.form.accessGroupId" class="mt-1 w-full rounded border px-3 py-2 text-sm"><option value="">Select access group</option><template x-for="group in crmAccessGroups" :key="group.id"><option :value="group.id" x-text="group.name"></option></template></select></label>
+        <label class="text-xs text-gray-600">Cognito username<input x-model="crmUserModal.form.cognito_username" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600">Cognito password <span x-show="crmUserModal.mode==='edit'">(leave blank to keep)</span><input type="password" x-model="crmUserModal.form.cognito_password" autocomplete="new-password" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600">Agent Priline<input x-model="crmUserModal.form.priline" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600 md:col-span-1">Branches<select multiple x-model="crmUserModal.form.branchIds" class="mt-1 min-h-24 w-full rounded border px-2 py-2"><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></label>
+        <label class="text-xs text-gray-600 md:col-span-1">Teams<select multiple x-model="crmUserModal.form.teamIds" class="mt-1 min-h-24 w-full rounded border px-2 py-2"><template x-for="team in masterMenus.teams" :key="team.id"><option :value="team.id" x-text="team.name"></option></template></select></label>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-5 text-sm">
+        <label class="flex items-center gap-2"><input type="checkbox" x-model="crmUserModal.form.also_create_agent"> Create / maintain Agent Profile</label>
+        <label class="flex items-center gap-2" x-show="crmUserModal.mode==='edit'"><input type="checkbox" x-model="crmUserModal.form.agentActive"> Agent active</label>
+      </div>
+      <div class="mt-5 flex justify-end gap-2 border-t pt-4">
+        <button type="button" @click="crmUserModal.open=false" :disabled="crmUserModal.saving" class="rounded border px-4 py-2 text-sm">Cancel</button>
+        <button type="button" @click="saveCrmUser()" :disabled="crmUserModal.saving" class="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="crmUserModal.saving ? 'Saving…' : (crmUserModal.mode==='create' ? 'Create User' : 'Save Changes')"></button>
+      </div>
+    </section>
+  </div>
+
+  <div x-cloak x-show="crmBulkModal.open" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/60 p-4" @click.self="if(!crmBulkModal.running) crmBulkModal.open=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="crm-bulk-title" class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between border-b pb-3"><h3 id="crm-bulk-title" class="text-lg font-semibold">Bulk Update CRM Users</h3><button type="button" @click="crmBulkModal.open=false" :disabled="crmBulkModal.running" class="text-sm text-gray-500">Close</button></div>
+      <p class="mt-2 text-xs text-gray-500" x-text="crmBulkModal.summary"></p>
+      <div x-show="crmBulkModal.error" x-text="crmBulkModal.error" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="space-y-2 rounded border p-3">
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyUserStatus"> Update user status</label>
+          <select x-model="crmBulkModal.userStatus" :disabled="!crmBulkModal.applyUserStatus" class="w-full rounded border px-2 py-2 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyAgentStatus"> Update agent profile status</label>
+          <select x-model="crmBulkModal.agentStatus" :disabled="!crmBulkModal.applyAgentStatus" class="w-full rounded border px-2 py-2 text-sm"><option :value="true">Active / Online</option><option :value="false">Inactive / Offline</option></select>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyAccessGroup"> Change CRM access group</label>
+          <select x-model="crmBulkModal.accessGroupId" :disabled="!crmBulkModal.applyAccessGroup" class="w-full rounded border px-2 py-2 text-sm"><option value="">Select access group</option><template x-for="group in crmAccessGroups" :key="group.id"><option :value="group.id" x-text="group.name"></option></template></select>
+        </div>
+        <div class="space-y-3 rounded border p-3">
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyBranches"> Update branches</label>
+          <select x-model="crmBulkModal.branchMode" :disabled="!crmBulkModal.applyBranches" class="w-full rounded border px-2 py-2 text-sm"><option value="replace">Replace existing</option><option value="append">Append to existing</option></select>
+          <select multiple x-model="crmBulkModal.branchIds" :disabled="!crmBulkModal.applyBranches" class="min-h-24 w-full rounded border px-2 py-2 text-sm"><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyTeams"> Update teams</label>
+          <select x-model="crmBulkModal.teamMode" :disabled="!crmBulkModal.applyTeams" class="w-full rounded border px-2 py-2 text-sm"><option value="replace">Replace existing</option><option value="append">Append to existing</option></select>
+          <select multiple x-model="crmBulkModal.teamIds" :disabled="!crmBulkModal.applyTeams" class="min-h-24 w-full rounded border px-2 py-2 text-sm"><template x-for="team in masterMenus.teams" :key="team.id"><option :value="team.id" x-text="team.name"></option></template></select>
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2 border-t pt-4"><button type="button" @click="crmBulkModal.open=false" :disabled="crmBulkModal.running" class="rounded border px-4 py-2 text-sm">Cancel</button><button type="button" @click="applyCrmBulkUpdate()" :disabled="crmBulkModal.running" class="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="crmBulkModal.running ? 'Updating…' : 'Apply to Selected Users'"></button></div>
+    </section>
+  </div>
+
   <div x-cloak x-show="bulkEditOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="bulkEditOpen=false">
     <section role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
       <div class="flex items-center justify-between">
