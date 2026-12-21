@@ -251,14 +251,14 @@ window.crmManager = function () {
 
         get filteredApiLogText() {
             const query = this.apiLogFilter.trim().toLowerCase();
-            return this.apiLogText.split("\\n").filter((line) => {
+            return this.apiLogText.split("\n").filter((line) => {
                 if (query && !line.toLowerCase().includes(query)) return false;
                 let event;
                 try { event = JSON.parse(line); } catch (_) { return !this.apiLogMethodFilter && !this.apiLogOnlyErrors; }
                 if (this.apiLogMethodFilter && String(event.method || "").toUpperCase() !== this.apiLogMethodFilter) return false;
                 if (this.apiLogOnlyErrors && !(Number(event.status) >= 400 || (event.outcome && !["success", "ok"].includes(String(event.outcome).toLowerCase())))) return false;
                 return true;
-            }).join("\\n");
+            }).join("\n");
         },
 
         get visibleUsers() {
@@ -411,7 +411,7 @@ window.crmManager = function () {
         exportRecordsCsv() { this.exportRowsCsv(this.visibleRecords, this.mainTab + ".csv"); },
         exportRulesCsv() { this.exportRowsCsv(this.visibleAssignmentRules, "assignment-rules.csv"); },
         exportFormsCsv() { this.exportRowsCsv(this.visibleFacebookForms, "facebook-forms.csv"); },
-        exportApiLogCsv() { this.exportRowsCsv(this.filteredApiLogText.split("\\n").filter(Boolean).map((event) => ({ event })), "api-log.csv"); },
+        exportApiLogCsv() { this.exportRowsCsv(this.filteredApiLogText.split("\n").filter(Boolean).map((line) => { try { return JSON.parse(line); } catch (_) { return { event: line }; } }), "api-log.csv"); },
 
         async openRecordDetails(record) {
             this.detailModal = { open: true, title: "Call details", loading: false, data: record.raw || record, error: "" };
@@ -486,7 +486,7 @@ window.crmManager = function () {
                     this.facebookForms = Array.isArray(rows) ? rows.map((form) => ({ ...form, _branchDraft: form.branch_id || "" })) : [];
                 } else if (tab === "apilog") {
                     const events = await this.loadJson("/api/crm/logs");
-                    this.apiLogText = JSON.stringify(Array.isArray(events) ? events : [], null, 2);
+                    this.apiLogText = (Array.isArray(events) ? events : []).map((event) => JSON.stringify(event)).join("\n");
                 } else if (tab === "webex") {
                     const [directory, inventory] = await Promise.all([
                         this.loadJson("/api/webex/users"),
