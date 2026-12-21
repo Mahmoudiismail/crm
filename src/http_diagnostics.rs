@@ -1,7 +1,7 @@
 //! Bounded, redacted HTTP exchange diagnostics shared by the application processes.
 
 use anyhow::{Context, Result};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
 
