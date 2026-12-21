@@ -141,12 +141,16 @@ window.crmManager = function () {
                 createdByName: ["createdByName", "creatorName", "created_by_name", "createdBy"],
                 assignmentType: ["assignmentType", "assignment_type", "assignmentMode", "assignment_mode"],
                 contactStatus: ["contactStatus", "contact_status", "queueStatus", "queue_status"],
-                duration: ["duration", "durationSeconds", "duration_seconds", "callDuration"]
+                duration: ["durationSeconds", "duration_seconds", "duration", "callDuration"]
             };
             for (const key of aliases[field] || [field]) {
                 const value = record?.[key];
                 if (value !== undefined && value !== null && value !== "") {
                     if (typeof value === "object") return value.name || value.label || value.id || "";
+                    if (field === "duration" && typeof value === "string" && value.includes(":")) {
+                        const parts = value.split(":").map(Number);
+                        if (parts.every(Number.isFinite)) return parts.reduce((total, part) => total * 60 + part, 0);
+                    }
                     return value;
                 }
             }
