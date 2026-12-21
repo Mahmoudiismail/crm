@@ -304,6 +304,7 @@ async fn load_branch_options_with_context(
         )
     };
     let url = format!("{}/branches", base_url.trim_end_matches('/'));
+    let request_started = Instant::now();
     let mut token = context.token().await;
     let mut response = send_get(
         client,
@@ -335,6 +336,18 @@ async fn load_branch_options_with_context(
         .text()
         .await
         .context("Failed to read CRM branches response")?;
+    let response_payload = serde_json::from_str::<Value>(&body).ok();
+    write_crm_api_payload_log(
+        "GET",
+        &url,
+        Some(status.as_u16()),
+        request_started.elapsed().as_millis(),
+        None,
+        response_payload.clone(),
+        if status.is_success() { "success" } else { "http_error" },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
     if !status.is_success() {
         anyhow::bail!("CRM branches endpoint returned HTTP {}", status);
     }
@@ -438,6 +451,7 @@ async fn load_status_options_with_context(
         )
     };
     let url = format!("{}/master/task-drop-down", base_url.trim_end_matches('/'));
+    let request_started = Instant::now();
     let mut token = context.token().await;
     let mut response = send_get(
         client,
@@ -469,6 +483,18 @@ async fn load_status_options_with_context(
         .text()
         .await
         .context("Failed to read CRM task dropdown response")?;
+    let response_payload = serde_json::from_str::<Value>(&body).ok();
+    write_crm_api_payload_log(
+        "GET",
+        &url,
+        Some(status.as_u16()),
+        request_started.elapsed().as_millis(),
+        None,
+        response_payload.clone(),
+        if status.is_success() { "success" } else { "http_error" },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
     if !status.is_success() {
         anyhow::bail!("CRM task dropdown returned HTTP {}", status);
     }
