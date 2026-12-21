@@ -628,7 +628,7 @@ test("Calls bulk update delegates contact linking and event creation to CRM.exe"
 test("Ticket and Calls bulk routes and selection controls are present in the Runner UI", () => {
     const template = fs.readFileSync(path.join(__dirname, "../src/runner/gui/templates.rs"), "utf8");
     const recordsTemplateStart = template.indexOf("<template x-if=\"mainTab==='tickets' || mainTab==='leads' || mainTab==='calls'\">");
-    const recordsTemplateEnd = template.indexOf('</template>\n    <div x-show="bulkTicketModal.open"', recordsTemplateStart);
+    const recordsTemplateEnd = template.indexOf('\n  </section>\n  </template>', recordsTemplateStart);
     const ticketModalStart = template.indexOf('x-show="bulkTicketModal.open"');
     const callModalStart = template.indexOf('x-show="bulkCallModal.open"');
     assert.ok(recordsTemplateStart >= 0 && recordsTemplateEnd > recordsTemplateStart);
