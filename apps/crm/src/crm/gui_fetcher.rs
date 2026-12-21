@@ -364,6 +364,42 @@ pub async fn update_crm_agent_profile(
 }
 
 
+/// Load the event names and outcomes used by the stable V6 bulk-call workflow.
+pub async fn list_crm_call_event_options(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+) -> Result<Value> {
+    let context = GuiFetchContext { config };
+    let (names, dropdowns) = tokio::try_join!(
+        send_gui_json(client, &context,
+            "/medi-crm/vault/v1/task/task/action-mapping/get-event-names?is_quick_disposition=true",
+            reqwest::Method::GET, None, false),
+        send_gui_json(client, &context, "/medi-crm/vault/v1/master/task-drop-down",
+            reqwest::Method::GET, None, false)
+    )?;
+    let mut seen = BTreeSet::new();
+    let event_names = names.get("data").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(|item| {
+            let id = item.get("event_name").and_then(Value::as_str)?;
+            if id.is_empty() || !seen.insert(id.to_string()) { return None; }
+            let label = item.get("display_name").and_then(Value::as_str)
+                .map(|name| format!("{name} ({id})")).unwrap_or_else(|| id.to_string());
+            Some(serde_json::json!({"id": id, "name": label}))
+        }).collect::<Vec<_>>();
+    let outcome_values = dropdowns.get("data").and_then(Value::as_array).into_iter().flatten()
+        .find(|group| group.get("name").and_then(Value::as_str) == Some("outcome")
+            && group.get("mode").and_then(Value::as_str) == Some("event"))
+        .and_then(|group| group.get("values")).and_then(Value::as_array);
+    let outcomes = outcome_values.into_iter().flatten()
+        .filter(|item| item.get("id").and_then(Value::as_str).is_some()
+            && item.get("is_active").and_then(Value::as_bool) != Some(false))
+        .map(|item| serde_json::json!({
+            "id": item.get("id").and_then(Value::as_str).unwrap_or_default(),
+            "name": item.get("name").and_then(Value::as_str).or_else(|| item.get("id").and_then(Value::as_str)).unwrap_or_default()
+        })).collect::<Vec<_>>();
+    Ok(serde_json::json!({"event_names": event_names, "outcomes": outcomes}))
+}
+
 /// Apply V6 bulk ticket updates through the authenticated CRM process.
 pub async fn bulk_update_crm_tickets(
     config: Arc<Mutex<AppConfig>>,
@@ -1139,6 +1175,14 @@ async fn send_gui_json(
         )
         .await;
         let parsed = response_payload.context("CRM GUI API returned invalid JSON")?;
+        if parsed.get("error").and_then(Value::as_bool) == Some(true)
+            || parsed.get("statusCode").and_then(Value::as_u64).is_some_and(|code| code >= 400)
+        {
+            anyhow::bail!(
+                "CRM GUI API rejected the request: {}",
+                parsed.get("message").and_then(Value::as_str).unwrap_or("unknown API error")
+            );
+        }
         write_crm_api_log(
             method.as_str(),
             &url,
