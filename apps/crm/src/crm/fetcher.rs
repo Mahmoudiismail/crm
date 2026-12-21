@@ -747,7 +747,7 @@ async fn fetch_users_report(
     let start_time = std::time::Instant::now();
 
     let mut current_token = token.to_string();
-    let mut resp = client
+    let mut resp = match client
         .get(&url)
         .header("account_id", params.account_id)
         .header("app-timezone-plus-minutes", params.tz)
@@ -758,7 +758,16 @@ async fn fetch_users_report(
         .header("accept", "*/*")
         .send()
         .await
-        .with_context(|| format!("HTTP request to {} failed", endpoint))?;
+    {
+        Ok(response) => response,
+        Err(error) => {
+            log_crm_source_exchange(
+                "GET", endpoint, None, start_time, None, None, None,
+                "transport_error", Some(error.to_string())
+            ).await;
+            return Err(error).with_context(|| format!("HTTP request to {} failed", endpoint));
+        }
+    };
 
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
         if let Some(ctx) = context_opt.as_ref() {
@@ -766,7 +775,7 @@ async fn fetch_users_report(
                 .get_valid_token_or_refresh(client, &current_token)
                 .await?;
             current_token = new_token;
-            resp = client
+            resp = match client
                 .get(&url)
                 .header("account_id", params.account_id)
                 .header("app-timezone-plus-minutes", params.tz)
@@ -777,7 +786,16 @@ async fn fetch_users_report(
                 .header("accept", "*/*")
                 .send()
                 .await
-                .with_context(|| format!("Retry HTTP request to {} failed", endpoint))?;
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    log_crm_source_exchange(
+                        "GET", endpoint, None, start_time, None, None, None,
+                        "transport_error_after_auth_retry", Some(error.to_string())
+                    ).await;
+                    return Err(error).with_context(|| format!("Retry HTTP request to {} failed", endpoint));
+                }
+            };
         }
     }
     let status = resp.status();
