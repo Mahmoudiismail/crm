@@ -11,6 +11,35 @@ const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 10_000;
 const MAX_RATE_LIMIT_RETRIES: usize = 5;
 
+async fn log_webex_http_exchange(
+    method: &str,
+    endpoint: &str,
+    status: Option<u16>,
+    started: std::time::Instant,
+    request_body: Option<Value>,
+    response_body: Option<Value>,
+    outcome: &str,
+    error: Option<String>,
+) {
+    let event = serde_json::json!({
+        "event": "http_exchange",
+        "method": method,
+        "endpoint": endpoint,
+        "status": status,
+        "duration_ms": started.elapsed().as_millis(),
+        "request_body": request_body,
+        "response_body": response_body,
+        "outcome": outcome,
+        "error": error
+    });
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("wxcc_handler", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "Webex API diagnostics task failed"))
+    .and_then(|result| result.map_err(|error| tracing::error!(%error, "Webex API diagnostics write failed")));
+}
+
 fn rate_limit_retry_delay(retry_after: Option<&str>, retry_index: usize) -> std::time::Duration {
     if let Some(value) = retry_after {
         if let Ok(seconds) = value.trim().parse::<u64>() {
@@ -1281,20 +1310,43 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
     const PAGE_SIZE: usize = 100;
     const MAX_PAGES: usize = 10_000;
     for _ in 0..MAX_PAGES {
-        let response = client
+        let started = std::time::Instant::now();
+        let response = match client
             .get(&base)
             .query(&[("startIndex", start_index), ("count", PAGE_SIZE)])
             .bearer_auth(token)
             .header(reqwest::header::ACCEPT, "application/scim+json")
             .send()
             .await
-            .context("Webex SCIM user list request failed")?
-            .error_for_status()
-            .context("Webex SCIM user list request was rejected")?;
-        let page: Value = response
-            .json()
-            .await
-            .context("Webex SCIM returned invalid JSON")?;
+        {
+            Ok(response) => response,
+            Err(error) => {
+                log_webex_http_exchange(
+                    "GET", "/identity/scim/v2/Users", None, started,
+                    Some(serde_json::json!({"startIndex": start_index, "count": PAGE_SIZE})),
+                    None, "transport_error", Some(error.to_string())
+                ).await;
+                return Err(error).context("Webex SCIM user list request failed");
+            }
+        };
+        let status = response.status();
+        let response_text = response.text().await
+            .context("Could not read Webex SCIM user list response")?;
+        let page = serde_json::from_str::<Value>(&response_text).ok();
+        log_webex_http_exchange(
+            "GET",
+            "/identity/scim/v2/Users",
+            Some(status.as_u16()),
+            started,
+            Some(serde_json::json!({"startIndex": start_index, "count": PAGE_SIZE})),
+            page.clone(),
+            if status.is_success() { "success" } else { "http_error" },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        ).await;
+        if !status.is_success() {
+            bail!("Webex SCIM user list request was rejected with HTTP {}", status);
+        }
+        let page = page.context("Webex SCIM returned invalid JSON")?;
         let resources = page
             .get("Resources")
             .and_then(Value::as_array)
