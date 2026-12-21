@@ -172,7 +172,7 @@ The **Users & Agents** main section contains two independent subtabs: **CRM User
 - Ticket status defaults exclude Closed. Closed remains selectable when the user explicitly requests it.
 - CRM Users API rows are wrapper objects containing `user` and optional `agent_profile`; CRM Manager reads identity fields from the nested user and branch/team mappings from the associated agent-profile user.
 - The Webex Users view loads the SCIM organization directory and WxCC inventory independently, then enriches matching Webex identities with WxCC site/team and Contact Center assignment data by email. SCIM `active=false` takes precedence over an API status string such as `OPEN`, so a disabled identity is not displayed as active.
-- CRM user Create/Edit/Bulk Update remain intentionally unavailable until an authoritative CRM user mutation endpoint, payload contract, authorization scope and tenant permission model are verified. Existing CRM user inventory is a read-only API. Do not infer user CRUD support from assignment-rule or Facebook-form mutation endpoints.
+- CRM user Create/Edit/Bulk Update are routed through the authenticated CRM process using the saved stable V6 contract: POST `/medi-crm/vault/v1/users`, PUT `/medi-crm/vault/v1/users/{id}`, and POST `/medi-crm/vault/v1/task/ticket/agent-profile/{id}`. Browser code calls Runner's local API only; it never receives CRM credentials. Bulk operations reuse the same endpoints per selected user and report per-user outcomes.
 
 ## HTTP diagnostics and API Log
 
@@ -182,3 +182,10 @@ The **Users & Agents** main section contains two independent subtabs: **CRM User
 - Payloads are recursively redacted before persistence. Credentials, tokens, cookies, OAuth codes, passwords, email/phone/contact identifiers, user identity fields, patient identifiers, and signed/download URLs are not written in clear text.
 - JSON payloads are retained up to 8 MiB per request/response body. Larger payloads are marked as truncated with original size and a redacted preview. Non-JSON and binary response bodies are represented by size/outcome metadata; downloaded reports remain in their normal report output files and are not duplicated into logs.
 - Tasker has no direct source HTTP client in the current implementation; its operational and fatal errors are written to the Tasker application log. Application entry points log fatal errors before returning.
+
+## CRM user management
+
+- Create a CRM user with the Vault users endpoint and the stable V6 payload fields: first/last name, email, phone, country code, CRM access group, branch/team memberships, Cognito username/password when explicitly supplied, and optional nested agent-profile data.
+- Edit uses PUT on the selected user ID. Existing agent profiles are updated separately with POST on the agent-profile ID. IDs are validated by the CRM process before constructing source paths.
+- Bulk update iterates selected CRM user IDs and applies only the chosen changes. A failure for one user must not prevent the remaining selected users from being attempted; the UI reports updated and failed counts.
+- CRM user write actions must remain behind Runner and the CRM process's existing authenticated API client.
