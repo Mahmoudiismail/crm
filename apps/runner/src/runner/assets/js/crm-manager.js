@@ -406,6 +406,8 @@ window.crmManager = function () {
                     calls: { from_date: this.currentMonthStart(), to_date: "", branch_ids: [], statuses: ["open"] }
                 };
                 this.recordFilters[tab] = defaults[tab];
+                if (tab === "tickets") this.selectedTicketIds = [];
+                if (tab === "calls") this.selectedCallIds = [];
                 void this.reloadRecords(tab);
             }
         },
@@ -844,6 +846,13 @@ window.crmManager = function () {
                 if (tab === "tickets") this.ticketRecords = rows.map((row) => this.normalizeTicket(row));
                 else if (tab === "leads") this.leadRecords = rows.map((row) => this.normalizeLead(row));
                 else this.callRecords = rows.map((row) => this.normalizeCall(row, row._queue_status || row.status?.name || "open"));
+                if (tab === "tickets") {
+                    const validIds = new Set(this.ticketRecords.map((record) => record.id));
+                    this.selectedTicketIds = this.selectedTicketIds.filter((id) => validIds.has(id));
+                } else if (tab === "calls") {
+                    const validIds = new Set(this.callRecords.map((record) => record.id));
+                    this.selectedCallIds = this.selectedCallIds.filter((id) => validIds.has(id));
+                }
                 this.loadedTabs[tab] = true;
             } catch (error) {
                 if (this.recordGenerations[tab] !== generation || error.message === "CRM query was cancelled") return;
