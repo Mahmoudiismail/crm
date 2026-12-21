@@ -508,10 +508,12 @@ async fn fetch_crm_auxiliary_operation(
             crm_app::crm::gui_fetcher::list_crm_call_event_options(shared.clone(), &client).await?
         }
         "crm-bulk-ticket-update" => {
-            crm_app::crm::gui_fetcher::bulk_update_crm_tickets(shared.clone(), &client, payload).await?
+            crm_app::crm::gui_fetcher::bulk_update_crm_tickets(shared.clone(), &client, payload)
+                .await?
         }
         "crm-bulk-call-update" => {
-            crm_app::crm::gui_fetcher::bulk_update_crm_calls(shared.clone(), &client, payload).await?
+            crm_app::crm::gui_fetcher::bulk_update_crm_calls(shared.clone(), &client, payload)
+                .await?
         }
         _ => anyhow::bail!("Unsupported CRM Manager operation"),
     };

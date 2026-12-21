@@ -363,14 +363,14 @@ pub async fn update_crm_agent_profile(
     .await
 }
 
-
 /// Load the event names and outcomes used by the stable V6 bulk-call workflow.
 pub async fn list_crm_call_event_options(
     config: Arc<Mutex<AppConfig>>,
     client: &reqwest::Client,
 ) -> Result<Value> {
     let context = GuiFetchContext { config };
-    let (names, dropdowns) = tokio::try_join!(
+    let (names, dropdowns) =
+        tokio::try_join!(
         send_gui_json(client, &context,
             "/medi-crm/vault/v1/task/task/action-mapping/get-event-names?is_quick_disposition=true",
             reqwest::Method::GET, None, false),
@@ -378,18 +378,35 @@ pub async fn list_crm_call_event_options(
             reqwest::Method::GET, None, false)
     )?;
     let mut seen = BTreeSet::new();
-    let event_names = names.get("data").and_then(Value::as_array).into_iter().flatten()
+    let event_names = names
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
         .filter_map(|item| {
             let id = item.get("event_name").and_then(Value::as_str)?;
-            if id.is_empty() || !seen.insert(id.to_string()) { return None; }
-            let label = item.get("display_name").and_then(Value::as_str)
-                .map(|name| format!("{name} ({id})")).unwrap_or_else(|| id.to_string());
+            if id.is_empty() || !seen.insert(id.to_string()) {
+                return None;
+            }
+            let label = item
+                .get("display_name")
+                .and_then(Value::as_str)
+                .map(|name| format!("{name} ({id})"))
+                .unwrap_or_else(|| id.to_string());
             Some(serde_json::json!({"id": id, "name": label}))
-        }).collect::<Vec<_>>();
-    let outcome_values = dropdowns.get("data").and_then(Value::as_array).into_iter().flatten()
-        .find(|group| group.get("name").and_then(Value::as_str) == Some("outcome")
-            && group.get("mode").and_then(Value::as_str) == Some("event"))
-        .and_then(|group| group.get("values")).and_then(Value::as_array);
+        })
+        .collect::<Vec<_>>();
+    let outcome_values = dropdowns
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|group| {
+            group.get("name").and_then(Value::as_str) == Some("outcome")
+                && group.get("mode").and_then(Value::as_str) == Some("event")
+        })
+        .and_then(|group| group.get("values"))
+        .and_then(Value::as_array);
     let outcomes = outcome_values.into_iter().flatten()
         .filter(|item| item.get("id").and_then(Value::as_str).is_some()
             && item.get("is_active").and_then(Value::as_bool) != Some(false))
@@ -406,30 +423,62 @@ pub async fn bulk_update_crm_tickets(
     client: &reqwest::Client,
     payload: &Value,
 ) -> Result<Value> {
-    let ids = payload.get("ids").and_then(Value::as_array)
+    let ids = payload
+        .get("ids")
+        .and_then(Value::as_array)
         .context("Bulk ticket update requires an ids array")?;
-    anyhow::ensure!(!ids.is_empty() && ids.len() <= 500, "Bulk ticket update requires 1-500 IDs");
+    anyhow::ensure!(
+        !ids.is_empty() && ids.len() <= 500,
+        "Bulk ticket update requires 1-500 IDs"
+    );
     let mut clean_ids = Vec::with_capacity(ids.len());
     for value in ids {
         let id = value.as_str().context("Ticket IDs must be strings")?;
         validate_crm_api_id(id)?;
         clean_ids.push(id);
     }
-    let status_id = payload.get("status_id").and_then(Value::as_str).filter(|v| !v.is_empty());
-    let team_id = payload.get("assigned_team_id").and_then(Value::as_str).filter(|v| !v.is_empty());
-    anyhow::ensure!(status_id.is_some() || team_id.is_some(), "Select a target status and/or assigned team");
-    if let Some(id) = status_id { validate_crm_api_id(id)?; }
-    if let Some(id) = team_id { validate_crm_api_id(id)?; }
+    let status_id = payload
+        .get("status_id")
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty());
+    let team_id = payload
+        .get("assigned_team_id")
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty());
+    anyhow::ensure!(
+        status_id.is_some() || team_id.is_some(),
+        "Select a target status and/or assigned team"
+    );
+    if let Some(id) = status_id {
+        validate_crm_api_id(id)?;
+    }
+    if let Some(id) = team_id {
+        validate_crm_api_id(id)?;
+    }
     let mut body = serde_json::json!({"ids": clean_ids});
-    if let Some(id) = status_id { body["status_id"] = Value::String(id.to_string()); }
+    if let Some(id) = status_id {
+        body["status_id"] = Value::String(id.to_string());
+    }
     if let Some(id) = team_id {
         body["assigned_team_id"] = Value::String(id.to_string());
-        if payload.get("clear_agent_on_team_change").and_then(Value::as_bool).unwrap_or(true) {
+        if payload
+            .get("clear_agent_on_team_change")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+        {
             body["assigned_user_id"] = Value::Null;
         }
     }
     let context = GuiFetchContext { config };
-    send_gui_json(client, &context, "/medi-crm/vault/v1/task/bulk-ticket", reqwest::Method::PATCH, Some(&body), false).await
+    send_gui_json(
+        client,
+        &context,
+        "/medi-crm/vault/v1/task/bulk-ticket",
+        reqwest::Method::PATCH,
+        Some(&body),
+        false,
+    )
+    .await
 }
 
 /// Run the stable V6 bulk call workflow in the CRM process (maximum 20 concurrent calls).
@@ -438,34 +487,87 @@ pub async fn bulk_update_crm_calls(
     client: &reqwest::Client,
     payload: &Value,
 ) -> Result<Value> {
-    let ids = payload.get("ids").and_then(Value::as_array)
+    let ids = payload
+        .get("ids")
+        .and_then(Value::as_array)
         .context("Bulk call update requires an ids array")?;
-    anyhow::ensure!(!ids.is_empty() && ids.len() <= 10_000, "Bulk call update requires 1-10000 IDs");
-    let link_contact = payload.get("link_contact").and_then(Value::as_bool).unwrap_or(true);
-    let create_event = payload.get("create_event").and_then(Value::as_bool).unwrap_or(true);
-    let create_missing = payload.get("create_if_missing_contact").and_then(Value::as_bool).unwrap_or(false);
-    anyhow::ensure!(link_contact || create_event, "Select at least one call action");
-    let event_name = payload.get("event_name").and_then(Value::as_str).unwrap_or("consult_new_request");
-    let outcome_id = payload.get("outcome_id").and_then(Value::as_str).unwrap_or("f5740522-aecc-4913-a404-4fc37c9f7d23");
+    anyhow::ensure!(
+        !ids.is_empty() && ids.len() <= 10_000,
+        "Bulk call update requires 1-10000 IDs"
+    );
+    let link_contact = payload
+        .get("link_contact")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let create_event = payload
+        .get("create_event")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let create_missing = payload
+        .get("create_if_missing_contact")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    anyhow::ensure!(
+        link_contact || create_event,
+        "Select at least one call action"
+    );
+    let event_name = payload
+        .get("event_name")
+        .and_then(Value::as_str)
+        .unwrap_or("consult_new_request");
+    let outcome_id = payload
+        .get("outcome_id")
+        .and_then(Value::as_str)
+        .unwrap_or("f5740522-aecc-4913-a404-4fc37c9f7d23");
     if create_event {
         anyhow::ensure!(!event_name.trim().is_empty(), "Event name is required");
         validate_crm_api_id(outcome_id)?;
     }
     if create_missing {
-        validate_crm_api_id(payload.get("gender_id").and_then(Value::as_str)
-            .unwrap_or("8bcb4464-c6c5-4bde-a5c9-e5c8b6541823"))?;
-        validate_crm_api_id(payload.get("nationality_id").and_then(Value::as_str)
-            .unwrap_or("989dfa4b-0c74-4d33-86c5-69e95b7fc835"))?;
+        validate_crm_api_id(
+            payload
+                .get("gender_id")
+                .and_then(Value::as_str)
+                .unwrap_or("8bcb4464-c6c5-4bde-a5c9-e5c8b6541823"),
+        )?;
+        validate_crm_api_id(
+            payload
+                .get("nationality_id")
+                .and_then(Value::as_str)
+                .unwrap_or("989dfa4b-0c74-4d33-86c5-69e95b7fc835"),
+        )?;
     }
-    let first_name = payload.get("first_name").and_then(Value::as_str).unwrap_or("Refused").to_string();
-    let last_name = payload.get("last_name").and_then(Value::as_str).unwrap_or("Refused").to_string();
-    let gender_id = payload.get("gender_id").and_then(Value::as_str).unwrap_or("8bcb4464-c6c5-4bde-a5c9-e5c8b6541823").to_string();
-    let nationality_id = payload.get("nationality_id").and_then(Value::as_str).unwrap_or("989dfa4b-0c74-4d33-86c5-69e95b7fc835").to_string();
-    let clean_ids = ids.iter().map(|value| {
-        let id = value.as_str().context("Call IDs must be strings")?.to_string();
-        validate_crm_api_id(&id)?;
-        Ok::<String, anyhow::Error>(id)
-    }).collect::<Result<Vec<_>>>()?;
+    let first_name = payload
+        .get("first_name")
+        .and_then(Value::as_str)
+        .unwrap_or("Refused")
+        .to_string();
+    let last_name = payload
+        .get("last_name")
+        .and_then(Value::as_str)
+        .unwrap_or("Refused")
+        .to_string();
+    let gender_id = payload
+        .get("gender_id")
+        .and_then(Value::as_str)
+        .unwrap_or("8bcb4464-c6c5-4bde-a5c9-e5c8b6541823")
+        .to_string();
+    let nationality_id = payload
+        .get("nationality_id")
+        .and_then(Value::as_str)
+        .unwrap_or("989dfa4b-0c74-4d33-86c5-69e95b7fc835")
+        .to_string();
+    let clean_ids = ids
+        .iter()
+        .map(|value| {
+            let id = value
+                .as_str()
+                .context("Call IDs must be strings")?
+                .to_string();
+            validate_crm_api_id(&id)?;
+            Ok::<String, anyhow::Error>(id)
+        })
+        .collect::<Result<Vec<_>>>()?;
     let mut pending = clean_ids.into_iter();
     let mut tasks = tokio::task::JoinSet::new();
     let spawn_call = |tasks: &mut tokio::task::JoinSet<(String, Result<Value>)>, id: String| {
@@ -480,14 +582,27 @@ pub async fn bulk_update_crm_calls(
         tasks.spawn(async move {
             let context = GuiFetchContext { config };
             let result = process_bulk_crm_call(
-                &context, &client, &id, link_contact, create_missing, create_event,
-                &first_name, &last_name, &gender_id, &nationality_id, &event_name, &outcome_id
-            ).await;
+                &context,
+                &client,
+                &id,
+                link_contact,
+                create_missing,
+                create_event,
+                &first_name,
+                &last_name,
+                &gender_id,
+                &nationality_id,
+                &event_name,
+                &outcome_id,
+            )
+            .await;
             (id, result)
         });
     };
     for _ in 0..20 {
-        if let Some(id) = pending.next() { spawn_call(&mut tasks, id); }
+        if let Some(id) = pending.next() {
+            spawn_call(&mut tasks, id);
+        }
     }
     let mut processed = 0usize;
     let mut linked = 0usize;
@@ -498,8 +613,24 @@ pub async fn bulk_update_crm_calls(
         processed += 1;
         match joined {
             Ok((id, Ok(result))) => {
-                linked += if result.get("linked").and_then(Value::as_bool).unwrap_or(false) { 1 } else { 0 };
-                events_created += if result.get("event_created").and_then(Value::as_bool).unwrap_or(false) { 1 } else { 0 };
+                linked += if result
+                    .get("linked")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                {
+                    1
+                } else {
+                    0
+                };
+                events_created += if result
+                    .get("event_created")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                {
+                    1
+                } else {
+                    0
+                };
                 if let Some(error) = result.get("error").and_then(Value::as_str) {
                     failed += 1;
                     errors.push(serde_json::json!({"call_log_id": id, "error": error}));
@@ -514,7 +645,9 @@ pub async fn bulk_update_crm_calls(
                 errors.push(serde_json::json!({"error": format!("Call worker failed: {error}")}));
             }
         }
-        if let Some(id) = pending.next() { spawn_call(&mut tasks, id); }
+        if let Some(id) = pending.next() {
+            spawn_call(&mut tasks, id);
+        }
     }
     Ok(serde_json::json!({
         "processed": processed, "linked": linked, "events_created": events_created,
@@ -538,62 +671,117 @@ async fn process_bulk_crm_call(
     outcome_id: &str,
 ) -> Result<Value> {
     let detail = send_gui_json(
-        client, context, &format!("/medi-crm/vault/v1/task/call-log/{call_log_id}"),
-        reqwest::Method::GET, None, false
-    ).await?;
-    let call_data = detail.get("data").filter(|value| !value.is_null()).cloned().context("Call log not found")?;
-    let mut contact_id = call_data.get("contact_id").and_then(Value::as_str)
-        .or_else(|| call_data.pointer("/contact/id").and_then(Value::as_str)).map(str::to_string);
+        client,
+        context,
+        &format!("/medi-crm/vault/v1/task/call-log/{call_log_id}"),
+        reqwest::Method::GET,
+        None,
+        false,
+    )
+    .await?;
+    let call_data = detail
+        .get("data")
+        .filter(|value| !value.is_null())
+        .cloned()
+        .context("Call log not found")?;
+    let mut contact_id = call_data
+        .get("contact_id")
+        .and_then(Value::as_str)
+        .or_else(|| call_data.pointer("/contact/id").and_then(Value::as_str))
+        .map(str::to_string);
     let is_unlinked = contact_id.is_none()
         && call_data.get("first_name").is_some_and(Value::is_null)
         && call_data.get("last_name").is_some_and(Value::is_null);
     let mut linked = false;
     if link_contact && is_unlinked {
-        if let Some(phone) = call_data.get("phone").and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()) {
-            let mut url = reqwest::Url::parse("https://crm.invalid/").context("Could not encode contact phone")?;
-            url.query_pairs_mut().append_pair("phone", phone).append_pair("offset", "0").append_pair("limit", "20");
+        if let Some(phone) = call_data
+            .get("phone")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            let mut url = reqwest::Url::parse("https://crm.invalid/")
+                .context("Could not encode contact phone")?;
+            url.query_pairs_mut()
+                .append_pair("phone", phone)
+                .append_pair("offset", "0")
+                .append_pair("limit", "20");
             let query = url.query().unwrap_or_default().to_string();
             let lookup = send_gui_json(
-                client, context, &format!("/medi-crm/vault/v1/task/contact?{query}"),
-                reqwest::Method::GET, None, false
-            ).await?;
+                client,
+                context,
+                &format!("/medi-crm/vault/v1/task/contact?{query}"),
+                reqwest::Method::GET,
+                None,
+                false,
+            )
+            .await?;
             let matches = lookup.pointer("/data/items").and_then(Value::as_array);
             if let Some(found) = matches.and_then(|items| items.first()) {
                 contact_id = found.get("id").and_then(Value::as_str).map(str::to_string);
             } else if create_missing_contact {
-                let digits = phone.strip_prefix("+966").or_else(|| phone.strip_prefix("966")).unwrap_or(phone).trim_start_matches('0');
-                let country_code = call_data.get("country_code").and_then(Value::as_str).unwrap_or("+966");
+                let digits = phone
+                    .strip_prefix("+966")
+                    .or_else(|| phone.strip_prefix("966"))
+                    .unwrap_or(phone)
+                    .trim_start_matches('0');
+                let country_code = call_data
+                    .get("country_code")
+                    .and_then(Value::as_str)
+                    .unwrap_or("+966");
                 let created = send_gui_json(
-                    client, context, "/medi-crm/vault/v1/task/contact", reqwest::Method::POST,
+                    client,
+                    context,
+                    "/medi-crm/vault/v1/task/contact",
+                    reqwest::Method::POST,
                     Some(&serde_json::json!({
                         "first_name": if first_name.trim().is_empty() {"Refused"} else {first_name},
                         "last_name": if last_name.trim().is_empty() {"Refused"} else {last_name},
                         "phone": digits, "gender_id": gender_id, "dob": null,
                         "nationality_id": nationality_id, "email": null, "uhid": null,
                         "country_code": country_code
-                    })), false
-                ).await?;
-                contact_id = created.pointer("/data/id").or_else(|| created.get("id")).and_then(Value::as_str).map(str::to_string);
+                    })),
+                    false,
+                )
+                .await?;
+                contact_id = created
+                    .pointer("/data/id")
+                    .or_else(|| created.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
             }
             if let Some(id) = contact_id.as_deref() {
                 validate_crm_api_id(id)?;
                 send_gui_json(
-                    client, context, &format!("/medi-crm/vault/v1/task/call-log/{call_log_id}"),
-                    reqwest::Method::PATCH, Some(&serde_json::json!({"contact_id": id})), false
-                ).await?;
+                    client,
+                    context,
+                    &format!("/medi-crm/vault/v1/task/call-log/{call_log_id}"),
+                    reqwest::Method::PATCH,
+                    Some(&serde_json::json!({"contact_id": id})),
+                    false,
+                )
+                .await?;
                 linked = true;
             }
         }
     }
     let mut event_created = false;
     if create_event {
-        let events = call_data.get("events").and_then(Value::as_array)
+        let events = call_data
+            .get("events")
+            .and_then(Value::as_array)
             .or_else(|| call_data.get("event").and_then(Value::as_array));
         let has_no_events = events.is_none_or(Vec::is_empty);
-        let status = call_data.get("call_log_status").and_then(Value::as_str)
-            .or_else(|| call_data.pointer("/status/name").and_then(Value::as_str)).unwrap_or("");
+        let status = call_data
+            .get("call_log_status")
+            .and_then(Value::as_str)
+            .or_else(|| call_data.pointer("/status/name").and_then(Value::as_str))
+            .unwrap_or("");
         if (has_no_events || status == "open") && contact_id.is_some() {
-            let branch_id = call_data.get("branch_id").and_then(Value::as_str).unwrap_or("f23eb0c9-9c13-4e93-bec4-6f955168a70c");
+            let branch_id = call_data
+                .get("branch_id")
+                .and_then(Value::as_str)
+                .unwrap_or("f23eb0c9-9c13-4e93-bec4-6f955168a70c");
             send_gui_json(
                 client, context, "/medi-crm/vault/v1/task/events", reqwest::Method::POST,
                 Some(&serde_json::json!({
@@ -1192,11 +1380,17 @@ async fn send_gui_json(
         .await;
         let parsed = response_payload.context("CRM GUI API returned invalid JSON")?;
         if parsed.get("error").and_then(Value::as_bool) == Some(true)
-            || parsed.get("statusCode").and_then(Value::as_u64).is_some_and(|code| code >= 400)
+            || parsed
+                .get("statusCode")
+                .and_then(Value::as_u64)
+                .is_some_and(|code| code >= 400)
         {
             anyhow::bail!(
                 "CRM GUI API rejected the request: {}",
-                parsed.get("message").and_then(Value::as_str).unwrap_or("unknown API error")
+                parsed
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown API error")
             );
         }
         write_crm_api_log(
