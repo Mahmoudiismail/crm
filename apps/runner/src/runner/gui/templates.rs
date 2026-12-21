@@ -1407,14 +1407,54 @@ pub(crate) fn render_crm_manager_page() -> String {
       <button type="button" @click="resetTableState(mainTab)" class="rounded border px-3 py-2 text-xs">Reset Filters & Sort</button>
       <button type="button" @click="reloadRecords(mainTab)" :disabled="recordLoading[mainTab]" class="rounded border px-3 py-2 text-xs disabled:opacity-50">Refresh</button>
     </div>
+    <div x-show="(mainTab==='tickets' && selectedTicketIds.length>0) || (mainTab==='calls' && selectedCallIds.length>0)" class="mt-3 flex flex-wrap items-center gap-2 rounded border border-gray-200 bg-gray-50 p-3">
+      <span class="text-xs font-semibold" x-text="(mainTab==='tickets' ? selectedTicketIds.length : selectedCallIds.length) + ' selected'"></span>
+      <button x-show="mainTab==='tickets'" type="button" @click="openBulkTicketModal()" class="rounded bg-blue-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update Tickets</button>
+      <button x-show="mainTab==='calls'" type="button" @click="openBulkCallModal()" class="rounded bg-blue-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update Calls</button>
+      <button type="button" @click="mainTab==='tickets' ? selectedTicketIds=[] : selectedCallIds=[]" class="rounded border px-3 py-2 text-xs">Clear Selection</button>
+    </div>
     <div class="mt-4 overflow-x-auto" x-show="!recordLoading[mainTab] && visibleRecords.length">
       <table class="min-w-full divide-y divide-gray-200 text-xs">
-        <thead class="bg-gray-50 text-left uppercase tracking-wide text-gray-500"><tr><template x-for="column in recordColumns" :key="column"><th class="whitespace-nowrap px-3 py-3"><button type="button" @click="toggleSort(mainTab,column)" x-text="column + ' ' + sortLabel(mainTab,column)"></button></th></template><th x-show="mainTab==='calls'" class="px-3 py-3">Actions</th></tr></thead>
-        <tbody class="divide-y divide-gray-100"><template x-for="(record,index) in visibleRecords" :key="record.id || record._id || index"><tr class="hover:bg-gray-50"><template x-for="column in recordColumns" :key="column"><td class="max-w-xs whitespace-nowrap px-3 py-2 text-gray-700" x-text="typeof record[column] === 'object' && record[column] !== null ? JSON.stringify(record[column]) : (record[column] ?? '')"></td></template><td x-show="mainTab==='calls'" class="px-3 py-2"><button type="button" @click="openRecordDetails(record)" class="text-blue-700 hover:underline">Details</button></td></tr></template></tbody>
+        <thead class="bg-gray-50 text-left uppercase tracking-wide text-gray-500"><tr><th x-show="mainTab==='tickets' || mainTab==='calls'" class="px-3 py-3"><input type="checkbox" aria-label="Select visible records" @change="selectVisibleRecords(mainTab,$event.target.checked)" :checked="visibleRecords.length>0 && visibleRecords.every(record => (mainTab==='tickets' ? selectedTicketIds : selectedCallIds).includes(record.id))"></th><template x-for="column in recordColumns" :key="column"><th class="whitespace-nowrap px-3 py-3"><button type="button" @click="toggleSort(mainTab,column)" x-text="column + ' ' + sortLabel(mainTab,column)"></button></th></template><th x-show="mainTab==='calls'" class="px-3 py-3">Actions</th></tr></thead>
+        <tbody class="divide-y divide-gray-100"><template x-for="(record,index) in visibleRecords" :key="record.id || record._id || index"><tr class="hover:bg-gray-50"><td x-show="mainTab==='tickets' || mainTab==='calls'" class="px-3 py-2"><input type="checkbox" :checked="(mainTab==='tickets' ? selectedTicketIds : selectedCallIds).includes(record.id)" @change="toggleRecordSelection(mainTab,record.id,$event.target.checked)" :aria-label="'Select ' + (record.displayId || record.callId || record.id)"></td><template x-for="column in recordColumns" :key="column"><td class="max-w-xs whitespace-nowrap px-3 py-2 text-gray-700" x-text="typeof record[column] === 'object' && record[column] !== null ? JSON.stringify(record[column]) : (record[column] ?? '')"></td></template><td x-show="mainTab==='calls'" class="px-3 py-2"><button type="button" @click="openRecordDetails(record)" class="text-blue-700 hover:underline">Details</button></td></tr></template></tbody>
       </table>
     </div>
     <div x-show="!recordLoading[mainTab] && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
   </section>
+
+    <div x-show="bulkTicketModal.open" x-cloak @click.self="if(!bulkTicketModal.running) bulkTicketModal.open=false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div class="max-h-[90vh] w-full max-w-xl overflow-auto rounded-lg bg-white p-5 shadow-xl">
+        <div class="mb-4 flex items-center justify-between border-b pb-3"><h3 class="text-lg font-semibold">Bulk Update <span x-text="selectedTicketIds.length"></span> Selected Ticket(s)</h3><button type="button" @click="bulkTicketModal.open=false" :disabled="bulkTicketModal.running" class="rounded border px-3 py-1 text-xs">Close</button></div>
+        <p class="mb-3 text-xs text-gray-600">Uses the stable V6 bulk-ticket endpoint. Select at least one field to update.</p>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <label class="text-xs font-medium">Target Status<select x-model="bulkTicketModal.statusId" class="mt-1 block w-full rounded border px-2 py-2"><option value="">Do not change</option><template x-for="status in ticketStatusOptions" :key="status.id"><option :value="status.id" x-text="status.label"></option></template></select></label>
+          <label class="text-xs font-medium">Assigned Team<select x-model="bulkTicketModal.teamId" class="mt-1 block w-full rounded border px-2 py-2"><option value="">Do not change</option><template x-for="team in masterMenus.teams" :key="team.id"><option :value="team.id" x-text="team.name"></option></template></select></label>
+          <label class="text-xs font-medium">Batch size (1–500)<input type="number" min="1" max="500" x-model.number="bulkTicketModal.batchSize" class="mt-1 block w-full rounded border px-2 py-2"></label>
+          <label class="flex items-center gap-2 self-end text-xs"><input type="checkbox" x-model="bulkTicketModal.clearAgentOnTeamChange"> Clear assigned agent when changing team</label>
+        </div>
+        <p class="mt-3 text-xs" :class="bulkTicketModal.error ? 'text-red-700' : 'text-gray-700'" x-text="bulkTicketModal.error || bulkTicketModal.summary"></p>
+        <div class="mt-4 flex justify-end gap-2 border-t pt-3"><button type="button" @click="bulkTicketModal.open=false" :disabled="bulkTicketModal.running" class="rounded border px-3 py-2 text-xs">Cancel</button><button type="button" @click="submitBulkTicketUpdate()" :disabled="bulkTicketModal.running" class="rounded bg-blue-700 px-4 py-2 text-xs font-semibold text-white" x-text="bulkTicketModal.running ? 'Updating…' : 'Apply Bulk Update'"></button></div>
+      </div>
+    </div>
+    <div x-show="bulkCallModal.open" x-cloak @click.self="if(!bulkCallModal.running) bulkCallModal.open=false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div class="max-h-[90vh] w-full max-w-xl overflow-auto rounded-lg bg-white p-5 shadow-xl">
+        <div class="mb-4 flex items-center justify-between border-b pb-3"><h3 class="text-lg font-semibold">Bulk Update <span x-text="selectedCallIds.length"></span> Selected Call(s)</h3><button type="button" @click="bulkCallModal.open=false" :disabled="bulkCallModal.running" class="rounded border px-3 py-1 text-xs">Close</button></div>
+        <p class="mb-3 text-xs text-gray-600">Links unlinked calls to the first contact matching the phone number and optionally creates an Event for eligible calls.</p>
+        <div class="space-y-3 text-xs">
+          <label class="flex items-center gap-2 font-semibold"><input type="checkbox" x-model="bulkCallModal.linkContact"> Link call to first matching contact by phone</label>
+          <label class="flex items-center gap-2 pl-6"><input type="checkbox" x-model="bulkCallModal.createIfMissingContact" :disabled="!bulkCallModal.linkContact"> Create a contact if no match is found</label>
+          <div x-show="bulkCallModal.linkContact && bulkCallModal.createIfMissingContact" class="grid grid-cols-1 gap-2 rounded border bg-gray-50 p-3 md:grid-cols-2">
+            <label>First Name<input x-model="bulkCallModal.firstName" class="mt-1 block w-full rounded border px-2 py-2"></label><label>Last Name<input x-model="bulkCallModal.lastName" class="mt-1 block w-full rounded border px-2 py-2"></label>
+            <label>Gender ID<input x-model="bulkCallModal.genderId" class="mt-1 block w-full rounded border px-2 py-2"></label><label>Nationality ID<input x-model="bulkCallModal.nationalityId" class="mt-1 block w-full rounded border px-2 py-2"></label>
+          </div>
+          <label class="flex items-center gap-2 font-semibold"><input type="checkbox" x-model="bulkCallModal.createEvent"> Create Event for eligible calls (no events or Open status)</label>
+          <label>Event Name<input x-model="bulkCallModal.eventName" :disabled="!bulkCallModal.createEvent" class="mt-1 block w-full rounded border px-2 py-2"></label>
+          <label>Event Outcome ID<input x-model="bulkCallModal.outcomeId" :disabled="!bulkCallModal.createEvent" class="mt-1 block w-full rounded border px-2 py-2"></label>
+        </div>
+        <p class="mt-3 text-xs" :class="bulkCallModal.error ? 'text-red-700' : 'text-gray-700'" x-text="bulkCallModal.error || bulkCallModal.summary"></p>
+        <div class="mt-4 flex justify-end gap-2 border-t pt-3"><button type="button" @click="bulkCallModal.open=false" :disabled="bulkCallModal.running" class="rounded border px-3 py-2 text-xs">Cancel</button><button type="button" @click="submitBulkCallUpdate()" :disabled="bulkCallModal.running" class="rounded bg-blue-700 px-4 py-2 text-xs font-semibold text-white" x-text="bulkCallModal.running ? 'Processing…' : 'Apply Bulk Update'"></button></div>
+      </div>
+    </div>
   </template>
   <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
