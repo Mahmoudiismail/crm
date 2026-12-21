@@ -319,3 +319,60 @@ test("record-only filter controls are conditionally rendered and CRM Manager use
     assert.match(template, /layout_full_width\("CRM Manager", content\)/);
     assert.match(template, /sticky right-0 whitespace-nowrap bg-white/);
 });
+
+
+test("CRM user edit form keeps the nested user ID and membership selections", () => {
+    const { manager } = createManager();
+    const entry = {
+        user: {
+            id: "crm-user-42",
+            first_name: "Example",
+            last_name: "Agent",
+            email: "agent@example.invalid",
+            phone: "123",
+            user_accesses: [{ access_group_id: "access-1", access_group: { id: "access-1", name: "Support" } }],
+        },
+        agent_profile: {
+            id: "profile-42",
+            active: true,
+            role: "agent",
+            branch_id: "branch-1",
+            user: {
+                branch_mappings: [{ branch_id: "branch-1", branch: { id: "branch-1", name: "Cairo" } }],
+                teams: [{ team_id: "team-1", team: { id: "team-1", name: "Support" } }],
+            },
+        },
+    };
+    manager.crmUsers = [entry];
+    manager.openCrmEditUser(entry);
+    assert.equal(manager.crmUserModal.form.id, "crm-user-42");
+    assert.equal(manager.crmUserModal.form.accessGroupId, "access-1");
+    assert.deepEqual(manager.crmUserModal.form.branchIds, ["branch-1"]);
+    assert.deepEqual(manager.crmUserModal.form.teamIds, ["team-1"]);
+});
+
+test("CRM user payload matches the stable V6 create contract", () => {
+    const { manager } = createManager();
+    const payload = manager.buildCrmUserPayload({
+        first_name: "Example",
+        last_name: "Agent",
+        email: "agent@example.invalid",
+        phone: "123",
+        country_code: "+966",
+        type: "user",
+        accessGroupId: "access-1",
+        branchIds: ["branch-1"],
+        teamIds: ["team-1"],
+        cognito_username: "agent-login",
+        cognito_password: "test-password",
+        also_create_agent: true,
+        priline: "1001",
+    });
+    assert.equal(payload.crm_access_group_id, "access-1");
+    assert.deepEqual(payload.branch_id, ["branch-1"]);
+    assert.deepEqual(payload.team_id, ["team-1"]);
+    assert.equal(payload.also_create_agent, true);
+    assert.equal(payload.agent_profile.agent_id, "agent@example.invalid");
+    assert.equal(payload.agent_profile.priline_number, "1001");
+    assert.equal(payload.cognito_password, "test-password");
+});
