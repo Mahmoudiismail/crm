@@ -22,7 +22,7 @@ function createManager() {
         "/api/crm/logs": { success: true, data: [{ event: "crm_api_request", method: "GET", endpoint: "/medi-crm/vault/v1/task/ticket" }] },
         "/api/crm/records/cancel": { success: true, data: { cancelled: true } },
         "/api/crm/calls/report": { success: true, data: { count: 2, files: ["call_logs_2026-12-18.csv", "call_logs_2026-12-19.csv"] } },
-        "/api/webex/users": { success: true, data: { users: [{ id: "webex-1", email: "agent@example.com" }, { id: "webex-2", email: "person@example.com" }] } },
+        "/api/webex/users": { success: true, data: { users: [{ id: "webex-1", userName: "agent@example.com", emails: [{ value: "agent@example.com", primary: true }], active: false }, { id: "webex-2", userName: "person@example.com", emails: [{ value: "person@example.com", primary: true }], active: true }] } },
         "/api/wxcc/inventory": { success: true, data: { users: [{ id: "agent-1", email: "agent@example.com", contactCenterEnabled: true, siteName: "Cairo" }], sites: [], teams: [] } },
     };
     const context = {
@@ -67,12 +67,13 @@ test("CRM Manager initialization is invoked only once by Alpine", () => {
     assert.doesNotMatch(componentTag[0], /\bx-init=/);
 });
 
-test("WxCC subtab loads only WxCC inventory and keeps it separate from CRM users", async () => {
+test("Webex users view loads the organization directory and WxCC agent inventory separately", async () => {
     const { manager, calls } = createManager();
     await manager.init();
     await manager.selectTab("webex");
     assert.deepEqual(calls, [
         "/api/crm/users",
+        "/api/webex/users",
         "/api/wxcc/inventory",
     ]);
     assert.equal(manager.crmUsers.length, 1);
