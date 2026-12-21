@@ -556,3 +556,17 @@ test("Facebook Forms bulk updates use the existing enable and branch PATCH route
     assert.equal(first.branch_id, "branch-new");
     assert.equal(manager.operationBusy, false);
 });
+
+
+test("WxCC Suspend User updates active independently from Contact Center access", async () => {
+    const { manager } = createManager();
+    const user = { id: "identity-1", wxccUserId: "wxcc-1", active: true, contactCenterEnabled: true, email: "agent@example.invalid" };
+    let captured;
+    manager.sendMutation = async (path, payload) => { captured = { path, payload }; return {}; };
+    manager.refresh = async () => {};
+    await manager.setWxccUserActive(user, false);
+    assert.equal(captured.path, "/api/wxcc/users/update");
+    assert.equal(captured.payload.user_id, "wxcc-1");
+    assert.equal(captured.payload.active, false);
+    assert.equal(manager.operationBusy, false);
+});
