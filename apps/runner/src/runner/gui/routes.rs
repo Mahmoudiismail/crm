@@ -404,30 +404,36 @@ async fn route_request_inner(
         return handle_api_crm_users(handle).await;
     }
     if request.method == "POST" && route_path == "/api/crm/users" {
-        let payload = serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
+        let payload =
+            serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
         return handle_api_crm_aux_operation(handle, "crm-user-create", payload).await;
     }
     if request.method == "POST" && route_path == "/api/crm/users/bulk" {
-        let payload = serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
+        let payload =
+            serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
         return handle_api_crm_aux_operation(handle, "crm-users-bulk-update", payload).await;
     }
     if request.method == "PUT" && route_path.starts_with("/api/crm/users/") {
         let id = route_path.trim_start_matches("/api/crm/users/");
-        let payload = serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
+        let payload =
+            serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
         return handle_api_crm_aux_operation(
             handle,
             "crm-user-update",
             serde_json::json!({"id": id, "body": payload}),
-        ).await;
+        )
+        .await;
     }
     if request.method == "POST" && route_path.starts_with("/api/crm/agent-profiles/") {
         let id = route_path.trim_start_matches("/api/crm/agent-profiles/");
-        let payload = serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
+        let payload =
+            serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
         return handle_api_crm_aux_operation(
             handle,
             "crm-agent-profile-update",
             serde_json::json!({"id": id, "body": payload}),
-        ).await;
+        )
+        .await;
     }
     if request.method == "GET" && route_path == "/api/crm/logs" {
         return handle_api_crm_logs(handle).await;

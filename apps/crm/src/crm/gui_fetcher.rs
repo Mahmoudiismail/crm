@@ -282,15 +282,23 @@ pub async fn create_crm_user(
     client: &reqwest::Client,
     payload: &Value,
 ) -> Result<Value> {
-    let object = payload.as_object().context("CRM user create payload must be an object")?;
+    let object = payload
+        .as_object()
+        .context("CRM user create payload must be an object")?;
     for field in ["first_name", "last_name", "email", "phone"] {
         anyhow::ensure!(
-            object.get(field).and_then(Value::as_str).is_some_and(|value| !value.trim().is_empty()),
+            object
+                .get(field)
+                .and_then(Value::as_str)
+                .is_some_and(|value| !value.trim().is_empty()),
             "CRM user create requires a non-empty {field}"
         );
     }
     anyhow::ensure!(
-        object.get("crm_access_group_id").and_then(Value::as_str).is_some_and(|value| !value.trim().is_empty()),
+        object
+            .get("crm_access_group_id")
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.trim().is_empty()),
         "CRM user create requires a CRM access group"
     );
     let context = GuiFetchContext { config };
@@ -313,7 +321,10 @@ pub async fn update_crm_user(
     payload: &Value,
 ) -> Result<Value> {
     validate_crm_api_id(id)?;
-    anyhow::ensure!(payload.is_object(), "CRM user update payload must be an object");
+    anyhow::ensure!(
+        payload.is_object(),
+        "CRM user update payload must be an object"
+    );
     let context = GuiFetchContext { config };
     send_gui_json(
         client,
@@ -334,7 +345,10 @@ pub async fn update_crm_agent_profile(
     payload: &Value,
 ) -> Result<Value> {
     validate_crm_api_id(id)?;
-    anyhow::ensure!(payload.is_object(), "CRM agent profile payload must be an object");
+    anyhow::ensure!(
+        payload.is_object(),
+        "CRM agent profile payload must be an object"
+    );
     let context = GuiFetchContext { config };
     send_gui_json(
         client,

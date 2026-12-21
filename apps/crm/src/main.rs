@@ -421,41 +421,75 @@ async fn fetch_crm_auxiliary_operation(
             crm_app::crm::gui_fetcher::create_crm_user(shared.clone(), &client, payload).await?
         }
         "crm-user-update" => {
-            let id = payload.get("id").and_then(serde_json::Value::as_str)
+            let id = payload
+                .get("id")
+                .and_then(serde_json::Value::as_str)
                 .context("CRM user ID is required")?;
-            let body = payload.get("body").context("CRM user update body is required")?;
+            let body = payload
+                .get("body")
+                .context("CRM user update body is required")?;
             crm_app::crm::gui_fetcher::update_crm_user(shared.clone(), &client, id, body).await?
         }
         "crm-agent-profile-update" => {
-            let id = payload.get("id").and_then(serde_json::Value::as_str)
+            let id = payload
+                .get("id")
+                .and_then(serde_json::Value::as_str)
                 .context("CRM agent profile ID is required")?;
-            let body = payload.get("body").context("CRM agent profile body is required")?;
-            crm_app::crm::gui_fetcher::update_crm_agent_profile(shared.clone(), &client, id, body).await?
+            let body = payload
+                .get("body")
+                .context("CRM agent profile body is required")?;
+            crm_app::crm::gui_fetcher::update_crm_agent_profile(shared.clone(), &client, id, body)
+                .await?
         }
         "crm-users-bulk-update" => {
-            let updates = payload.get("updates").and_then(serde_json::Value::as_array)
+            let updates = payload
+                .get("updates")
+                .and_then(serde_json::Value::as_array)
                 .context("CRM bulk update requires an updates array")?;
             let mut results = Vec::with_capacity(updates.len());
             let mut updated = 0usize;
             let mut failed = 0usize;
             for item in updates {
-                let id = item.get("user_id").and_then(serde_json::Value::as_str).unwrap_or_default();
+                let id = item
+                    .get("user_id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default();
                 let mut errors = Vec::new();
                 if let Some(body) = item.get("user_update").filter(|body| body.is_object()) {
-                    if let Err(error) = crm_app::crm::gui_fetcher::update_crm_user(shared.clone(), &client, id, body).await {
+                    if let Err(error) = crm_app::crm::gui_fetcher::update_crm_user(
+                        shared.clone(),
+                        &client,
+                        id,
+                        body,
+                    )
+                    .await
+                    {
                         errors.push(format!("user: {error:#}"));
                     }
                 }
                 if let (Some(profile_id), Some(body)) = (
-                    item.get("agent_profile_id").and_then(serde_json::Value::as_str),
-                    item.get("agent_profile_update").filter(|body| body.is_object()),
+                    item.get("agent_profile_id")
+                        .and_then(serde_json::Value::as_str),
+                    item.get("agent_profile_update")
+                        .filter(|body| body.is_object()),
                 ) {
-                    if let Err(error) = crm_app::crm::gui_fetcher::update_crm_agent_profile(shared.clone(), &client, profile_id, body).await {
+                    if let Err(error) = crm_app::crm::gui_fetcher::update_crm_agent_profile(
+                        shared.clone(),
+                        &client,
+                        profile_id,
+                        body,
+                    )
+                    .await
+                    {
                         errors.push(format!("agent_profile: {error:#}"));
                     }
                 }
                 let success = errors.is_empty();
-                if success { updated += 1; } else { failed += 1; }
+                if success {
+                    updated += 1;
+                } else {
+                    failed += 1;
+                }
                 results.push(serde_json::json!({
                     "user_id": id,
                     "success": success,
