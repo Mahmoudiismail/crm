@@ -640,3 +640,20 @@ test("Ticket and Calls bulk routes and selection controls are present in the Run
     assert.match(fetcher, /task\/call-log\/\{call_log_id\}/);
     assert.match(fetcher, /task\/events/);
 });
+
+
+test("Calls bulk dialog loads event names and outcomes from CRM.exe", async () => {
+    const { manager } = createManager();
+    manager.selectedCallIds = ["call-1"];
+    manager.loadJson = async (url) => {
+        assert.equal(url, "/api/crm/calls/event-options");
+        return {
+            event_names: [{ id: "consult_new_request", name: "Consult New Request" }],
+            outcomes: [{ id: "outcome-1", name: "Completed" }],
+        };
+    };
+    await manager.openBulkCallModal();
+    assert.equal(manager.bulkCallModal.eventName, "consult_new_request");
+    assert.equal(manager.bulkCallModal.outcomeId, "outcome-1");
+    assert.equal(manager.bulkCallModal.summary, "Ready to process 1 call(s).");
+});
