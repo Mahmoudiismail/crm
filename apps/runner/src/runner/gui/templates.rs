@@ -1421,6 +1421,7 @@ pub(crate) fn render_crm_manager_page() -> String {
     </div>
     <div x-show="!recordLoading[mainTab] && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
   </section>
+  </template>
 
     <div x-show="bulkTicketModal.open" x-cloak @click.self="if(!bulkTicketModal.running) bulkTicketModal.open=false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div class="max-h-[90vh] w-full max-w-xl overflow-auto rounded-lg bg-white p-5 shadow-xl">
