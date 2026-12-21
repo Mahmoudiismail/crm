@@ -270,6 +270,18 @@ impl ApiClient {
             body = %format_body(&settings_body, false),
             "YASWEB SETTINGS RESPONSE"
         );
+        log_yasweb_http_exchange(serde_json::json!({
+            "event": "http_exchange",
+            "request_id": settings_request_id,
+            "method": "GET",
+            "endpoint": "/configuration/app-settings.config.json",
+            "status": settings_status.as_u16(),
+            "duration_ms": settings_started.elapsed().as_millis(),
+            "request_body": null,
+            "response_body": serde_json::from_slice::<Value>(&settings_body).ok(),
+            "response_bytes": settings_body.len(),
+            "outcome": if settings_status.is_success() { "success" } else { "http_error" }
+        })).await;
         if !settings_status.is_success() {
             bail!(
                 "Yasweb app-settings request failed with HTTP {}",
@@ -542,6 +554,18 @@ impl ApiClient {
             body = %format_body(&key, false),
             "YASWEB PUBLIC KEY RESPONSE"
         );
+        log_yasweb_http_exchange(serde_json::json!({
+            "event": "http_exchange",
+            "request_id": request_id,
+            "method": "GET",
+            "endpoint": "/assets/security/public.key",
+            "status": status.as_u16(),
+            "duration_ms": started.elapsed().as_millis(),
+            "request_body": null,
+            "response_body": null,
+            "response_bytes": key.len(),
+            "outcome": if status.is_success() { "success" } else { "http_error" }
+        })).await;
         if !status.is_success() {
             bail!("Yasweb public-key request failed with HTTP {}", status);
         }
