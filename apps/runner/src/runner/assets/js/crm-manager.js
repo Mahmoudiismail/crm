@@ -23,8 +23,14 @@ window.crmManager = function () {
         ruleFilters: { branchIds: [], categoryId: "", typeId: "", subtypeId: "" },
         formSearch: "",
         formFilters: { branchId: "", status: "", enabled: "" },
-        userStatusFilter: "",
-        userAgentStatusFilter: "",
+        userStatusFilter: "active",
+        userAgentStatusFilter: "has_profile",
+        userRoleFilter: "",
+        userDesktopProfileFilter: "",
+        userSkillProfileFilter: "",
+        userContactCenterFilter: "",
+        tableSorts: { users: [], tickets: [], leads: [], calls: [], rules: [], forms: [], apilog: [] },
+        detailModal: { open: false, title: "", loading: false, data: null, error: "" },
         userTypeFilter: "",
         userAccessGroupFilter: "",
         userBranchFilter: "",
@@ -133,7 +139,7 @@ window.crmManager = function () {
             return ({
                 tickets: ["displayId", "subject", "statusName", "priorityName", "patientName", "branchName", "deptName", "typeName", "subTypeName", "categoryName", "teamName", "assignedUserName", "createdAt", "updatedAt"],
                 leads: ["displayId", "subject", "statusName", "priorityName", "contactName", "branchName", "svcTypeName", "svcSubTypeName", "formName", "campaignName", "teamName", "assignedUserName", "createdAt", "updatedAt"],
-                calls: ["callId", "queueStatus", "callStatusName", "callType", "eventType", "callerName", "phone", "branchName", "assignedUserName", "duration", "callDateFmt", "startTimeFmt"]
+                calls: ["callId", "queueStatus", "callStatusName", "callType", "eventType", "callerName", "phone", "branchName", "assignedUserName", "duration", "callDateFmt", "startTimeFmt", "endTimeFmt"]
             })[this.mainTab] || [];
         },
         recordFilterValue(record, field) {
@@ -160,7 +166,7 @@ window.crmManager = function () {
         get visibleRecords() {
             const query = this.recordFilter.trim().toLowerCase();
             const filters = this.localFilters[this.mainTab] || {};
-            return this.currentRecords.filter((record) => {
+            const filtered = this.currentRecords.filter((record) => {
                 if (query && !JSON.stringify(record).toLowerCase().includes(query)) return false;
                 for (const [key, value] of Object.entries(filters)) {
                     if (value === "" || value === null || value === undefined) continue;
@@ -171,6 +177,7 @@ window.crmManager = function () {
                 }
                 return true;
             });
+            return this.sortRows(filtered, this.mainTab);
         },
 
         recordFilterOptions(field) {
@@ -255,7 +262,7 @@ window.crmManager = function () {
         get visibleUsers() {
             const rows = this.activeTab === "crm" ? this.crmUsers : this.webexUsersWithAgentData;
             const query = (this.filters[this.activeTab] || "").trim().toLowerCase();
-            return rows.filter((user) => {
+            const filtered = rows.filter((user) => {
                 const matchesText = !query ||
                     [this.userName(user), this.userEmail(user), this.crmUserId(user), user.id, user.userId]
                         .some((value) => String(value || "").toLowerCase().includes(query));
@@ -299,8 +306,110 @@ window.crmManager = function () {
                     if (this.userUpdatedFrom && (!Number.isFinite(updated) || updated < Date.parse(this.userUpdatedFrom))) return false;
                     if (this.userUpdatedTo && (!Number.isFinite(updated) || updated > Date.parse(this.userUpdatedTo + "T23:59:59"))) return false;
                 }
+                if (this.activeTab === "webex") {
+                    const agent = user.wxccAgent || user;
+                    const agentProfile = agent.agentProfileId || agent.agent_profile_id || agent.agentProfile?.id || "";
+                    const skillProfile = agent.skillProfileId || agent.skill_profile_id || agent.skillProfile?.id || "";
+                    const isAgent = agent.agentCapabilitiesEnabled === true || agent.agent_capabilities_enabled === true;
+                    const isSupervisor = agent.supervisorCapabilitiesEnabled === true || agent.supervisor_capabilities_enabled === true;
+                    if (this.userRoleFilter === "agent" && !isAgent) return false;
+                    if (this.userRoleFilter === "supervisor" && !isSupervisor) return false;
+                    if (this.userDesktopProfileFilter && String(agentProfile) !== this.userDesktopProfileFilter) return false;
+                    if (this.userSkillProfileFilter && String(skillProfile) !== this.userSkillProfileFilter) return false;
+                    if (this.userContactCenterFilter && String(Boolean(user.contactCenterEnabled ?? agent.contactCenterEnabled)) !== this.userContactCenterFilter) return false;
+                }
                 return true;
             });
+            return this.sortRows(filtered, "users");
+        },
+
+
+        sortRows(rows, tab) {
+            const sorts = this.tableSorts[tab] || [];
+            if (!sorts.length) return rows;
+            return [...rows].sort((left, right) => {
+                for (const sort of sorts) {
+                    const value = (row) => tab === "users"
+                        ? (sort.field === "name" ? this.userName(row) : sort.field === "email" ? this.userEmail(row) : sort.field === "branch" ? this.crmBranchNames(row) : sort.field === "team" ? this.crmTeamNames(row) : sort.field === "status" ? (this.activeTab === "crm" ? this.crmUserStatus(row) : this.wxccAgentStatus(row)) : row?.[sort.field])
+                        : this.recordFilterValue(row, sort.field);
+                    const a = value(left), b = value(right);
+                    const an = Number(a), bn = Number(b);
+                    const cmp = a !== "" && b !== "" && Number.isFinite(an) && Number.isFinite(bn) ? an - bn : String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true, sensitivity: "base" });
+                    if (cmp) return sort.direction === "desc" ? -cmp : cmp;
+                }
+                return 0;
+            });
+        },
+
+        toggleSort(tab, field) {
+            const sorts = [...(this.tableSorts[tab] || [])];
+            const index = sorts.findIndex((item) => item.field === field);
+            if (index < 0) sorts.push({ field, direction: "asc" });
+            else if (sorts[index].direction === "asc") sorts[index] = { field, direction: "desc" };
+            else sorts.splice(index, 1);
+            this.tableSorts[tab] = sorts;
+        },
+
+        sortLabel(tab, field) {
+            const index = (this.tableSorts[tab] || []).findIndex((item) => item.field === field);
+            if (index < 0) return "";
+            return (index + 1) + (this.tableSorts[tab][index].direction === "asc" ? " ↑" : " ↓");
+        },
+
+        resetTableState(tab) {
+            this.tableSorts[tab] = [];
+            if (tab === "users") {
+                this.userStatusFilter = "";
+                this.userAgentStatusFilter = "";
+                this.userRoleFilter = "";
+                this.userDesktopProfileFilter = "";
+                this.userSkillProfileFilter = "";
+                this.userContactCenterFilter = "";
+                this.userBranchFilter = this.userTeamFilter = this.userSiteFilter = "";
+                this.userUpdatedFrom = this.userUpdatedTo = "";
+                this.filters[this.activeTab] = "";
+            } else if (["tickets", "leads", "calls"].includes(tab)) {
+                this.recordFilter = "";
+                this.localFilters[tab] = Object.fromEntries(Object.keys(this.localFilters[tab]).map((key) => [key, ""]));
+            }
+        },
+
+        exportRowsCsv(rows, filename) {
+            if (!rows?.length) return;
+            const keys = [...new Set(rows.flatMap((row) => Object.keys(row).filter((key) => key !== "raw")))];
+            const cell = (value) => '"' + (value == null ? "" : (typeof value === "object" ? JSON.stringify(value) : String(value))).replace(/"/g, '""') + '"';
+            const csv = [keys.map(cell).join(",")].concat(rows.map((row) => keys.map((key) => cell(row[key])).join(","))).join("\r\n");
+            const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+            URL.revokeObjectURL(url);
+        },
+
+        exportRecordsCsv() { this.exportRowsCsv(this.visibleRecords, this.mainTab + ".csv"); },
+
+        async openRecordDetails(record) {
+            this.detailModal = { open: true, title: "Call details", loading: false, data: record.raw || record, error: "" };
+        },
+
+        async openUserDetails(user) {
+            this.detailModal = { open: true, title: "User details", loading: true, data: null, error: "" };
+            try {
+                this.detailModal.data = this.activeTab === "crm" ? user : await this.loadJson("/api/wxcc/users/" + encodeURIComponent(user.wxccUserId || user.id || user.userId));
+            } catch (error) {
+                this.detailModal.error = error.message || "Could not load user details";
+            } finally { this.detailModal.loading = false; }
+        },
+
+        async deactivateCrmUser(user) {
+            const id = this.crmUserId(user);
+            if (!id || !window.confirm("Deactivate this CRM user?")) return;
+            this.operationBusy = true;
+            try {
+                await this.crmMutation("/api/crm/users/" + encodeURIComponent(id), "PUT", { active: false });
+                await this.loadTab("crm", true);
+            } catch (error) { this.error = error.message || "CRM user deactivation failed"; }
+            finally { this.operationBusy = false; }
         },
 
         loadedTabs: {},
@@ -453,17 +562,25 @@ window.crmManager = function () {
 
         normalizeCall(call, queueStatus) {
             const contact = call.contact || {};
+            const startTime = call.call_start_time || call.start_time || call.startTime || "";
+            const endTime = call.call_end_time || call.end_time || call.endTime || "";
+            const timestampsDiffer = Boolean(startTime && endTime && (
+                Number.isFinite(Date.parse(startTime)) && Number.isFinite(Date.parse(endTime))
+                    ? Date.parse(startTime) !== Date.parse(endTime)
+                    : String(startTime) !== String(endTime)
+            ));
             return {
                 raw: call, id: call.id, callId: call.call_id || "-",
-                queueStatus, callStatusName: call.status?.name || call.status__name || "-",
+                queueStatus, callStatusName: timestampsDiffer ? "Active" : (call.status?.name || call.status__name || "-"),
                 callType: String(call.call_type || "-").trim() || "-",
                 eventType: call.event_type || "-", callerName: this.fullName(contact) !== "-" ? this.fullName(contact) : this.fullName(call),
                 phone: this.fmtPhone({ phone: call.phone || contact.phone, country_code: call.country_code || contact.country_code }),
                 branchName: (typeof call.branch === "object" ? call.branch?.name : call.branch) || this.lookupName("branches", call.branch_id),
                 assignedUserName: this.fullName(call.assigned_user),
                 duration: call.call_duration || "00:00:00",
-                callDateFmt: call.call_date ? this.fmtDateOnly(call.call_date) : this.fmtDate(call.call_start_time),
-                startTimeFmt: this.fmtTimeOnly(call.call_start_time),
+                callDateFmt: call.call_date ? this.fmtDateOnly(call.call_date) : this.fmtDate(startTime),
+                startTimeFmt: this.fmtTimeOnly(startTime),
+                endTimeFmt: this.fmtTimeOnly(endTime),
             };
         },
 
@@ -797,15 +914,14 @@ window.crmManager = function () {
             return [...groups.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
         },
 
-        crmBranchTeam(entry) {
+        crmBranchNames(entry) {
             const profileUser = this.crmProfileUser(entry);
-            const branches = Array.isArray(profileUser.branch_mappings)
-                ? profileUser.branch_mappings.map((item) => item?.branch?.name || item?.branch_id).filter(Boolean)
-                : [];
-            const teams = Array.isArray(profileUser.teams)
-                ? profileUser.teams.map((item) => item?.team?.name || item?.team_id || item?.id).filter(Boolean)
-                : [];
-            return [...new Set([...branches, ...teams])].join(", ") || "—";
+            return [...new Set((profileUser.branch_mappings || []).map((item) => item?.branch?.name || this.lookupName("branches", item?.branch_id || item?.branch?.id)).filter(Boolean))].join(", ") || "—";
+        },
+
+        crmTeamNames(entry) {
+            const profileUser = this.crmProfileUser(entry);
+            return [...new Set((profileUser.teams || []).map((item) => item?.team?.name || this.lookupName("teams", item?.team_id || item?.team?.id)).filter(Boolean))].join(", ") || "—";
         },
 
         openCrmCreateUser() {
