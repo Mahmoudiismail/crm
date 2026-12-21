@@ -115,6 +115,7 @@ window.crmManager = function () {
             open: false, running: false, error: "", summary: "",
             applyUserStatus: false, userStatus: "active",
             applyAgentStatus: false, agentStatus: true,
+            removeCognito: false, syncEmailIdentity: false,
             applyAccessGroup: false, accessGroupId: "",
             applyBranches: false, branchMode: "replace", branchIds: [],
             applyTeams: false, teamMode: "replace", teamIds: []
@@ -921,6 +922,7 @@ window.crmManager = function () {
                 summary: this.selectedUserIds.length + " CRM users selected.",
                 applyUserStatus: false, userStatus: "active",
                 applyAgentStatus: false, agentStatus: true,
+                removeCognito: false, syncEmailIdentity: false,
                 applyAccessGroup: false, accessGroupId: "",
                 applyBranches: false, branchMode: "replace", branchIds: [],
                 applyTeams: false, teamMode: "replace", teamIds: []
@@ -929,7 +931,7 @@ window.crmManager = function () {
 
         async applyCrmBulkUpdate() {
             const modal = this.crmBulkModal;
-            if (!modal.applyUserStatus && !modal.applyAgentStatus && !modal.applyAccessGroup && !modal.applyBranches && !modal.applyTeams) {
+            if (!modal.applyUserStatus && !modal.applyAgentStatus && !modal.removeCognito && !modal.syncEmailIdentity && !modal.applyAccessGroup && !modal.applyBranches && !modal.applyTeams) {
                 modal.error = "Select at least one field to update.";
                 return;
             }
@@ -979,13 +981,19 @@ window.crmManager = function () {
                     if (modal.applyUserStatus) {
                         await this.crmMutation("/api/crm/users/" + encodeURIComponent(user.id), "PUT", { active: modal.userStatus });
                     }
-                    if (modal.applyAgentStatus && profile.id) {
+                    if (modal.removeCognito) {
+                        await this.crmMutation("/api/crm/users/" + encodeURIComponent(user.id), "PUT", {
+                            cognito_username: null,
+                            cognito_password: null
+                        });
+                    }
+                    if ((modal.applyAgentStatus || modal.syncEmailIdentity) && profile.id) {
                         await this.crmMutation("/api/crm/agent-profiles/" + encodeURIComponent(profile.id), "POST", {
                             user_id: user.id,
-                            agent_id: profile.agent_id || email || null,
+                            agent_id: modal.syncEmailIdentity ? (email || null) : (profile.agent_id || email || null),
                             priline_number: profile.priline_number || null,
                             branch_id: profile.branch_id || this.crmBranchIds(entry)[0] || null,
-                            active: Boolean(modal.agentStatus),
+                            active: modal.applyAgentStatus ? Boolean(modal.agentStatus) : Boolean(profile.active),
                             role: profile.role || "agent"
                         });
                     }
