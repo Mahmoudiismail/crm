@@ -170,9 +170,13 @@ window.crmManager = function () {
                 if (query && !JSON.stringify(record).toLowerCase().includes(query)) return false;
                 for (const [key, value] of Object.entries(filters)) {
                     if (value === "" || value === null || value === undefined) continue;
-                    if (key === "minDuration" && Number(this.recordFilterValue(record, "duration")) < Number(value)) return false;
-                    if (key === "maxDuration" && Number(this.recordFilterValue(record, "duration")) > Number(value)) return false;
-                    if (key === "minDuration" || key === "maxDuration") continue;
+                    if (key === "minDuration" || key === "maxDuration") {
+                        const duration = Number(this.recordFilterValue(record, "duration"));
+                        if (!Number.isFinite(duration)) return false;
+                        if (key === "minDuration" && duration < Number(value)) return false;
+                        if (key === "maxDuration" && duration > Number(value)) return false;
+                        continue;
+                    }
                     if (String(this.recordFilterValue(record, key)) !== String(value)) return false;
                 }
                 return true;
@@ -452,10 +456,7 @@ window.crmManager = function () {
                     priline_number: profile.priline_number || null,
                     branch_id: profile.branch_id || this.crmBranchIds(user)[0] || null,
                     active: true,
-                    role: profile.role || "agent",
-                    team_id: this.crmTeamIds(user),
-                    teams: profileUser.teams || [],
-                    branch_mappings: profileUser.branch_mappings || []
+                    role: profile.role || "agent"
                 });
                 await this.loadTab("crm", true);
             } catch (error) { this.error = error.message || "Could not set CRM agent online"; }
