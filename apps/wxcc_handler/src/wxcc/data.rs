@@ -1263,11 +1263,7 @@ fn apply_wxcc_user_update(user: &mut Value, payload: &Value) -> Result<()> {
     }
 
     if let Some(value) = payload.get("active") {
-        user["active"] = Value::Bool(
-            value
-                .as_bool()
-                .context("active must be a boolean")?,
-        );
+        user["active"] = Value::Bool(value.as_bool().context("active must be a boolean")?);
     }
 
     for (source, target) in [
