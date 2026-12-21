@@ -521,3 +521,20 @@ test("Calls Duration Range applies both bounds and excludes records without dura
         ["inside"],
     );
 });
+
+
+test("CRM Deactivate uses the existing inactive status value", async () => {
+    const { manager } = createManager();
+    const user = { user: { id: "crm-user-deactivate" }, agent_profile: null };
+    let captured;
+    manager.crmMutation = async (path, method, payload) => { captured = { path, method, payload }; return {}; };
+    manager.loadTab = async () => {};
+    const originalConfirm = global.window.confirm;
+    global.window.confirm = () => true;
+    try { await manager.deactivateCrmUser(user); }
+    finally { global.window.confirm = originalConfirm; }
+    assert.equal(captured.path, "/api/crm/users/crm-user-deactivate");
+    assert.equal(captured.method, "PUT");
+    assert.equal(captured.payload.active, "inactive");
+    assert.equal(manager.operationBusy, false);
+});
