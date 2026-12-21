@@ -149,7 +149,10 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
         | "crm-assignment-rule-update"
         | "crm-facebook-forms-list"
         | "crm-facebook-form-toggle"
-        | "crm-facebook-form-branch" => {
+        | "crm-facebook-form-branch"
+        | "crm-user-create"
+        | "crm-user-update"
+        | "crm-agent-profile-update" => {
             match fetch_crm_auxiliary_operation(
                 config_arg,
                 request.operation.as_str(),
@@ -412,6 +415,21 @@ async fn fetch_crm_auxiliary_operation(
                 branch,
             )
             .await?
+        }
+        "crm-user-create" => {
+            crm_app::crm::gui_fetcher::create_crm_user(shared.clone(), &client, payload).await?
+        }
+        "crm-user-update" => {
+            let id = payload.get("id").and_then(serde_json::Value::as_str)
+                .context("CRM user ID is required")?;
+            let body = payload.get("body").context("CRM user update body is required")?;
+            crm_app::crm::gui_fetcher::update_crm_user(shared.clone(), &client, id, body).await?
+        }
+        "crm-agent-profile-update" => {
+            let id = payload.get("id").and_then(serde_json::Value::as_str)
+                .context("CRM agent profile ID is required")?;
+            let body = payload.get("body").context("CRM agent profile body is required")?;
+            crm_app::crm::gui_fetcher::update_crm_agent_profile(shared.clone(), &client, id, body).await?
         }
         _ => anyhow::bail!("Unsupported CRM Manager operation"),
     };
