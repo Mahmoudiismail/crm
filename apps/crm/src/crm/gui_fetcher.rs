@@ -57,6 +57,38 @@ async fn write_crm_api_log(
 
 const TICKET_PAGE_SIZE: usize = 1000;
 const LEAD_PAGE_SIZE: usize = 1000;
+async fn write_crm_api_payload_log(
+    method: &str,
+    url: &str,
+    status: Option<u16>,
+    duration_ms: u128,
+    request_body: Option<Value>,
+    response_body: Option<Value>,
+    outcome: &str,
+    error: Option<String>,
+) {
+    let endpoint = reqwest::Url::parse(url)
+        .map(|parsed| parsed.path().to_string())
+        .unwrap_or_else(|_| "/".to_string());
+    let event = serde_json::json!({
+        "event": "http_exchange",
+        "method": method,
+        "endpoint": endpoint,
+        "status": status,
+        "duration_ms": duration_ms,
+        "outcome": outcome,
+        "request_body": request_body,
+        "response_body": response_body,
+        "error": error
+    });
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("crm", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "CRM API diagnostics task failed"))
+    .and_then(|result| result.map_err(|error| tracing::error!(%error, "CRM API diagnostics write failed")));
+}
+
 const USER_PAGE_SIZE: usize = 500;
 const MAX_PAGES: usize = 10_000;
 const FOLLOW_UP_STATUS_ID: &str = "f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0";
@@ -745,8 +777,19 @@ async fn send_gui_json(
             .text()
             .await
             .context("Failed to read CRM GUI API response")?;
-        let parsed =
-            serde_json::from_str::<Value>(&body).context("CRM GUI API returned invalid JSON")?;
+        let response_payload = serde_json::from_str::<Value>(&body).ok();
+        write_crm_api_payload_log(
+            method.as_str(),
+            &url,
+            Some(status.as_u16()),
+            started.elapsed().as_millis(),
+            payload.cloned(),
+            response_payload.clone(),
+            if status.is_success() { "success" } else { "http_error" },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        )
+        .await;
+        let parsed = response_payload.context("CRM GUI API returned invalid JSON")?;
         write_crm_api_log(
             method.as_str(),
             &url,
@@ -1476,9 +1519,22 @@ async fn fetch_all_pages(
         }
 
         let status = response.status();
+        let request_started = Instant::now();
         let body = response.text().await.with_context(|| {
             format!("Failed to read {} response at offset {}", endpoint, offset)
         })?;
+        let response_payload = serde_json::from_str::<Value>(&body).ok();
+        write_crm_api_payload_log(
+            "GET",
+            &url,
+            Some(status.as_u16()),
+            request_started.elapsed().as_millis(),
+            Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
+            response_payload.clone(),
+            if status.is_success() { "success" } else { "http_error" },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        )
+        .await;
         debug!(
             "GUI API {} offset={} limit={} status={} response_bytes={}",
             endpoint,
