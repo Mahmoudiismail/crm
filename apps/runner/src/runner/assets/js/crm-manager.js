@@ -360,8 +360,10 @@ window.crmManager = function () {
         resetTableState(tab) {
             this.tableSorts[tab] = [];
             if (tab === "users") {
-                this.userStatusFilter = "";
-                this.userAgentStatusFilter = "";
+                this.userStatusFilter = "active";
+                this.userAgentStatusFilter = this.activeTab === "crm" ? "has_profile" : "";
+                this.userTypeFilter = "";
+                this.userAccessGroupFilter = "";
                 this.userRoleFilter = "";
                 this.userDesktopProfileFilter = "";
                 this.userSkillProfileFilter = "";
@@ -378,6 +380,7 @@ window.crmManager = function () {
                     calls: { from_date: this.currentMonthStart(), to_date: "", branch_ids: [], statuses: ["open"] }
                 };
                 this.recordFilters[tab] = defaults[tab];
+                void this.reloadRecords(tab);
             }
         },
 
@@ -926,7 +929,10 @@ window.crmManager = function () {
 
         crmBranchNames(entry) {
             const profileUser = this.crmProfileUser(entry);
-            return [...new Set((profileUser.branch_mappings || []).map((item) => item?.branch?.name || this.lookupName("branches", item?.branch_id || item?.branch?.id)).filter(Boolean))].join(", ") || "—";
+            const names = (profileUser.branch_mappings || []).map((item) => item?.branch?.name || this.lookupName("branches", item?.branch_id || item?.branch?.id)).filter(Boolean);
+            const profileBranchId = entry?.agent_profile?.branch_id;
+            if (profileBranchId) names.push(this.lookupName("branches", profileBranchId));
+            return [...new Set(names)].join(", ") || "—";
         },
 
         crmTeamNames(entry) {
