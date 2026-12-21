@@ -71,20 +71,22 @@ pub async fn download_csv(
     {
         Ok(r) => r,
         Err(e) => {
+            let safe_error = e.without_url();
+            let safe_message = safe_error.to_string();
             log_crm_download_exchange(
                 url,
                 None,
                 request_started,
                 0,
                 "transport_error",
-                Some(e.without_url().to_string()),
+                Some(safe_message),
             )
             .await;
             let _ = tokio::fs::remove_file(&temp_dest_path).await;
             anyhow::bail!(
                 "Failed to GET CSV for report {}: {}",
                 report_key,
-                e.without_url()
+                safe_error
             );
         }
     };
