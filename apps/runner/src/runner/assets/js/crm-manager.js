@@ -189,7 +189,7 @@ window.crmManager = function () {
             const query = (this.filters[this.activeTab] || "").trim().toLowerCase();
             return rows.filter((user) => {
                 const matchesText = !query ||
-                    [this.userName(user), this.userEmail(user), user.id, user.userId]
+                    [this.userName(user), this.userEmail(user), this.crmUserId(user), user.id, user.userId]
                         .some((value) => String(value || "").toLowerCase().includes(query));
                 if (!matchesText) return false;
                 if (this.userStatusFilter) {
@@ -611,6 +611,10 @@ window.crmManager = function () {
             return entry?.user && typeof entry.user === "object" ? entry.user : (entry || {});
         },
 
+        crmUserId(entry) {
+            return this.crmUserRecord(entry).id || entry?.id || entry?.userId || "";
+        },
+
         crmProfileUser(entry) {
             return entry?.agent_profile?.user && typeof entry.agent_profile.user === "object"
                 ? entry.agent_profile.user
@@ -727,6 +731,7 @@ window.crmManager = function () {
                 agentProfileId: profile.id || "",
                 originalAccessGroupId: this.crmAccessGroupId(entry),
                 form: {
+                    id: user.id || "",
                     first_name: user.first_name || "",
                     last_name: user.last_name || "",
                     email: user.email || user.ad_username || "",
@@ -1084,7 +1089,7 @@ window.crmManager = function () {
 
 
         toggleAllVisible(checked) {
-            const ids = this.visibleUsers.map((user) => user.id || user.userId).filter(Boolean);
+            const ids = this.visibleUsers.map((user) => this.activeTab === "crm" ? this.crmUserId(user) : (user.id || user.userId)).filter(Boolean);
             if (checked) {
                 this.selectedUserIds = Array.from(new Set([...this.selectedUserIds, ...ids]));
             } else {
