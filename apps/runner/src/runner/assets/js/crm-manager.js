@@ -97,7 +97,7 @@ window.crmManager = function () {
         licenseOpen: false,
         wxccEditOpen: false,
         wxccEditLoading: false,
-        wxccEditForm: { user_id: "", site_id: "", team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "", contact_center_enabled: false, agent_capabilities_enabled: false, supervisor_capabilities_enabled: false },
+        wxccEditForm: { user_id: "", site_id: "", team_ids: [], original_team_ids: [], skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "", contact_center_enabled: false, agent_capabilities_enabled: false, supervisor_capabilities_enabled: false },
         licenseUserEmail: "",
         selectedLicenseIds: [],
         licenseResultText: "",
@@ -1473,7 +1473,8 @@ window.crmManager = function () {
                 this.wxccEditForm = {
                     user_id: detail.id || user.wxccUserId || user.id || user.userId || "",
                     site_id: detail.siteId || "",
-                    team_ids: Array.isArray(detail.teamIds) ? detail.teamIds : [],
+                    team_ids: Array.isArray(detail.teamIds) ? [...detail.teamIds] : [],
+                    original_team_ids: Array.isArray(detail.teamIds) ? [...detail.teamIds] : [],
                     skill_profile_id: detail.skillProfileId || "",
                     agent_profile_id: detail.agentProfileId || "",
                     multimedia_profile_id: detail.multimediaProfileId || "",
@@ -1489,17 +1490,38 @@ window.crmManager = function () {
         },
 
         async saveWxccUser() {
-            this.operationBusy = true;
             this.operationError = "";
             const payload = { user_id: this.wxccEditForm.user_id };
+            const teamIds = Array.isArray(this.wxccEditForm.team_ids) ? this.wxccEditForm.team_ids : [];
+            const originalTeamIds = Array.isArray(this.wxccEditForm.original_team_ids) ? this.wxccEditForm.original_team_ids : [];
+            const normalizeIds = (ids) => ids.map((id) => String(id)).sort();
+            if (JSON.stringify(normalizeIds(teamIds)) !== JSON.stringify(normalizeIds(originalTeamIds))) {
+                payload.team_ids = teamIds;
+            }
             for (const key of ["site_id", "skill_profile_id", "agent_profile_id", "multimedia_profile_id"]) {
                 const value = String(this.wxccEditForm[key] || "").trim();
                 if (value) payload[key] = value;
             }
-            payload.team_ids = Array.isArray(this.wxccEditForm.team_ids) ? this.wxccEditForm.team_ids : [];
             payload.contact_center_enabled = Boolean(this.wxccEditForm.contact_center_enabled);
             payload.agent_capabilities_enabled = Boolean(this.wxccEditForm.agent_capabilities_enabled);
             payload.supervisor_capabilities_enabled = Boolean(this.wxccEditForm.supervisor_capabilities_enabled);
+
+            if (payload.agent_capabilities_enabled) {
+                if (!String(this.wxccEditForm.site_id || "").trim()) {
+                    this.operationError = "Select a Site before enabling Agent Capabilities.";
+                    return;
+                }
+                if (!teamIds.length || teamIds.some((id) => !String(id || "").trim())) {
+                    this.operationError = "Select at least one Team before enabling Agent Capabilities.";
+                    return;
+                }
+                if (!String(this.wxccEditForm.agent_profile_id || "").trim()) {
+                    this.operationError = "Select an Agent Profile before enabling Agent Capabilities.";
+                    return;
+                }
+            }
+
+            this.operationBusy = true;
             try {
                 await this.sendMutation("/api/wxcc/users/update", payload);
                 await this.refresh();
