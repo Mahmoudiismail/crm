@@ -33,6 +33,8 @@ window.crmManager = function () {
         userUpdatedFrom: "",
         userUpdatedTo: "",
         apiLogFilter: "",
+        apiLogMethodFilter: "",
+        apiLogOnlyErrors: false,
         activeTab: "crm",
         loading: false,
         error: "",
@@ -227,8 +229,14 @@ window.crmManager = function () {
 
         get filteredApiLogText() {
             const query = this.apiLogFilter.trim().toLowerCase();
-            if (!query) return this.apiLogText;
-            return this.apiLogText.split("\\n").filter((line) => line.toLowerCase().includes(query)).join("\\n");
+            return this.apiLogText.split("\\n").filter((line) => {
+                if (query && !line.toLowerCase().includes(query)) return false;
+                let event;
+                try { event = JSON.parse(line); } catch (_) { return !this.apiLogMethodFilter && !this.apiLogOnlyErrors; }
+                if (this.apiLogMethodFilter && String(event.method || "").toUpperCase() !== this.apiLogMethodFilter) return false;
+                if (this.apiLogOnlyErrors && !(Number(event.status) >= 400 || (event.outcome && !["success", "ok"].includes(String(event.outcome).toLowerCase())))) return false;
+                return true;
+            }).join("\\n");
         },
 
         get visibleUsers() {
