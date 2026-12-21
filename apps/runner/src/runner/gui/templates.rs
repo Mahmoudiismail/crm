@@ -1539,6 +1539,8 @@ pub(crate) fn render_crm_manager_page() -> String {
           <select x-model="crmBulkModal.userStatus" :disabled="!crmBulkModal.applyUserStatus" class="w-full rounded border px-2 py-2 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyAgentStatus"> Update agent profile status</label>
           <select x-model="crmBulkModal.agentStatus" :disabled="!crmBulkModal.applyAgentStatus" class="w-full rounded border px-2 py-2 text-sm"><option :value="true">Active / Online</option><option :value="false">Inactive / Offline</option></select>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.removeCognito"> Remove Cognito username/password</label>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.syncEmailIdentity"> Sync agent identity with CRM email</label>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyAccessGroup"> Change CRM access group</label>
           <select x-model="crmBulkModal.accessGroupId" :disabled="!crmBulkModal.applyAccessGroup" class="w-full rounded border px-2 py-2 text-sm"><option value="">Select access group</option><template x-for="group in crmAccessGroups" :key="group.id"><option :value="group.id" x-text="group.name"></option></template></select>
         </div>
