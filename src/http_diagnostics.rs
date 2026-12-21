@@ -67,7 +67,7 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
 }
 
 fn sensitive_key(key: &str) -> bool {
-    let normalized = key.to_ascii_lowercase().replace('-', "").replace('_', "");
+    let normalized = key.to_ascii_lowercase().replace(['-', '_'], "");
     if normalized == "code" || normalized == "oauthcode" {
         return true;
     }
