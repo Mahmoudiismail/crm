@@ -2870,6 +2870,7 @@ mod wxcc_user_update_tests {
             "siteId": "old-site",
             "teamIds": ["old-team"],
             "agentCapabilitiesEnabled": true,
+            "agentProfileId": "profile-1",
             "customField": "keep-me"
         });
         let payload = serde_json::json!({
@@ -2969,7 +2970,10 @@ mod wxcc_user_update_tests {
             "active": true,
             "contactCenterEnabled": true,
             "agentCapabilitiesEnabled": true,
-            "supervisorCapabilitiesEnabled": false
+            "supervisorCapabilitiesEnabled": false,
+            "siteId": "site-1",
+            "teamIds": ["team-1"],
+            "agentProfileId": "profile-1"
         });
         let payload = serde_json::json!({
             "user_id": "user-1",
