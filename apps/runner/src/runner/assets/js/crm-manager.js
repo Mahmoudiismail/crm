@@ -877,7 +877,7 @@ window.crmManager = function () {
                 modal.error = "First name, last name, email and phone are required.";
                 return;
             }
-            if (!form.accessGroupId) {
+            if (modal.mode === "create" && !form.accessGroupId) {
                 modal.error = "Select a CRM access group.";
                 return;
             }
