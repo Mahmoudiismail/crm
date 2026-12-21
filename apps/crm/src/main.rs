@@ -153,7 +153,9 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
         | "crm-user-create"
         | "crm-user-update"
         | "crm-agent-profile-update"
-        | "crm-users-bulk-update" => {
+        | "crm-users-bulk-update"
+        | "crm-bulk-ticket-update"
+        | "crm-bulk-call-update" => {
             match fetch_crm_auxiliary_operation(
                 config_arg,
                 request.operation.as_str(),
@@ -497,6 +499,12 @@ async fn fetch_crm_auxiliary_operation(
                 }));
             }
             serde_json::json!({"updated": updated, "failed": failed, "results": results})
+        }
+        "crm-bulk-ticket-update" => {
+            crm_app::crm::gui_fetcher::bulk_update_crm_tickets(shared.clone(), &client, payload).await?
+        }
+        "crm-bulk-call-update" => {
+            crm_app::crm::gui_fetcher::bulk_update_crm_calls(shared.clone(), &client, payload).await?
         }
         _ => anyhow::bail!("Unsupported CRM Manager operation"),
     };
