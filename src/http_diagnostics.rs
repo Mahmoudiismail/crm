@@ -144,7 +144,7 @@ fn redact_value(value: &mut Value) {
     match value {
         Value::Object(object) => {
             let user_like = object.keys().any(|key| {
-                let normalized = key.to_ascii_lowercase().replace('-', "").replace('_', "");
+                let normalized = key.to_ascii_lowercase().replace(['-', '_'], "");
                 [
                     "email",
                     "phone",
