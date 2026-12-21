@@ -376,3 +376,20 @@ test("CRM user payload matches the stable V6 create contract", () => {
     assert.equal(payload.agent_profile.priline_number, "1001");
     assert.equal(payload.cognito_password, "test-password");
 });
+
+
+test("CRM user and agent profile statuses are visible and filterable", () => {
+    const { manager } = createManager();
+    manager.activeTab = "crm";
+    manager.crmUsers = [{
+        user: { id: "crm-user-9", first_name: "Disabled", last_name: "Agent", active: false, type: "user" },
+        agent_profile: { id: "agent-profile-9", active: true, user: { teams: [], branch_mappings: [] } },
+    }];
+    assert.equal(manager.crmUserStatus(manager.crmUsers[0]), "Disabled");
+    assert.equal(manager.crmAgentStatus(manager.crmUsers[0]), "Active");
+    manager.userStatusFilter = "disabled";
+    manager.userAgentStatusFilter = "agent_active";
+    assert.equal(manager.visibleUsers.length, 1);
+    manager.userAgentStatusFilter = "agent_inactive";
+    assert.equal(manager.visibleUsers.length, 0);
+});
