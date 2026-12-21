@@ -916,7 +916,7 @@ window.crmManager = function () {
                     if (form.also_create_agent && modal.agentProfileId) {
                         const profile = current?.agent_profile || {};
                         await this.crmMutation("/api/crm/agent-profiles/" + encodeURIComponent(modal.agentProfileId), "POST", {
-                            user_id: form.id,
+                            user_id: profile.user_id || form.id,
                             agent_id: form.email.trim() || null,
                             priline_number: form.priline.trim() || null,
                             branch_id: profile.branch_id || form.branchIds[0] || null,
@@ -1008,7 +1008,7 @@ window.crmManager = function () {
                     }
                     if ((modal.applyAgentStatus || modal.syncEmailIdentity) && profile.id) {
                         await this.crmMutation("/api/crm/agent-profiles/" + encodeURIComponent(profile.id), "POST", {
-                            user_id: user.id,
+                            user_id: profile.user_id || user.id,
                             agent_id: modal.syncEmailIdentity ? (email || null) : (profile.agent_id || email || null),
                             priline_number: profile.priline_number || null,
                             branch_id: profile.branch_id || this.crmBranchIds(entry)[0] || null,
