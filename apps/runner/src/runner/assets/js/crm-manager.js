@@ -437,6 +437,31 @@ window.crmManager = function () {
             finally { this.operationBusy = false; }
         },
 
+        async setCrmAgentOnline(user) {
+            const profile = user?.agent_profile;
+            const profileId = profile?.id;
+            if (!profileId || !window.confirm("Set this CRM agent online?")) return;
+            this.operationBusy = true;
+            this.error = "";
+            try {
+                const record = this.crmUserRecord(user);
+                const profileUser = this.crmProfileUser(user);
+                await this.crmMutation("/api/crm/agent-profiles/" + encodeURIComponent(profileId), "POST", {
+                    user_id: profile.user_id || record.id || this.crmUserId(user),
+                    agent_id: profile.agent_id || record.email || null,
+                    priline_number: profile.priline_number || null,
+                    branch_id: profile.branch_id || this.crmBranchIds(user)[0] || null,
+                    active: true,
+                    role: profile.role || "agent",
+                    team_id: this.crmTeamIds(user),
+                    teams: profileUser.teams || [],
+                    branch_mappings: profileUser.branch_mappings || []
+                });
+                await this.loadTab("crm", true);
+            } catch (error) { this.error = error.message || "Could not set CRM agent online"; }
+            finally { this.operationBusy = false; }
+        },
+
         loadedTabs: {},
         currentMonthStart() {
             const now = new Date();
