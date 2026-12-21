@@ -1393,10 +1393,15 @@ pub(crate) fn render_crm_manager_page() -> String {
     </div>
     <div x-show="recordLoading[mainTab]" class="mt-4 text-sm text-gray-500">Loading CRM records…</div>
     <div x-show="error" x-text="error" role="alert" class="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+    <div class="mt-3 flex flex-wrap gap-2">
+      <button type="button" @click="exportRecordsCsv()" class="rounded border px-3 py-2 text-xs">Export CSV</button>
+      <button type="button" @click="resetTableState(mainTab)" class="rounded border px-3 py-2 text-xs">Reset Filters & Sort</button>
+      <button type="button" @click="reloadRecords(mainTab)" :disabled="recordLoading[mainTab]" class="rounded border px-3 py-2 text-xs disabled:opacity-50">Refresh</button>
+    </div>
     <div class="mt-4 overflow-x-auto" x-show="!recordLoading[mainTab] && visibleRecords.length">
       <table class="min-w-full divide-y divide-gray-200 text-xs">
-        <thead class="bg-gray-50 text-left uppercase tracking-wide text-gray-500"><tr><template x-for="column in recordColumns" :key="column"><th class="whitespace-nowrap px-3 py-3" x-text="column"></th></template></tr></thead>
-        <tbody class="divide-y divide-gray-100"><template x-for="(record,index) in visibleRecords" :key="record.id || record._id || index"><tr class="hover:bg-gray-50"><template x-for="column in recordColumns" :key="column"><td class="max-w-xs whitespace-nowrap px-3 py-2 text-gray-700" x-text="typeof record[column] === 'object' && record[column] !== null ? JSON.stringify(record[column]) : (record[column] ?? '')"></td></template></tr></template></tbody>
+        <thead class="bg-gray-50 text-left uppercase tracking-wide text-gray-500"><tr><template x-for="column in recordColumns" :key="column"><th class="whitespace-nowrap px-3 py-3"><button type="button" @click="toggleSort(mainTab,column)" x-text="column + ' ' + sortLabel(mainTab,column)"></button></th></template><th x-show="mainTab==='calls'" class="px-3 py-3">Actions</th></tr></thead>
+        <tbody class="divide-y divide-gray-100"><template x-for="(record,index) in visibleRecords" :key="record.id || record._id || index"><tr class="hover:bg-gray-50"><template x-for="column in recordColumns" :key="column"><td class="max-w-xs whitespace-nowrap px-3 py-2 text-gray-700" x-text="typeof record[column] === 'object' && record[column] !== null ? JSON.stringify(record[column]) : (record[column] ?? '')"></td></template><td x-show="mainTab==='calls'" class="px-3 py-2"><button type="button" @click="openRecordDetails(record)" class="text-blue-700 hover:underline">Details</button></td></tr></template></tbody>
       </table>
     </div>
     <div x-show="!recordLoading[mainTab] && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
@@ -1430,14 +1435,18 @@ pub(crate) fn render_crm_manager_page() -> String {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 class="font-semibold text-gray-900" x-text="tabTitle"></h3>
-        <p class="mt-1 text-xs text-amber-700" x-show="activeTab==='crm'">CRM user management is currently read-only. Create, edit, bulk update, activate and deactivate are hidden until a supported CRM API contract is verified; CRM reporting and user inventory remain available.</p>
+        <p class="mt-1 text-xs text-gray-500" x-show="activeTab==='crm'">Manage CRM users and agent profiles. All changes are sent through the authenticated CRM process.</p>
       </div>
       <div class="flex w-full max-w-xl flex-wrap gap-2"><input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"><button type="button" x-show="activeTab==='crm'" @click="openCrmCreateUser()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Create CRM User</button></div>
     </div>
-    <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+    <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-4">
       <label class="text-xs text-gray-600">User status<select x-model="userStatusFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All statuses</option><option value="active">Active</option><option value="disabled">Disabled</option></select></label>
       <label x-show="activeTab==='webex'" class="text-xs text-gray-600">Site<select x-model="userSiteFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All sites</option><template x-for="site in wxccSites" :key="site.id"><option :value="site.id" x-text="site.name || site.siteName || site.id"></option></template></select></label>
       <label x-show="activeTab==='webex'" class="text-xs text-gray-600">Team<select x-model="userTeamFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All teams</option><template x-for="team in wxccTeams" :key="team.id"><option :value="team.id" x-text="team.name || team.teamName || team.id"></option></template></select></label>
+      <label x-show="activeTab==='webex'" class="text-xs text-gray-600">Role<select x-model="userRoleFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All roles</option><option value="agent">Agent</option><option value="supervisor">Supervisor</option></select></label>
+      <label x-show="activeTab==='webex'" class="text-xs text-gray-600">Desktop / Agent profile<select x-model="userDesktopProfileFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All profiles</option><template x-for="profile in wxccAgentProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.profileName || profile.id"></option></template></select></label>
+      <label x-show="activeTab==='webex'" class="text-xs text-gray-600">Skill profile<select x-model="userSkillProfileFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All skill profiles</option><template x-for="profile in wxccSkillProfiles" :key="profile.id"><option :value="profile.id" x-text="profile.name || profile.profileName || profile.id"></option></template></select></label>
+      <label x-show="activeTab==='webex'" class="text-xs text-gray-600">Contact Center enabled<select x-model="userContactCenterFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All</option><option value="true">Enabled</option><option value="false">Disabled</option></select></label>
     </div>
     <div x-show="activeTab==='crm'" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-4">
       <label class="text-xs text-gray-600">Agent profile / status<select x-model="userAgentStatusFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All agent profiles</option><option value="has_profile">Has profile</option><option value="no_profile">No profile</option><option value="agent_active">Agent active</option><option value="agent_inactive">Agent inactive</option></select></label>
@@ -1445,8 +1454,7 @@ pub(crate) fn render_crm_manager_page() -> String {
       <label class="text-xs text-gray-600">CRM access group<select x-model="userAccessGroupFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All access groups</option><template x-for="group in crmAccessGroups" :key="group.id"><option :value="group.id" x-text="group.name"></option></template></select></label>
       <label class="text-xs text-gray-600">Branch<select x-model="userBranchFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All branches</option><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></label>
       <label class="text-xs text-gray-600">Team<select x-model="userTeamFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All teams</option><template x-for="team in masterMenus.teams" :key="team.id"><option :value="team.id" x-text="team.name"></option></template></select></label>
-      <label class="text-xs text-gray-600">Updated from<input type="date" x-model="userUpdatedFrom" class="mt-1 block w-full rounded border px-2 py-2 text-sm"></label>
-      <label class="text-xs text-gray-600">Updated to<input type="date" x-model="userUpdatedTo" class="mt-1 block w-full rounded border px-2 py-2 text-sm"></label>
+      <label class="text-xs text-gray-600">Updated date range<div class="mt-1 flex gap-1"><input aria-label="Updated from" type="date" x-model="userUpdatedFrom" class="min-w-0 w-1/2 rounded border px-2 py-2 text-sm"><input aria-label="Updated to" type="date" x-model="userUpdatedTo" class="min-w-0 w-1/2 rounded border px-2 py-2 text-sm"></div></label>
     </div>
 
     <div x-show="selectedUserIds.length > 0" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
@@ -1458,12 +1466,20 @@ pub(crate) fn render_crm_manager_page() -> String {
         <button type="button" @click="selectedUserIds=[]" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-xs">Clear Selection</button>
       </div>
     </div>
-    <div class="mt-4 overflow-x-auto">
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" @click="exportRowsCsv(visibleUsers, activeTab + '-users.csv')" class="rounded border px-3 py-2 text-xs">Export CSV</button>
+        <button type="button" @click="resetTableState('users')" class="rounded border px-3 py-2 text-xs">Reset Filters & Sort</button>
+        <button type="button" @click="loadTab(activeTab, true)" :disabled="loading" class="rounded border px-3 py-2 text-xs disabled:opacity-50">Refresh</button>
+      </div>
+      <span class="text-xs text-gray-500" x-text="visibleUsers.length + ' users'"></span>
+    </div>
+    <div class="mt-2 overflow-x-auto">
       <table class="min-w-full divide-y divide-gray-200 text-sm">
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
             <th class="px-3 py-3"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(activeTab==='crm' ? crmUserId(user) : (user.id || user.userId)))" aria-label="Select all visible users"></th>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">User Status</th><th class="px-3 py-3" x-show="activeTab==='crm'">Agent Profile</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">Actions</th>
+            <th class="px-3 py-3"><button type="button" @click="toggleSort('users','name')">Name <span x-text="sortLabel('users','name')"></span></button></th><th class="px-3 py-3"><button type="button" @click="toggleSort('users','email')">Email <span x-text="sortLabel('users','email')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'">User Status</th><th class="px-3 py-3" x-show="activeTab==='crm'">Agent Profile</th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','branch')">Branch <span x-text="sortLabel('users','branch')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','team')">Team <span x-text="sortLabel('users','team')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'">Created</th><th class="px-3 py-3" x-show="activeTab==='crm'">Updated</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
@@ -1474,14 +1490,16 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmUserStatus(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmAgentStatus(user)"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmBranchTeam(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmBranchNames(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmTeamNames(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="fmtDate(crmUserRecord(user).created_at)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="fmtDate(user.agent_profile?.updated_at || crmUserRecord(user).updated_at)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccAgentStatus(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccSiteTeam(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : '—')"></td>
               <td class="sticky right-0 whitespace-nowrap bg-white px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">
-                <template x-if="activeTab==='crm'"><button type="button" @click="openCrmEditUser(user)" class="text-emerald-700 hover:underline">Edit</button></template>
-                <template x-if="activeTab==='webex'"><span><button type="button" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
-                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button></span></template>
+                <template x-if="activeTab==='crm'"><span><button type="button" @click="openUserDetails(user)" class="mr-2 text-blue-700 hover:underline">Details</button><button type="button" @click="openCrmEditUser(user)" class="mr-2 text-emerald-700 hover:underline">Edit</button><button type="button" @click="deactivateCrmUser(user)" :disabled="operationBusy" class="text-red-700 hover:underline disabled:opacity-50">Deactivate</button></span></template>
+                <template x-if="activeTab==='webex'"><span><button type="button" @click="openUserDetails(user)" class="mr-2 text-blue-700 hover:underline">Details</button><button type="button" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Edit</button><button type="button" disabled title="WxCC user suspension is not exposed by the current handler API; Contact Center disable is a separate operation." class="mr-2 cursor-not-allowed text-gray-400">Suspend</button><button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button></span></template>
               </td>
             </tr>
           </template>
@@ -1496,6 +1514,15 @@ pub(crate) fn render_crm_manager_page() -> String {
 
 
 
+  </div>
+
+  <div x-cloak x-show="detailModal.open" x-transition.opacity class="fixed inset-0 z-[70] flex items-center justify-center bg-gray-900/60 p-4" @click.self="detailModal.open=false">
+    <section role="dialog" aria-modal="true" class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-lg bg-white p-5 shadow-xl">
+      <div class="flex items-center justify-between border-b pb-3"><h3 class="font-semibold" x-text="detailModal.title"></h3><button type="button" @click="detailModal.open=false" class="text-sm text-gray-500">Close</button></div>
+      <p x-show="detailModal.loading" class="py-4 text-sm text-gray-500">Loading details…</p>
+      <p x-show="detailModal.error" x-text="detailModal.error" class="py-3 text-sm text-red-700"></p>
+      <pre x-show="detailModal.data" class="mt-3 max-h-[65vh] overflow-auto rounded bg-gray-50 p-3 text-xs" x-text="JSON.stringify(detailModal.data, null, 2)"></pre>
+    </section>
   </div>
 
   <div x-cloak x-show="crmUserModal.open" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/60 p-4" @click.self="if(!crmUserModal.saving) crmUserModal.open=false">
