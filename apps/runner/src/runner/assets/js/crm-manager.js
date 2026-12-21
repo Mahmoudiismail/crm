@@ -900,7 +900,7 @@ window.crmManager = function () {
                             agent_id: form.email.trim() || null,
                             priline_number: form.priline.trim() || null,
                             branch_id: profile.branch_id || form.branchIds[0] || null,
-                            active: Boolean(profile.active ?? form.agentActive),
+                            active: Boolean(form.agentActive),
                             role: profile.role || form.agentRole || "agent"
                         });
                     }
