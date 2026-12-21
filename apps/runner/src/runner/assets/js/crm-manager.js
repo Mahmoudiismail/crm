@@ -90,6 +90,25 @@ window.crmManager = function () {
         bulkForm: { apply_first_name: false, first_name: "", apply_last_name: false, last_name: "", apply_display_name: false, display_name: "", apply_title: false, title: "", apply_site_id: false, site_id: "", apply_team_ids: false, team_ids: [], apply_skill_profile_id: false, skill_profile_id: "", apply_agent_profile_id: false, agent_profile_id: "", apply_multimedia_profile_id: false, multimedia_profile_id: "", apply_contact_center_enabled: false, contact_center_enabled: true, apply_agent_capabilities_enabled: false, agent_capabilities_enabled: true, apply_supervisor_capabilities_enabled: false, supervisor_capabilities_enabled: false },
         editForm: { user_id: "", first_name: "", last_name: "", display_name: "", title: "" },
         filters: { crm: "", webex: "", wxcc: "" },
+        crmUserModal: {
+            open: false, mode: "create", saving: false, error: "",
+            agentProfileId: "", originalAccessGroupId: "",
+            form: {
+                first_name: "", last_name: "", email: "", phone: "",
+                country_code: "+966", type: "user", accessGroupId: "",
+                branchIds: [], teamIds: [], cognito_username: "",
+                cognito_password: "", also_create_agent: true, priline: "",
+                agentActive: true, agentRole: "agent"
+            }
+        },
+        crmBulkModal: {
+            open: false, running: false, error: "", summary: "",
+            applyUserStatus: false, userStatus: "active",
+            applyAgentStatus: false, agentStatus: true,
+            applyAccessGroup: false, accessGroupId: "",
+            applyBranches: false, branchMode: "replace", branchIds: [],
+            applyTeams: false, teamMode: "replace", teamIds: []
+        },
 
         get tabTitle() {
             return {
@@ -632,6 +651,40 @@ window.crmManager = function () {
             return "";
         },
 
+        crmBranchIds(entry) {
+            const profileUser = this.crmProfileUser(entry);
+            const mappings = Array.isArray(profileUser.branch_mappings) ? profileUser.branch_mappings : [];
+            const ids = mappings.map((item) => item?.branch?.id || item?.branch_id).filter(Boolean);
+            const profileBranchId = entry?.agent_profile?.branch_id;
+            if (profileBranchId) ids.push(profileBranchId);
+            return [...new Set(ids)];
+        },
+
+        crmTeamIds(entry) {
+            const profileUser = this.crmProfileUser(entry);
+            const teams = Array.isArray(profileUser.teams) ? profileUser.teams : [];
+            return [...new Set(teams.map((item) => item?.team?.id || item?.team_id || item?.id).filter(Boolean))];
+        },
+
+        crmAccessGroupId(entry) {
+            const record = this.crmUserRecord(entry);
+            const access = Array.isArray(record.user_accesses) ? record.user_accesses[0] : null;
+            return access?.access_group?.id || access?.access_group_id || "";
+        },
+
+        get crmAccessGroups() {
+            const groups = new Map();
+            for (const entry of this.crmUsers || []) {
+                const accesses = this.crmUserRecord(entry).user_accesses;
+                if (!Array.isArray(accesses)) continue;
+                for (const access of accesses) {
+                    const id = access?.access_group?.id || access?.access_group_id;
+                    if (id) groups.set(id, access?.access_group?.name || id);
+                }
+            }
+            return [...groups.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+        },
+
         crmBranchTeam(entry) {
             const profileUser = this.crmProfileUser(entry);
             const branches = Array.isArray(profileUser.branch_mappings)
@@ -641,6 +694,228 @@ window.crmManager = function () {
                 ? profileUser.teams.map((item) => item?.team?.name || item?.team_id || item?.id).filter(Boolean)
                 : [];
             return [...new Set([...branches, ...teams])].join(", ") || "—";
+        },
+
+        openCrmCreateUser() {
+            this.crmUserModal = {
+                ...this.crmUserModal,
+                open: true,
+                mode: "create",
+                saving: false,
+                error: "",
+                agentProfileId: "",
+                originalAccessGroupId: "",
+                form: {
+                    first_name: "", last_name: "", email: "", phone: "",
+                    country_code: "+966", type: "user", accessGroupId: "",
+                    branchIds: [], teamIds: [], cognito_username: "",
+                    cognito_password: "", also_create_agent: true, priline: "",
+                    agentActive: true, agentRole: "agent"
+                }
+            };
+        },
+
+        openCrmEditUser(entry) {
+            const user = this.crmUserRecord(entry);
+            const profile = entry?.agent_profile || {};
+            this.crmUserModal = {
+                ...this.crmUserModal,
+                open: true,
+                mode: "edit",
+                saving: false,
+                error: "",
+                agentProfileId: profile.id || "",
+                originalAccessGroupId: this.crmAccessGroupId(entry),
+                form: {
+                    first_name: user.first_name || "",
+                    last_name: user.last_name || "",
+                    email: user.email || user.ad_username || "",
+                    phone: user.phone || "",
+                    country_code: user.country_code || "+966",
+                    type: user.type || "user",
+                    accessGroupId: this.crmAccessGroupId(entry),
+                    branchIds: this.crmBranchIds(entry),
+                    teamIds: this.crmTeamIds(entry),
+                    cognito_username: user.cognito_username || "",
+                    cognito_password: "",
+                    also_create_agent: Boolean(profile.id),
+                    priline: profile.priline_number || "",
+                    agentActive: Boolean(profile.active),
+                    agentRole: profile.role || "agent"
+                }
+            };
+        },
+
+        buildCrmUserPayload(form, includeAccessGroup = true) {
+            const email = String(form.email || "").trim();
+            const payload = {
+                first_name: String(form.first_name || "").trim(),
+                last_name: String(form.last_name || "").trim(),
+                phone: String(form.phone || "").trim(),
+                email,
+                branch_id: Array.isArray(form.branchIds) ? form.branchIds : [],
+                team_id: Array.isArray(form.teamIds) ? form.teamIds : [],
+                ad_username: email,
+                cognito_username: String(form.cognito_username || "").trim() || null,
+                also_create_agent: Boolean(form.also_create_agent),
+                country_code: String(form.country_code || "+966").trim() || "+966",
+                type: String(form.type || "user").trim() || "user",
+                agent_profile: {
+                    agent_id: form.also_create_agent ? email : null,
+                    priline_number: String(form.priline || "").trim() || null
+                }
+            };
+            if (includeAccessGroup && form.accessGroupId) payload.crm_access_group_id = form.accessGroupId;
+            const password = String(form.cognito_password || "").trim();
+            if (password) payload.cognito_password = password;
+            return payload;
+        },
+
+        async crmMutation(path, method, payload) {
+            const response = await fetch(path, {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: payload === undefined ? undefined : JSON.stringify(payload),
+                cache: "no-store"
+            });
+            const result = await response.json();
+            if (!response.ok || result.success !== true) {
+                throw new Error(result?.error?.message || result?.message || "CRM user operation failed");
+            }
+            return result.data || {};
+        },
+
+        async saveCrmUser() {
+            const modal = this.crmUserModal;
+            const form = modal.form;
+            if (!form.first_name.trim() || !form.last_name.trim() || !form.email.trim() || !form.phone.trim()) {
+                modal.error = "First name, last name, email and phone are required.";
+                return;
+            }
+            if (!form.accessGroupId) {
+                modal.error = "Select a CRM access group.";
+                return;
+            }
+            modal.saving = true;
+            modal.error = "";
+            try {
+                const payload = this.buildCrmUserPayload(
+                    form,
+                    modal.mode === "create" || form.accessGroupId !== modal.originalAccessGroupId
+                );
+                if (modal.mode === "create") {
+                    await this.crmMutation("/api/crm/users", "POST", payload);
+                } else {
+                    const current = this.crmUsers.find((entry) => this.crmUserRecord(entry).id === form.id);
+                    await this.crmMutation("/api/crm/users/" + encodeURIComponent(form.id), "PUT", payload);
+                    if (form.also_create_agent && modal.agentProfileId) {
+                        const profile = current?.agent_profile || {};
+                        await this.crmMutation("/api/crm/agent-profiles/" + encodeURIComponent(modal.agentProfileId), "POST", {
+                            user_id: form.id,
+                            agent_id: form.email.trim() || null,
+                            priline_number: form.priline.trim() || null,
+                            branch_id: profile.branch_id || form.branchIds[0] || null,
+                            active: Boolean(profile.active ?? form.agentActive),
+                            role: profile.role || form.agentRole || "agent"
+                        });
+                    }
+                }
+                modal.open = false;
+                await this.loadTab("crm", true);
+            } catch (error) {
+                modal.error = error.message || "CRM user save failed";
+            } finally {
+                modal.saving = false;
+            }
+        },
+
+        openCrmBulkUpdate() {
+            if (!this.selectedUserIds.length) return;
+            this.crmBulkModal = {
+                open: true, running: false, error: "",
+                summary: this.selectedUserIds.length + " CRM users selected.",
+                applyUserStatus: false, userStatus: "active",
+                applyAgentStatus: false, agentStatus: true,
+                applyAccessGroup: false, accessGroupId: "",
+                applyBranches: false, branchMode: "replace", branchIds: [],
+                applyTeams: false, teamMode: "replace", teamIds: []
+            };
+        },
+
+        async applyCrmBulkUpdate() {
+            const modal = this.crmBulkModal;
+            if (!modal.applyUserStatus && !modal.applyAgentStatus && !modal.applyAccessGroup && !modal.applyBranches && !modal.applyTeams) {
+                modal.error = "Select at least one field to update.";
+                return;
+            }
+            if (modal.applyAccessGroup && !modal.accessGroupId) {
+                modal.error = "Select a CRM access group.";
+                return;
+            }
+            const targets = this.crmUsers.filter((entry) => this.selectedUserIds.includes(this.crmUserRecord(entry).id));
+            modal.running = true;
+            modal.error = "";
+            let updated = 0;
+            let failed = 0;
+            for (const entry of targets) {
+                const user = this.crmUserRecord(entry);
+                const profile = entry.agent_profile || {};
+                const email = user.email || user.ad_username || "";
+                try {
+                    if (modal.applyAccessGroup || modal.applyBranches || modal.applyTeams) {
+                        const currentBranches = this.crmBranchIds(entry);
+                        const currentTeams = this.crmTeamIds(entry);
+                        const nextBranches = modal.applyBranches
+                            ? (modal.branchMode === "append" ? [...new Set([...currentBranches, ...modal.branchIds])] : modal.branchIds)
+                            : currentBranches;
+                        const nextTeams = modal.applyTeams
+                            ? (modal.teamMode === "append" ? [...new Set([...currentTeams, ...modal.teamIds])] : modal.teamIds)
+                            : currentTeams;
+                        const form = {
+                            first_name: user.first_name || "",
+                            last_name: user.last_name || "",
+                            email,
+                            phone: user.phone || "",
+                            country_code: user.country_code || "+966",
+                            type: user.type || "user",
+                            accessGroupId: modal.applyAccessGroup ? modal.accessGroupId : this.crmAccessGroupId(entry),
+                            branchIds: nextBranches,
+                            teamIds: nextTeams,
+                            cognito_username: user.cognito_username || "",
+                            also_create_agent: Boolean(profile.id),
+                            priline: profile.priline_number || ""
+                        };
+                        const payload = this.buildCrmUserPayload(
+                            form,
+                            modal.applyAccessGroup && modal.accessGroupId !== this.crmAccessGroupId(entry)
+                        );
+                        await this.crmMutation("/api/crm/users/" + encodeURIComponent(user.id), "PUT", payload);
+                    }
+                    if (modal.applyUserStatus) {
+                        await this.crmMutation("/api/crm/users/" + encodeURIComponent(user.id), "PUT", { active: modal.userStatus });
+                    }
+                    if (modal.applyAgentStatus && profile.id) {
+                        await this.crmMutation("/api/crm/agent-profiles/" + encodeURIComponent(profile.id), "POST", {
+                            user_id: user.id,
+                            agent_id: profile.agent_id || email || null,
+                            priline_number: profile.priline_number || null,
+                            branch_id: profile.branch_id || this.crmBranchIds(entry)[0] || null,
+                            active: Boolean(modal.agentStatus),
+                            role: profile.role || "agent"
+                        });
+                    }
+                    updated++;
+                } catch (error) {
+                    failed++;
+                    modal.error = "Last error (" + (user.email || user.id) + "): " + (error.message || "Update failed");
+                }
+                modal.summary = "Processed " + (updated + failed) + " of " + targets.length + " — Updated: " + updated + ", Failed: " + failed;
+            }
+            modal.running = false;
+            if (updated > 0) {
+                this.selectedUserIds = [];
+                await this.loadTab("crm", true);
+            }
         },
 
         wxccAgentStatus(user) {
