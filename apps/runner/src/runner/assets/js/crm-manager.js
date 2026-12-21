@@ -58,6 +58,8 @@ window.crmManager = function () {
         callRecords: [],
         selectedTicketIds: [],
         selectedCallIds: [],
+        eventNameOptions: [],
+        eventOutcomeOptions: [],
         bulkTicketModal: { open: false, running: false, batchSize: 100, clearAgentOnTeamChange: true, statusId: "", teamId: "", error: "", summary: "" },
         bulkCallModal: { open: false, running: false, linkContact: true, createIfMissingContact: false, firstName: "Refused", lastName: "Refused", genderId: "8bcb4464-c6c5-4bde-a5c9-e5c8b6541823", nationalityId: "989dfa4b-0c74-4d33-86c5-69e95b7fc835", createEvent: true, eventName: "consult_new_request", outcomeId: "f5740522-aecc-4913-a404-4fc37c9f7d23", error: "", summary: "" },
         recordFilter: "",
@@ -498,7 +500,7 @@ window.crmManager = function () {
             }
         },
 
-        openBulkCallModal() {
+        async openBulkCallModal() {
             if (!this.selectedCallIds.length) return;
             this.bulkCallModal = {
                 open: true, running: false, linkContact: true, createIfMissingContact: false,
@@ -507,8 +509,22 @@ window.crmManager = function () {
                 nationalityId: "989dfa4b-0c74-4d33-86c5-69e95b7fc835",
                 createEvent: true, eventName: "consult_new_request",
                 outcomeId: "f5740522-aecc-4913-a404-4fc37c9f7d23",
-                error: "", summary: "Ready to process " + this.selectedCallIds.length + " call(s)."
+                error: "", summary: "Loading event names & outcomes..."
             };
+            try {
+                const options = await this.loadJson("/api/crm/calls/event-options");
+                this.eventNameOptions = Array.isArray(options.event_names) ? options.event_names : [];
+                this.eventOutcomeOptions = Array.isArray(options.outcomes) ? options.outcomes : [];
+                if (!this.eventNameOptions.some((item) => item.id === this.bulkCallModal.eventName)) {
+                    this.bulkCallModal.eventName = this.eventNameOptions[0]?.id || "";
+                }
+                if (!this.eventOutcomeOptions.some((item) => item.id === this.bulkCallModal.outcomeId)) {
+                    this.bulkCallModal.outcomeId = this.eventOutcomeOptions[0]?.id || "";
+                }
+                this.bulkCallModal.summary = "Ready to process " + this.selectedCallIds.length + " call(s).";
+            } catch (error) {
+                this.bulkCallModal.error = error.message || "Could not load event names and outcomes.";
+            }
         },
 
         async submitBulkCallUpdate() {
