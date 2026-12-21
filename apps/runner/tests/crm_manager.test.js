@@ -347,8 +347,10 @@ test("CRM user edit form keeps the nested user ID and membership selections", ()
     manager.openCrmEditUser(entry);
     assert.equal(manager.crmUserModal.form.id, "crm-user-42");
     assert.equal(manager.crmUserModal.form.accessGroupId, "access-1");
-    assert.deepEqual(manager.crmUserModal.form.branchIds, ["branch-1"]);
-    assert.deepEqual(manager.crmUserModal.form.teamIds, ["team-1"]);
+    assert.equal(manager.crmUserModal.form.branchIds.length, 1);
+    assert.equal(manager.crmUserModal.form.branchIds[0], "branch-1");
+    assert.equal(manager.crmUserModal.form.teamIds.length, 1);
+    assert.equal(manager.crmUserModal.form.teamIds[0], "team-1");
 });
 
 test("CRM user payload matches the stable V6 create contract", () => {
