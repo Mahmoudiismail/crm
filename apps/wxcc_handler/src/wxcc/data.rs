@@ -11,6 +11,8 @@ const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 10_000;
 const MAX_RATE_LIMIT_RETRIES: usize = 5;
 
+// Keep the exchange fields explicit so request and response diagnostics remain auditable.
+#[allow(clippy::too_many_arguments)]
 async fn log_webex_http_exchange(
     method: &str,
     endpoint: &str,
@@ -123,6 +125,8 @@ impl ApiClient {
         ))
     }
 
+    // This wrapper mirrors the HTTP exchange fields passed to the shared diagnostics writer.
+    #[allow(clippy::too_many_arguments)]
     async fn log_exchange(
         &self,
         method: &str,
