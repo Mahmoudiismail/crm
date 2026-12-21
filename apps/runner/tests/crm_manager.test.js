@@ -80,6 +80,10 @@ test("Webex users view loads the organization directory and WxCC agent inventory
     assert.equal(manager.wxccUsers.length, 1);
     assert.equal(manager.webexUsers.length, 2);
     assert.equal(manager.visibleUsers.length, 2);
+    const disabledIdentity = manager.visibleUsers.find((user) => user.id === "webex-1");
+    assert.equal(manager.wxccAgentStatus(disabledIdentity), "Disabled");
+    assert.equal(manager.wxccSiteTeam(disabledIdentity), "Cairo");
+    assert.equal(disabledIdentity.wxccUserId, "agent-1");
     assert.equal(manager.wxccUsers[0].id, "agent-1");
 });
 
