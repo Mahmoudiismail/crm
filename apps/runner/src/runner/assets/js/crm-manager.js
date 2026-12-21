@@ -174,9 +174,11 @@ window.crmManager = function () {
                         .some((value) => String(value || "").toLowerCase().includes(query));
                 if (!matchesText) return false;
                 if (this.userStatusFilter) {
+                    const crmRecord = this.crmUserRecord(user);
                     const status = this.activeTab === "crm"
-                        ? String(this.crmUserRecord(user).active ?? "").toLowerCase()
+                        ? String(crmRecord.active ?? crmRecord.status ?? "").toLowerCase()
                         : this.wxccAgentStatus(user).toLowerCase();
+                    if (!status) return false;
                     const active = ["true", "active", "enabled", "1"].includes(status);
                     if (this.userStatusFilter === "active" && !active) return false;
                     if (this.userStatusFilter === "disabled" && active) return false;
