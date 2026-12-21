@@ -435,7 +435,7 @@ window.crmManager = function () {
             if (!id || !window.confirm("Deactivate this CRM user?")) return;
             this.operationBusy = true;
             try {
-                await this.crmMutation("/api/crm/users/" + encodeURIComponent(id), "PUT", { active: false });
+                await this.crmMutation("/api/crm/users/" + encodeURIComponent(id), "PUT", { active: "inactive" });
                 await this.loadTab("crm", true);
             } catch (error) { this.error = error.message || "CRM user deactivation failed"; }
             finally { this.operationBusy = false; }
