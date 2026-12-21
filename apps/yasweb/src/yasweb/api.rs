@@ -30,6 +30,15 @@ const AES_KEY: &[u8; 16] = b"+y.a.s.a.i.i+yar";
 const MAX_SAFE_EXCEL_INTEGER: u64 = 9_007_199_254_740_991;
 static API_REQUEST_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
+async fn log_yasweb_http_exchange(event: Value) {
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("yasweb", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "YASWEB API diagnostics task failed"))
+    .and_then(|result| result.map_err(|error| tracing::error!(%error, "YASWEB API diagnostics write failed")));
+}
+
 #[derive(Debug, Clone)]
 struct ApiEndpoints {
     portal: Url,
@@ -353,6 +362,9 @@ impl ApiClient {
             .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
             .to_string();
         let request_started = Instant::now();
+        let request_method = request.method().to_string();
+        let request_endpoint = request.url().path().to_string();
+        let request_payload_for_log = serde_json::from_str::<Value>(&request_body).ok();
         let request_headers = serde_json::to_string(&redact_headers(request.headers()))
             .unwrap_or_else(|_| "{}".to_string());
         let request_body = request
@@ -393,6 +405,18 @@ impl ApiClient {
                     error = %safe_error,
                     "YASWEB HTTP TRANSPORT FAILURE"
                 );
+                log_yasweb_http_exchange(serde_json::json!({
+                    "event": "http_exchange",
+                    "request_id": request_id,
+                    "method": request_method,
+                    "endpoint": request_endpoint,
+                    "status": null,
+                    "duration_ms": request_started.elapsed().as_millis(),
+                    "request_body": request_payload_for_log,
+                    "response_body": null,
+                    "outcome": "transport_error",
+                    "error": safe_error
+                })).await;
                 return Err(error).context("Yasweb API HTTP request failed");
             }
         };
@@ -421,6 +445,18 @@ impl ApiClient {
                     error = %safe_error,
                     "YASWEB HTTP RESPONSE BODY READ FAILURE"
                 );
+                log_yasweb_http_exchange(serde_json::json!({
+                    "event": "http_exchange",
+                    "request_id": request_id,
+                    "method": request_method,
+                    "endpoint": request_endpoint,
+                    "status": status.as_u16(),
+                    "duration_ms": request_started.elapsed().as_millis(),
+                    "request_body": request_payload_for_log,
+                    "response_body": null,
+                    "outcome": "response_read_error",
+                    "error": safe_error
+                })).await;
                 return Err(error).context("Could not read Yasweb API response body");
             }
         };
@@ -440,6 +476,18 @@ impl ApiClient {
             body = %response_body,
             "YASWEB HTTP RESPONSE"
         );
+        log_yasweb_http_exchange(serde_json::json!({
+            "event": "http_exchange",
+            "request_id": request_id,
+            "method": request_method,
+            "endpoint": request_endpoint,
+            "status": status.as_u16(),
+            "duration_ms": request_started.elapsed().as_millis(),
+            "request_body": request_payload_for_log,
+            "response_body": serde_json::from_slice::<Value>(&body).ok(),
+            "response_bytes": body.len(),
+            "outcome": if status.is_success() { "success" } else { "http_error" }
+        })).await;
         Ok(ApiHttpResponse {
             status,
             headers,
