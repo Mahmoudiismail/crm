@@ -1009,7 +1009,7 @@ async fn fetch_and_update_incomplete_reservations(
             res = client
                 .patch(&patch_url)
                 .headers(retry_headers)
-                .body(payload_str)
+                .body(payload_str.clone())
                 .send()
                 .await?;
         }
