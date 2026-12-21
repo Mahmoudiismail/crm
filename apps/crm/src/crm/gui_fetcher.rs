@@ -2035,6 +2035,8 @@ async fn fetch_all_statuses(
 ) -> Result<Vec<Value>> {
     let mut merged = Vec::new();
     let mut seen_ids = HashSet::new();
+    // Keep status requests sequential until per-status timing confirms parallel
+    // requests are safe for the CRM API's rate limits and pagination consistency.
     for status_id in status_ids {
         let status_started = Instant::now();
         let query = status_query(&base_query, status_id, sort_follow_up);
