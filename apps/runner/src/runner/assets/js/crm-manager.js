@@ -220,7 +220,7 @@ window.crmManager = function () {
         get visibleAssignmentRules() {
             const query = this.ruleSearch.trim().toLowerCase();
             const filters = this.ruleFilters;
-            return (this.assignmentRules || []).filter((rule) => {
+            const filtered = (this.assignmentRules || []).filter((rule) => {
                 if (query && !JSON.stringify(rule).toLowerCase().includes(query)) return false;
                 const branches = rule.branch_ids || rule.branchIds || rule.branches || (rule.branch_id ? [rule.branch_id] : []);
                 const branchIds = (Array.isArray(branches) ? branches : [branches]).map((item) => typeof item === "string" ? item : (item?.id || item?.branch_id)).filter(Boolean);
@@ -233,11 +233,12 @@ window.crmManager = function () {
                 if (filters.subtypeId && String(subtypeId) !== filters.subtypeId) return false;
                 return true;
             });
+            return this.sortRows(filtered, "rules");
         },
 
         get visibleFacebookForms() {
             const query = this.formSearch.trim().toLowerCase();
-            return (this.facebookForms || []).filter((form) => {
+            const filtered = (this.facebookForms || []).filter((form) => {
                 if (query && ![form.form_name, form.form_id, form.status, form.branch_id]
                     .some((value) => String(value || "").toLowerCase().includes(query))) return false;
                 if (this.formFilters.branchId && String(form.branch_id || "") !== this.formFilters.branchId) return false;
@@ -245,6 +246,7 @@ window.crmManager = function () {
                 if (this.formFilters.enabled && String(Boolean(form.is_enabled ?? form.enabled)) !== this.formFilters.enabled) return false;
                 return true;
             });
+            return this.sortRows(filtered, "forms");
         },
 
         get filteredApiLogText() {
@@ -359,7 +361,17 @@ window.crmManager = function () {
 
         resetTableState(tab) {
             this.tableSorts[tab] = [];
-            if (tab === "users") {
+            if (tab === "rules") {
+                this.ruleSearch = "";
+                this.ruleFilters = { branchIds: [], categoryId: "", typeId: "", subtypeId: "" };
+            } else if (tab === "forms") {
+                this.formSearch = "";
+                this.formFilters = { branchId: "", status: "", enabled: "" };
+            } else if (tab === "apilog") {
+                this.apiLogFilter = "";
+                this.apiLogMethodFilter = "";
+                this.apiLogOnlyErrors = false;
+            } else if (tab === "users") {
                 this.userStatusFilter = "active";
                 this.userAgentStatusFilter = this.activeTab === "crm" ? "has_profile" : "";
                 this.userTypeFilter = "";
@@ -397,6 +409,9 @@ window.crmManager = function () {
         },
 
         exportRecordsCsv() { this.exportRowsCsv(this.visibleRecords, this.mainTab + ".csv"); },
+        exportRulesCsv() { this.exportRowsCsv(this.visibleAssignmentRules, "assignment-rules.csv"); },
+        exportFormsCsv() { this.exportRowsCsv(this.visibleFacebookForms, "facebook-forms.csv"); },
+        exportApiLogCsv() { this.exportRowsCsv(this.filteredApiLogText.split("\\n").filter(Boolean).map((event) => ({ event })), "api-log.csv"); },
 
         async openRecordDetails(record) {
             this.detailModal = { open: true, title: "Call details", loading: false, data: record.raw || record, error: "" };
