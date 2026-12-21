@@ -10,7 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0.102"
-chrono = { version = "0.4.44", default-features = false, features = ["clock", "std"] }
+jiff = "1.1.1"
 csv = "1.3.0"
 clap = { version = "4.6.1", features = ["derive"] }
 crm_tool = { path = "../.." }

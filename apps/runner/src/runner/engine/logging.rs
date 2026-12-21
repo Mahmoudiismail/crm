@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use tracing::error;
@@ -23,7 +23,9 @@ impl TaskLogger {
             error!("TaskLogger initialization failed: {}", e);
         }
 
-        let now = Local::now().to_rfc3339();
+        let now = ZonedDateTime::now()
+            .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
+            .to_string();
         let line = format!("[{}] {}\n", now, message);
 
         if let Some(f) = inner.file.as_mut() {
@@ -47,7 +49,9 @@ impl TaskLogger {
             let text = String::from_utf8_lossy(bytes).into_owned();
             let mut all_lines = String::new();
             for line in text.lines() {
-                let now = Local::now().to_rfc3339();
+                let now = ZonedDateTime::now()
+                    .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
+                    .to_string();
                 all_lines.push_str(&format!("[{}] {}: {}\n", now, prefix, line));
             }
             let _ = f.write_all(all_lines.as_bytes()).await;
@@ -87,8 +91,9 @@ impl TaskLoggerInner {
             return Ok(());
         }
 
-        let now = Local::now();
-        let timestamp = now.format("%Y%m%d_%H%M%S").to_string();
+        let now = ZonedDateTime::now();
+        let now_text = now.strftime("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string();
+        let timestamp = now.strftime("%Y%m%d_%H%M%S").to_string();
         let safe_task_name = self.task_name.replace(|c: char| !c.is_alphanumeric(), "_");
         let filename = format!("{}_{}_{}.log", timestamp, safe_task_name, self.task_id);
 
@@ -112,17 +117,17 @@ impl TaskLoggerInner {
         let metadata_header = crm_tool::utils::log_metadata_header("runner");
         file.write_all(metadata_header.as_bytes()).await?;
         let lines = vec![
-            format!("[{}] task_id = {}\n", now.to_rfc3339(), self.task_id),
-            format!("[{}] task_name = {}\n", now.to_rfc3339(), self.task_name),
+            format!("[{}] task_id = {}\n", now_text.clone(), self.task_id),
+            format!("[{}] task_name = {}\n", now_text.clone(), self.task_name),
             format!(
                 "[{}] TASK INITIATED: {} (ID: {})\n",
-                now.to_rfc3339(),
+                now_text.clone(),
                 self.task_name,
                 self.task_id
             ),
             format!(
                 "[{}] ==================================================\n",
-                now.to_rfc3339()
+                now_text.clone()
             ),
         ];
 
@@ -158,9 +163,10 @@ pub async fn cleanup_old_logs(log_retention_days: u64) {
             return;
         }
 
-        let threshold = chrono::Local::now()
-            - chrono::Duration::try_days(log_retention_days as i64)
-                .unwrap_or(chrono::Duration::zero());
+        let retention_seconds = log_retention_days.saturating_mul(86_400);
+        let threshold = std::time::SystemTime::now()
+            .checked_sub(std::time::Duration::from_secs(retention_seconds))
+            .unwrap_or(std::time::UNIX_EPOCH);
 
         let mut walk_dir = walkdir::WalkDir::new(&log_dir).into_iter();
         while let Some(Ok(entry)) = walk_dir.next() {
@@ -169,9 +175,7 @@ pub async fn cleanup_old_logs(log_retention_days: u64) {
                     if ext == "log" {
                         if let Ok(metadata) = entry.metadata() {
                             if let Ok(modified) = metadata.modified() {
-                                let modified_time: chrono::DateTime<chrono::Local> =
-                                    modified.into();
-                                if modified_time < threshold {
+                                if modified < threshold {
                                     tracing::info!(
                                         "Cleaning up old log file: {}",
                                         entry.path().display()
@@ -202,7 +206,7 @@ mod tests {
         let unique = format!(
             "{}_{}",
             std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+            jiff::Timestamp::now().as_nanosecond()
         );
         let task_id = format!("retry_{}", unique);
         let task_name = format!("TaskLoggerRetry_{}", unique);

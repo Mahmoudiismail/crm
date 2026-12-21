@@ -77,12 +77,12 @@ pub enum ExecutionManagerCommand {
     QueueTask {
         task: Box<crate::runner::config::RunnerTask>,
         policy: ExecutionPolicy,
-        scheduled_at: chrono::DateTime<chrono::Utc>,
+        scheduled_at: jiff::Timestamp,
     },
     QueueTaskWithReply {
         task: Box<crate::runner::config::RunnerTask>,
         policy: ExecutionPolicy,
-        scheduled_at: chrono::DateTime<chrono::Utc>,
+        scheduled_at: jiff::Timestamp,
         reply: tokio::sync::oneshot::Sender<Result<(), String>>,
     },
     TaskFinished {

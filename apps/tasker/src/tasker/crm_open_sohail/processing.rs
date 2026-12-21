@@ -9,7 +9,7 @@ use super::models::{EnrichedDataset, EnrichedRow, ExtractedSlicerDataset, TeamMa
 fn calculate_date_ranges(
     config: &CrmOpenSohailConfig,
     current_month_dt: &str,
-) -> HashMap<String, (Option<chrono::NaiveDateTime>, Option<chrono::NaiveDateTime>)> {
+) -> HashMap<String, (Option<jiff::civil::DateTime>, Option<jiff::civil::DateTime>)> {
     let mut branch_date_ranges = HashMap::new();
 
     let output_file_path =
@@ -30,7 +30,7 @@ fn calculate_date_ranges(
                     {
                         if let Some(dt) = crate::tasker::csv_task::parse_created_at(created_val) {
                             // Only include this date if it is not in the current month
-                            if dt.format("%b-%Y").to_string() != current_month_dt {
+                            if dt.strftime("%b-%Y").to_string() != current_month_dt {
                                 let branch = branch_val.trim().to_string();
                                 let entry =
                                     branch_date_ranges.entry(branch).or_insert((None, None));
@@ -55,7 +55,7 @@ fn apply_date_ranges(
     extracted_data: &mut [ExtractedSlicerDataset],
     branch_date_ranges: &HashMap<
         String,
-        (Option<chrono::NaiveDateTime>, Option<chrono::NaiveDateTime>),
+        (Option<jiff::civil::DateTime>, Option<jiff::civil::DateTime>),
     >,
     current_month_dt: &str,
 ) {
@@ -74,12 +74,12 @@ fn apply_date_ranges(
             }
 
             if let Some((Some(min), Some(max))) = matching_branch_range {
-                let min_month = min.format("%b").to_string();
-                let max_month = max.format("%b-%Y").to_string();
+                let min_month = min.strftime("%b").to_string();
+                let max_month = max.strftime("%b-%Y").to_string();
 
                 let computed_month_range =
-                    if min.format("%b-%Y").to_string() == max.format("%b-%Y").to_string() {
-                        min.format("%b-%Y").to_string()
+                    if min.strftime("%b-%Y").to_string() == max.strftime("%b-%Y").to_string() {
+                        min.strftime("%b-%Y").to_string()
                     } else {
                         format!("{} to {}", min_month, max_month)
                     };
@@ -285,7 +285,7 @@ pub fn process_extracted_data(
     config: &CrmOpenSohailConfig,
     mut extracted_data: Vec<ExtractedSlicerDataset>,
 ) -> Result<Vec<EnrichedDataset>> {
-    let current_month_dt = chrono::Local::now().format("%b-%Y").to_string();
+    let current_month_dt = jiff::ZonedDateTime::now().strftime("%b-%Y").to_string();
 
     let branch_date_ranges = calculate_date_ranges(config, &current_month_dt);
     apply_date_ranges(&mut extracted_data, &branch_date_ranges, &current_month_dt);

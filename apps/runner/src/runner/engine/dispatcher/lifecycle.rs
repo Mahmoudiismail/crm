@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::{Timestamp, ToSpan};
 use std::collections::VecDeque;
 use std::fs;
 use std::sync::Arc;
@@ -24,7 +24,7 @@ pub fn spawn_execution_manager(
     let tx_clone = tx.clone();
 
     tokio::spawn(async move {
-        let mut queued_tasks: VecDeque<(Box<RunnerTask>, ExecutionPolicy, DateTime<Utc>)> =
+        let mut queued_tasks: VecDeque<(Box<RunnerTask>, ExecutionPolicy, Timestamp)> =
             VecDeque::new();
         let mut running_tasks: Vec<(RunnerTask, tokio::task::JoinHandle<()>)> = Vec::new();
 
@@ -220,8 +220,7 @@ pub fn start_scheduler(runner_config_path: String) -> RunnerHandle {
         .ok()
         .and_then(|metadata| metadata.modified().ok())
         .unwrap_or(SystemTime::now());
-    let mut last_cleanup =
-        Utc::now() - chrono::Duration::try_hours(24).unwrap_or(chrono::Duration::zero());
+    let mut last_cleanup = Timestamp::now() - 24.hours();
 
     let config_path_loop = config_path.clone();
     let poll_interval = {
@@ -256,7 +255,7 @@ pub fn start_scheduler(runner_config_path: String) -> RunnerHandle {
                 }
                 _ = tokio::time::sleep(Duration::from_secs(poll_interval)) => {
                     if let Ok(cfg) = crate::runner::engine::dispatcher::helpers::load_config(&config_path_loop).await {
-                        let now = Utc::now();
+                        let now = Timestamp::now();
                         for task in &cfg.tasks {
                             if !task.enabled {
                                 continue;
@@ -281,7 +280,7 @@ pub fn start_scheduler(runner_config_path: String) -> RunnerHandle {
                             }
                         }
 
-                        if now.signed_duration_since(last_cleanup).num_hours() >= 24 {
+                        if now.as_second() - last_cleanup.as_second() >= 24 * 60 * 60 {
                             info!("Triggering daily log cleanup...");
                             let retention = cfg.log_retention_days;
                             tokio::spawn(async move {
@@ -375,7 +374,7 @@ mod tests_queue {
             .join(format!(
                 "runner_race_execution_{}_{}.txt",
                 std::process::id(),
-                Utc::now().timestamp_nanos_opt().unwrap_or_default()
+                Timestamp::now().as_nanosecond()
             ))
             .to_string_lossy()
             .into_owned();
@@ -511,7 +510,7 @@ mod tests_queue {
             enabled: true,
             schedules: vec![TaskSchedule::Once {
                 enabled: true,
-                next_run_at: (Utc::now() + chrono::Duration::seconds(10)).to_rfc3339(),
+                next_run_at: (Timestamp::now() + 10.seconds()).to_string(),
             }],
             repetition: Repetition::Once,
             frequency_seconds: 0,

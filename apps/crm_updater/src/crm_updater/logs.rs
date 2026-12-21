@@ -1,5 +1,6 @@
 use crate::crm_updater::config::UpdaterConfig;
 use anyhow::{Context, Result};
+use jiff::ZonedDateTime;
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::Read;
@@ -34,7 +35,7 @@ pub fn process_and_collect_logs(config: &UpdaterConfig) -> Result<()> {
     let collection_root = exe_dir.join("collected_logs");
     fs::create_dir_all(&collection_root)
         .with_context(|| format!("Could not create {}", collection_root.display()))?;
-    let run_stamp = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+    let run_stamp = ZonedDateTime::now().strftime("%Y%m%d_%H%M%S").to_string();
     let mut archive_path = collection_root.join(format!("diagnostics_{}.zip", run_stamp));
     let mut suffix = 1;
     while archive_path.exists() {

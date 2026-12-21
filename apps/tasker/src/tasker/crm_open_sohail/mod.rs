@@ -4,9 +4,10 @@ use anyhow::Result;
 use tracing::{error, info};
 
 /// Calculates the expected Subject format: "Open TKTs DD-MMMM" based on yesterday's local date.
-pub fn calculate_yesterday_subject(today: chrono::NaiveDate) -> String {
-    let yesterday = today - chrono::Duration::days(1);
-    format!("Open TKTs {}", yesterday.format("%d-%B"))
+pub fn calculate_yesterday_subject(today: jiff::civil::Date) -> String {
+    use jiff::ToSpan;
+    let yesterday = today.checked_sub(1.day()).unwrap_or(today);
+    format!("Open TKTs {}", yesterday.strftime("%d-%B"))
 }
 
 pub mod models;
@@ -36,7 +37,7 @@ pub fn run(config: &CrmOpenSohailConfig) -> Result<()> {
 
     info!("Email generation completed");
 
-    let subject = calculate_yesterday_subject(chrono::Local::now().date_naive());
+    let subject = calculate_yesterday_subject(jiff::ZonedDateTime::now().date());
 
     let sender_account_email = config.sender_account_email.clone();
     let reply_subject_prefix = config.reply_subject_prefix.clone();
@@ -47,7 +48,7 @@ pub fn run(config: &CrmOpenSohailConfig) -> Result<()> {
         .join("email_payloads");
     std::fs::create_dir_all(&payloads_dir)?;
 
-    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S_%f");
+    let timestamp = jiff::ZonedDateTime::now().strftime("%Y%m%d_%H%M%S_%f");
     let html_path = payloads_dir.join(format!("email_body_crm_open_sohail_{}.html", timestamp));
     std::fs::write(&html_path, &final_html)?;
 
@@ -77,17 +78,17 @@ pub fn run(config: &CrmOpenSohailConfig) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
+    use jiff::civil::Date;
 
     #[test]
     fn test_calculate_yesterday_subject_single_digit_day() {
-        let today = NaiveDate::from_ymd_opt(2023, 11, 2).unwrap();
+        let today = Date::new(2023, 11, 2).unwrap();
         assert_eq!(calculate_yesterday_subject(today), "Open TKTs 01-November");
     }
 
     #[test]
     fn test_calculate_yesterday_subject_month_boundary() {
-        let today = NaiveDate::from_ymd_opt(2023, 11, 1).unwrap();
+        let today = Date::new(2023, 11, 1).unwrap();
         assert_eq!(calculate_yesterday_subject(today), "Open TKTs 31-October");
     }
 

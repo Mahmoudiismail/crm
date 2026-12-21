@@ -4,7 +4,7 @@ use super::HttpRequest;
 use crate::runner::config::*;
 use crate::runner::engine::*;
 use anyhow::{Context, Result};
-use chrono::{Local, Utc};
+use jiff::Timestamp;
 use std::collections::HashMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -250,7 +250,8 @@ pub(crate) fn parse_schedules_text(
                     .map(|part| part.trim().to_string())
                     .filter(|part| !part.is_empty())
                     .collect::<Vec<_>>();
-                let next_run_at = next_daily_run_after(&times, Utc::now(), working_hours.as_ref())?;
+                let next_run_at =
+                    next_daily_run_after(&times, Timestamp::now(), working_hours.as_ref())?;
                 schedules.push(TaskSchedule::DailyTimes {
                     enabled: true,
                     times,
@@ -306,7 +307,7 @@ pub(crate) fn parse_schedules_text(
                     enabled: true,
                     day_of_week: rest_str.to_string(),
                     at_time,
-                    next_run_at: Utc::now().to_rfc3339(),
+                    next_run_at: Timestamp::now().to_string(),
                     working_hours_profile_id,
                     working_hours,
                 });
@@ -364,7 +365,7 @@ pub(crate) fn parse_schedules_text(
                     enabled: true,
                     day_of_month: day_str.clamp(1, 31),
                     at_time,
-                    next_run_at: Utc::now().to_rfc3339(),
+                    next_run_at: Timestamp::now().to_string(),
                     working_hours_profile_id,
                     working_hours,
                 });

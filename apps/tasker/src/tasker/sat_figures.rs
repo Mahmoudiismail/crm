@@ -1,7 +1,7 @@
 use crate::tasker::config::{OpdAnalysisConfig, SatFiguresConfig};
 use anyhow::{Context, Result};
-use chrono::NaiveDate;
 use csv::WriterBuilder;
+use jiff::civil::Date;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -53,7 +53,7 @@ fn is_source_report(path: &std::path::Path) -> bool {
             .any(|supported| extension.eq_ignore_ascii_case(supported))
 }
 
-fn report_date_from_filename(path: &Path) -> Result<NaiveDate> {
+fn report_date_from_filename(path: &Path) -> Result<Date> {
     let filename = path
         .file_name()
         .and_then(|value| value.to_str())
@@ -63,19 +63,16 @@ fn report_date_from_filename(path: &Path) -> Result<NaiveDate> {
     let date_text = parts
         .get(parts.len().saturating_sub(2))
         .context("Sat Figures filename must end with _DD-MM-YYYY_HHMMSS")?;
-    NaiveDate::parse_from_str(date_text, "%d-%m-%Y")
+    Date::strptime("%d-%m-%Y", date_text)
         .with_context(|| format!("Invalid report date '{}' in filename {:?}", date_text, path))
 }
 
 /// Select the newest recently modified workbook for each report date.
-fn recent_source_reports(
-    download_dir: &Path,
-    minutes_ago: u64,
-) -> Result<Vec<(NaiveDate, PathBuf)>> {
+fn recent_source_reports(download_dir: &Path, minutes_ago: u64) -> Result<Vec<(Date, PathBuf)>> {
     let cutoff = SystemTime::now()
         .checked_sub(Duration::from_secs(minutes_ago.saturating_mul(60)))
         .unwrap_or(SystemTime::UNIX_EPOCH);
-    let mut reports: BTreeMap<NaiveDate, (SystemTime, PathBuf)> = BTreeMap::new();
+    let mut reports: BTreeMap<Date, (SystemTime, PathBuf)> = BTreeMap::new();
 
     for entry in walkdir::WalkDir::new(download_dir)
         .into_iter()
@@ -135,11 +132,11 @@ fn get_email_script() -> &'static str {
     include_str!("sat_figures_email.ps1")
 }
 
-fn booking_email_body(date: chrono::NaiveDate) -> String {
+fn booking_email_body(date: Date) -> String {
     format!(
         "<html><body>{} Booking {}</body></html>",
-        date.format("%a"),
-        date.format("%d-%b")
+        date.strftime("%a"),
+        date.strftime("%d-%b")
     )
 }
 
@@ -200,7 +197,7 @@ pub fn run(
     writer.write_record(["Date", "Slots Booked", "Total Slots", "Vacant Slots", "%"])?;
     for (date, totals, vacant_slots, percentage) in &rows {
         writer.write_record([
-            date.format("%d-%b-%Y").to_string(),
+            date.strftime("%d-%b-%Y").to_string(),
             totals.slots_booked.to_string(),
             totals.total_slots.to_string(),
             vacant_slots.to_string(),
@@ -224,7 +221,7 @@ pub fn run(
     let body = if rows.len() == 1 {
         match start_date {
             Some(value) => {
-                let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").with_context(|| {
+                let date = Date::strptime("%Y-%m-%d", value).with_context(|| {
                     format!(
                         "Invalid Sat Figures start date '{}'; expected YYYY-MM-DD",
                         value
@@ -265,7 +262,7 @@ mod tests {
         let path = Path::new("OPD- Average Patients seen No of Schedule_06-11-2026_143015.xlsx");
         assert_eq!(
             report_date_from_filename(path).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 11, 6).unwrap()
+            Date::new(2026, 11, 6).unwrap()
         );
     }
 
@@ -313,9 +310,9 @@ mod tests {
 
     #[test]
     fn booking_email_body_uses_the_weekday_of_the_report_date() {
-        let saturday = chrono::NaiveDate::from_ymd_opt(2026, 10, 24).unwrap();
-        let sunday = chrono::NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
-        let monday = chrono::NaiveDate::from_ymd_opt(2026, 10, 26).unwrap();
+        let saturday = Date::new(2026, 10, 24).unwrap();
+        let sunday = Date::new(2026, 10, 25).unwrap();
+        let monday = Date::new(2026, 10, 26).unwrap();
 
         assert_eq!(
             booking_email_body(saturday),

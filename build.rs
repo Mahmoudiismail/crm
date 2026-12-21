@@ -61,13 +61,13 @@ fn main() {
         _ => "unavailable",
     };
 
-    let build_time = chrono::Utc::now();
+    let build_time = jiff::Timestamp::now();
     println!("cargo:rustc-env=GIT_COMMIT_SHA={commit_sha}");
-    println!("cargo:rustc-env=BUILD_TIME_UTC={}", build_time.to_rfc3339());
+    println!("cargo:rustc-env=BUILD_TIME_UTC={build_time}");
     // Preserve the legacy display value used by the Runner GUI.
     println!(
         "cargo:rustc-env=BUILD_TIME={}",
-        build_time.format("%d%m%Y%H%M%S")
+        build_time.strftime("%d%m%Y%H%M%S")
     );
     println!(
         "cargo:rustc-env=BUILD_PROFILE={}",

@@ -1,7 +1,7 @@
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use chrono::{DateTime, Utc};
 use hmac::{Hmac, KeyInit, Mac};
+use jiff::{Timestamp, ToSpan};
 use num_bigint::BigUint;
 use rand::Rng;
 use sha2::{Digest, Sha256};
@@ -77,9 +77,9 @@ pub async fn ensure_authenticated(
 
     // 2. Check cached token expiry
     if !config.access_token.is_empty() && !config.access_token_expiry.is_empty() {
-        if let Ok(expiry) = DateTime::parse_from_rfc3339(&config.access_token_expiry) {
-            let buffer = chrono::TimeDelta::try_minutes(5).unwrap_or_default();
-            if expiry > Utc::now() + buffer {
+        if let Ok(expiry) = config.access_token_expiry.parse::<Timestamp>() {
+            let now = Timestamp::now();
+            if expiry > now.checked_add(5.minutes())? {
                 info!("Cached token still valid (expires {})", expiry);
                 let token = if !config.id_token.is_empty() {
                     config.id_token.clone()
@@ -105,10 +105,10 @@ pub async fn ensure_authenticated(
                 if !tokens.refresh_token.is_empty() {
                     config.refresh_token = tokens.refresh_token;
                 }
-                let now = Utc::now();
-                let expiry = now + chrono::TimeDelta::seconds(tokens.expires_in as i64);
-                config.access_token_expiry = expiry.to_rfc3339();
-                config.token_timestamp = now.to_rfc3339();
+                let now = Timestamp::now();
+                let expiry = now.checked_add((tokens.expires_in as i64).seconds())?;
+                config.access_token_expiry = expiry.to_string();
+                config.token_timestamp = now.to_string();
                 info!("Cached Cognito token refreshed; expires at {}", expiry);
                 return if !config.id_token.is_empty() {
                     Ok(config.id_token.clone())
@@ -133,10 +133,10 @@ pub async fn ensure_authenticated(
     config.id_token = tokens.id_token.clone();
     config.refresh_token = tokens.refresh_token.clone();
 
-    let now = Utc::now();
-    let expiry = now + chrono::TimeDelta::seconds(tokens.expires_in as i64);
-    config.access_token_expiry = expiry.to_rfc3339();
-    config.token_timestamp = now.to_rfc3339();
+    let now = Timestamp::now();
+    let expiry = now.checked_add((tokens.expires_in as i64).seconds())?;
+    config.access_token_expiry = expiry.to_string();
+    config.token_timestamp = now.to_string();
 
     info!("Authentication successful, token expires at {}", expiry);
 
@@ -537,10 +537,10 @@ async fn cognito_srp_login(config: &AppConfig, client: &reqwest::Client) -> Resu
     let hkdf_key = compute_hkdf(&s, &u)?;
 
     // Timestamp (must match Cognito's expected format exactly)
-    let now = Utc::now();
+    let now = Timestamp::now();
     // Python: re.sub(r" 0(\d) ", r" \1 ", datetime.utcnow().strftime("%a %b %d %H:%M:%S UTC %Y"))
     // This strips the leading zero from day — chrono's %-d does this
-    let timestamp = now.format("%a %b %-d %H:%M:%S UTC %Y").to_string();
+    let timestamp = now.strftime("%a %b %-d %H:%M:%S UTC %Y").to_string();
 
     // Signature = HMAC_SHA256(hkdf_key, poolName | userId | secretBlock | timestamp)
     let secret_block_bytes = B64.decode(&challenge_params.secret_block_b64)?;
@@ -993,7 +993,7 @@ mod auth_fix_tests {
         let client = reqwest::Client::new();
 
         config.access_token = "some_token".to_string();
-        config.access_token_expiry = Utc::now().to_rfc3339();
+        config.access_token_expiry = Timestamp::now().to_string();
 
         let result = ensure_authenticated(&mut config, &client, false).await;
         assert!(
@@ -1001,8 +1001,10 @@ mod auth_fix_tests {
             "Token with 0 min remaining should fail auth due to buffer"
         );
 
-        config.access_token_expiry =
-            (Utc::now() + chrono::TimeDelta::try_minutes(6).unwrap_or_default()).to_rfc3339();
+        config.access_token_expiry = Timestamp::now()
+            .checked_add(6.minutes())
+            .unwrap()
+            .to_string();
         let result2 = ensure_authenticated(&mut config, &client, false).await;
         assert!(
             result2.is_ok(),

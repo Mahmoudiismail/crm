@@ -8,6 +8,7 @@ pub mod powershell_email;
 
 use crate::tasker::config::OpdAnalysisConfig;
 use anyhow::Result;
+use jiff::ToSpan;
 use tracing::info;
 
 pub fn run(config: &OpdAnalysisConfig) -> Result<()> {
@@ -21,9 +22,7 @@ pub fn run(config: &OpdAnalysisConfig) -> Result<()> {
     // 1. Read existing CUS and find latest hour
     let history = csv_history::read_history(&cus_input_path)?;
 
-    let process_from = history
-        .latest_archived_dt
-        .map(|dt| dt + chrono::Duration::hours(1));
+    let process_from = history.latest_archived_dt.map(|dt| dt + 1.hour());
     info!(
         "Latest archived hour: {:?}. Processing from: {:?}",
         history.latest_archived_dt, process_from

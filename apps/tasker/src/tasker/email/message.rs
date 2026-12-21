@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -25,6 +25,6 @@ pub struct TicketRow {
     pub status: String,
     pub branch: String,
     pub team: String,
-    pub created_at_dt: Option<NaiveDate>,
+    pub created_at_dt: Option<Date>,
     pub original_row: csv::StringRecord,
 }

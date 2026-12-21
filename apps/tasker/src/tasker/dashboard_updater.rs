@@ -59,7 +59,7 @@ pub fn run(config: &DashboardUpdaterConfig) -> Result<()> {
                 .join("email_payloads");
             std::fs::create_dir_all(&payloads_dir)?;
 
-            let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S_%f");
+            let timestamp = jiff::ZonedDateTime::now().strftime("%Y%m%d_%H%M%S_%f");
             let html_path =
                 payloads_dir.join(format!("email_body_dashboard_updater_{}.html", timestamp));
             std::fs::write(&html_path, &html_body)?;

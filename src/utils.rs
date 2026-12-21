@@ -74,7 +74,7 @@ pub fn log_session_metadata(app_name: &str) -> LogSessionMetadata {
         build: build_metadata(),
         process_id: std::process::id(),
         session_id: process_session_id().to_string(),
-        log_start_utc: chrono::Utc::now().to_rfc3339(),
+        log_start_utc: jiff::Timestamp::now().to_string(),
     }
 }
 
@@ -122,7 +122,7 @@ impl tracing_subscriber::fmt::time::FormatTime for BuildMetadataTimer {
             self.app_name,
             BUILD_COMMIT_SHA,
             process_session_id(),
-            chrono::Utc::now().to_rfc3339()
+            jiff::Timestamp::now()
         )
     }
 }
@@ -174,7 +174,7 @@ impl ReopenLogFile {
             .open(&self.path)?;
         file.write_all(self.metadata_header.as_bytes())?;
         if !self.recovery_header.is_empty() {
-            let now = chrono::Utc::now().to_rfc3339();
+            let now = jiff::Timestamp::now().to_string();
             writeln!(
                 file,
                 "[{}] RUNNER CONFIG SNAPSHOT (sensitive values redacted):",
@@ -556,123 +556,81 @@ pub fn load_or_create_config<T: DeserializeOwned + Serialize>(
     Ok(config)
 }
 
-/// Resolves dynamic date variables (e.g., `today`, `yesterday`, `tomorrow`, `eomonth`)
-/// into concrete `NaiveDate` values.
-///
-/// - `eomonth`: Computes the end of the month based on `base_date` or the current date if none provided.
-///
-/// # Parameters
-/// - `val`: The date variable string to resolve.
-/// - `base_date`: An optional reference date (useful for relative calculations like `eomonth`).
-pub(crate) fn resolve_date_var(val: &str, base_date: Option<&str>) -> Result<chrono::NaiveDate> {
-    use chrono::{Datelike, Local, NaiveDate};
+/// Resolves dynamic date variables into Jiff civil dates.
+#[cfg(test)]
+pub(crate) fn resolve_date_var(val: &str, base_date: Option<&str>) -> Result<jiff::civil::Date> {
+    resolve_date_var_jiff(val, base_date)
+}
 
-    let base_dt = if let Some(bd) = base_date {
-        parse_flexible_date_impl(bd, None)
-    } else {
-        None
+fn resolve_date_var_jiff(val: &str, base_date: Option<&str>) -> Result<jiff::civil::Date> {
+    use jiff::{
+        civil::{Date, Weekday},
+        ToSpan,
     };
-    let dt = base_dt.unwrap_or_else(|| Local::now().date_naive());
 
+    let today = jiff::ZonedDateTime::now().date();
+    let base_dt = base_date.and_then(|value| parse_flexible_date_jiff_impl(value, None));
+    let dt = base_dt.unwrap_or(today);
     let val_lower = val.trim().to_lowercase();
+
     match val_lower.as_str() {
-        "today" => {
-            let res = Local::now().date_naive();
-            Ok(res)
-        }
-        "yesterday" => {
-            let res =
-                Local::now().date_naive() - chrono::TimeDelta::try_days(1).context("valid days")?;
-            Ok(res)
-        }
-        "tomorrow" => {
-            let res =
-                Local::now().date_naive() + chrono::TimeDelta::try_days(1).context("valid days")?;
-            Ok(res)
-        }
+        "today" => Ok(today),
+        "yesterday" => today.checked_sub(1.day()).context("valid yesterday date"),
+        "tomorrow" => today.checked_add(1.day()).context("valid tomorrow date"),
         "this_month" | "beginning_of_month" => {
-            let res = NaiveDate::from_ymd_opt(dt.year(), dt.month(), 1)
-                .context("valid first day of month")?;
-            Ok(res)
+            Date::new(dt.year(), dt.month(), 1).context("valid first day of month")
         }
         "beginning_of_prev_month" | "beginning_of_previous_month" | "prev_month" => {
-            let prev = if dt.month() == 1 {
-                NaiveDate::from_ymd_opt(dt.year() - 1, 12, 1).context("valid prev year month")?
-            } else {
-                NaiveDate::from_ymd_opt(dt.year(), dt.month() - 1, 1).context("valid prev month")?
-            };
-            Ok(prev)
+            let first = Date::new(dt.year(), dt.month(), 1).context("valid first day of month")?;
+            first.checked_sub(1.month()).context("valid previous month")
         }
         "eomonth" => {
-            let next_month = if dt.month() == 12 {
-                NaiveDate::from_ymd_opt(dt.year() + 1, 1, 1).context("valid next year")?
-            } else {
-                NaiveDate::from_ymd_opt(dt.year(), dt.month() + 1, 1).context("valid next month")?
-            };
-            let res = next_month.pred_opt().context("valid preceding day")?;
-            Ok(res)
+            let first = Date::new(dt.year(), dt.month(), 1).context("valid first day of month")?;
+            first
+                .checked_add(1.month())?
+                .checked_sub(1.day())
+                .context("valid preceding day")
         }
-
-        v if v.starts_with("next ") => {
-            let parse_weekday = |s: &str| -> Option<chrono::Weekday> {
-                match s.trim().to_lowercase().as_str() {
-                    "next mon" | "next monday" => Some(chrono::Weekday::Mon),
-                    "next tue" | "next tuesday" => Some(chrono::Weekday::Tue),
-                    "next wed" | "next wednesday" => Some(chrono::Weekday::Wed),
-                    "next thu" | "next thursday" => Some(chrono::Weekday::Thu),
-                    "next fri" | "next friday" => Some(chrono::Weekday::Fri),
-                    "next sat" | "next saturday" => Some(chrono::Weekday::Sat),
-                    "next sun" | "next sunday" => Some(chrono::Weekday::Sun),
+        value if value.starts_with("next ") => {
+            let parse_weekday = |value: &str| -> Option<Weekday> {
+                match value.trim().to_lowercase().as_str() {
+                    "next mon" | "next monday" => Some(Weekday::Monday),
+                    "next tue" | "next tuesday" => Some(Weekday::Tuesday),
+                    "next wed" | "next wednesday" => Some(Weekday::Wednesday),
+                    "next thu" | "next thursday" => Some(Weekday::Thursday),
+                    "next fri" | "next friday" => Some(Weekday::Friday),
+                    "next sat" | "next saturday" => Some(Weekday::Saturday),
+                    "next sun" | "next sunday" => Some(Weekday::Sunday),
                     _ => None,
                 }
             };
-
-            let target_weekday = parse_weekday(v)
+            let target = parse_weekday(value)
                 .ok_or_else(|| anyhow::anyhow!("Invalid next weekday variable: {}", val))?;
-
-            let dt = if let Some(bd) = base_date {
-                if let Some(base_weekday) = parse_weekday(bd) {
-                    if base_weekday == target_weekday {
-                        let now_dt = Local::now().date_naive();
-                        let current_weekday = now_dt.weekday();
-                        let mut days_to_add = (target_weekday.num_days_from_monday() + 7
-                            - current_weekday.num_days_from_monday())
-                            % 7;
-                        if days_to_add == 0 {
-                            days_to_add = 7;
-                        }
-                        let res = now_dt
-                            + chrono::TimeDelta::try_days(days_to_add as i64)
-                                .context("valid days")?;
-                        return Ok(res);
+            let base = if let Some(base_value) = base_date {
+                if parse_weekday(base_value) == Some(target) {
+                    today
+                } else if let Some(base) = parse_flexible_date_jiff_impl(base_value, None) {
+                    if base.weekday() == target {
+                        return Ok(base);
                     }
-                }
-                if let Some(base_dt) = parse_flexible_date_impl(bd, None) {
-                    if base_dt.weekday() == target_weekday {
-                        return Ok(base_dt);
-                    }
-                    base_dt
+                    base
                 } else {
-                    Local::now().date_naive()
+                    today
                 }
             } else {
-                Local::now().date_naive()
+                today
             };
-
-            // Calculate next occurrence STRICTLY AFTER the base date
-            let current_weekday = dt.weekday();
-            let mut days_to_add = (target_weekday.num_days_from_monday() + 7
-                - current_weekday.num_days_from_monday())
-                % 7;
-            if days_to_add == 0 {
-                days_to_add = 7;
+            let current = base.weekday().to_monday_zero_offset();
+            let target = target.to_monday_zero_offset();
+            let mut days = (target + 7 - current) % 7;
+            if days == 0 {
+                days = 7;
             }
-
-            let res = dt + chrono::TimeDelta::try_days(days_to_add as i64).context("valid days")?;
-            Ok(res)
+            base.checked_add((days as i64).days())
+                .context("valid next weekday")
         }
         _ => {
-            if val_lower.chars().all(|c| c.is_alphabetic()) && val_lower != "may" {
+            if val_lower.chars().all(char::is_alphabetic) && val_lower != "may" {
                 anyhow::bail!("Invalid date variable: {}", val);
             }
             anyhow::bail!("Not a date variable")
@@ -680,91 +638,79 @@ pub(crate) fn resolve_date_var(val: &str, base_date: Option<&str>) -> Result<chr
     }
 }
 
-fn parse_flexible_date_impl(val: &str, base_date: Option<&str>) -> Option<chrono::NaiveDate> {
-    use chrono::NaiveDate;
+fn parse_flexible_date_jiff_impl(val: &str, base_date: Option<&str>) -> Option<jiff::civil::Date> {
+    use jiff::civil::Date;
     let val = val.trim();
     if val.is_empty() {
         return None;
     }
-
-    if let Ok(resolved) = resolve_date_var(val, base_date) {
-        return Some(resolved);
+    if let Ok(date) = resolve_date_var_jiff(val, base_date) {
+        return Some(date);
     }
-
-    // Check if it was meant to be a variable but failed validation
-    if val.chars().all(|c| c.is_alphabetic()) && val.to_lowercase() != "may" {
+    if val.chars().all(char::is_alphabetic) && val.to_lowercase() != "may" {
         return None;
     }
 
-    let formats = [
+    const FORMATS: &[&str] = &[
         "%Y-%m-%d",
         "%d-%m-%Y",
         "%d/%m/%Y",
         "%Y/%m/%d",
-        "%d-%b-%Y",  // 01-May-2026
-        "%d %b %Y",  // 01 May 2026
-        "%b %d, %Y", // May 01, 2026
-        "%d-%b-%y",  // 01-May-26
-        "%d %b %y",  // 01 May 26
-        "%b %d, %y", // May 01, 26
-        "%y-%m-%d",  // 26-05-01
-        "%y/%m/%d",  // 26/05/01
-        "%d-%m-%y",  // 01-05-26
-        "%d/%m/%y",  // 01/05/26
+        "%d-%b-%Y",
+        "%d %b %Y",
+        "%b %d, %Y",
+        "%d-%b-%y",
+        "%d %b %y",
+        "%b %d, %y",
+        "%y-%m-%d",
+        "%y/%m/%d",
+        "%d-%m-%y",
+        "%d/%m/%y",
     ];
-
-    for fmt in formats {
-        if let Ok(dt) = NaiveDate::parse_from_str(val, fmt) {
-            use chrono::Datelike;
-            if fmt.contains("%Y") && dt.year() < 1000 {
+    for format in FORMATS {
+        if let Ok(date) = Date::strptime(format, val) {
+            if format.contains("%Y") && date.year() < 1000 {
                 continue;
             }
-            let dt = if dt.year() < 100 {
-                dt.with_year(dt.year() + 2000).unwrap_or(dt)
-            } else {
-                dt
-            };
-            return Some(dt);
+            if date.year() < 100 {
+                if let Ok(normalized) = Date::new(date.year() + 2000, date.month(), date.day()) {
+                    return Some(normalized);
+                }
+            }
+            return Some(date);
         }
     }
-
     None
 }
 
-pub fn parse_flexible_date(val: &str) -> Option<chrono::NaiveDate> {
-    parse_flexible_date_impl(val, None)
+pub fn parse_flexible_date(val: &str) -> Option<jiff::civil::Date> {
+    parse_flexible_date_jiff_impl(val, None)
 }
 
 pub fn parse_flexible_date_with_base(
     val: &str,
     base_date: Option<&str>,
-) -> Option<chrono::NaiveDate> {
-    parse_flexible_date_impl(val, base_date)
+) -> Option<jiff::civil::Date> {
+    parse_flexible_date_jiff_impl(val, base_date)
 }
 
 pub fn to_iso_date(val: &str) -> String {
-    if let Some(dt) = parse_flexible_date(val) {
-        dt.format("%Y-%m-%d").to_string()
-    } else {
-        val.trim().to_string()
-    }
+    parse_flexible_date(val)
+        .map(|date| date.strftime("%Y-%m-%d").to_string())
+        .unwrap_or_else(|| val.trim().to_string())
 }
 
 #[allow(dead_code)]
 pub fn to_iso_date_with_base(val: &str, base_date: Option<&str>) -> String {
-    if let Some(dt) = parse_flexible_date_with_base(val, base_date) {
-        dt.format("%Y-%m-%d").to_string()
-    } else {
-        val.trim().to_string()
-    }
+    parse_flexible_date_with_base(val, base_date)
+        .map(|date| date.strftime("%Y-%m-%d").to_string())
+        .unwrap_or_else(|| val.trim().to_string())
 }
 
 pub fn replace_date_vars(val: &str, base_date: Option<&str>) -> String {
-    if let Some(dt) = parse_flexible_date_with_base(val, base_date) {
-        dt.format("%d-%m-%Y").to_string()
-    } else {
-        val.trim().to_string()
-    }
+    parse_flexible_date_with_base(val, base_date)
+        .map(|date| date.strftime("%d-%m-%Y").to_string())
+        .unwrap_or_else(|| val.trim().to_string())
 }
 
 pub fn build_csv_reader_builder() -> csv::ReaderBuilder {
@@ -814,14 +760,13 @@ pub fn generate_csv_diagnostic_context_from_file(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Local;
+    use jiff::{civil::Date, ToSpan, ZonedDateTime};
 
     #[test]
     fn test_absolute_date_ignores_base_date_e2e() {
-        use chrono::Local;
-        let actual_today = Local::now().date_naive();
-        let actual_yesterday = actual_today - chrono::TimeDelta::try_days(1).unwrap();
-        let actual_tomorrow = actual_today + chrono::TimeDelta::try_days(1).unwrap();
+        let actual_today = ZonedDateTime::now().date();
+        let actual_yesterday = actual_today - 1.day();
+        let actual_tomorrow = actual_today + 1.day();
 
         let legacy_base = Some("2026-01-01");
 
@@ -847,9 +792,9 @@ mod tests {
     }
     #[test]
     fn test_resolve_date_var() {
-        let today = Local::now().date_naive();
-        let yesterday = today - chrono::TimeDelta::try_days(1).unwrap();
-        let tomorrow = today + chrono::TimeDelta::try_days(1).unwrap();
+        let today = ZonedDateTime::now().date();
+        let yesterday = today - 1.day();
+        let tomorrow = today + 1.day();
 
         assert_eq!(resolve_date_var("today", None).unwrap(), today);
         assert_eq!(resolve_date_var("TODAY", None).unwrap(), today);
@@ -859,28 +804,28 @@ mod tests {
         assert_eq!(resolve_date_var("tomorrow", None).unwrap(), tomorrow);
 
         // Test this_month
-        let this_month_may = chrono::NaiveDate::from_ymd_opt(2026, 5, 1).unwrap();
+        let this_month_may = Date::new(2026, 5, 1).unwrap();
         assert_eq!(
             resolve_date_var("this_month", Some("2026-05-15")).unwrap(),
             this_month_may
         );
 
         // Test eomonth (31-day month)
-        let eomonth_may = chrono::NaiveDate::from_ymd_opt(2026, 5, 31).unwrap();
+        let eomonth_may = Date::new(2026, 5, 31).unwrap();
         assert_eq!(
             resolve_date_var("eomonth", Some("2026-05-01")).unwrap(),
             eomonth_may
         );
 
         // Test eomonth (leap year)
-        let eomonth_feb_leap = chrono::NaiveDate::from_ymd_opt(2024, 2, 29).unwrap();
+        let eomonth_feb_leap = Date::new(2024, 2, 29).unwrap();
         assert_eq!(
             resolve_date_var("eomonth", Some("2024-02-01")).unwrap(),
             eomonth_feb_leap
         );
 
         // Test eomonth (non-leap year)
-        let eomonth_feb_nonleap = chrono::NaiveDate::from_ymd_opt(2023, 2, 28).unwrap();
+        let eomonth_feb_nonleap = Date::new(2023, 2, 28).unwrap();
         assert_eq!(
             resolve_date_var("eomonth", Some("2023-02-15")).unwrap(),
             eomonth_feb_nonleap
@@ -943,27 +888,28 @@ mod tests {
 
     #[test]
     fn test_resolve_date_var_dynamic_combinations() {
-        use chrono::Datelike;
         // next sat + eomonth
-        let _base = chrono::Local::now().date_naive();
         // Since test run can happen any day, we'll just check it parses and eomonth base is correct
         let resolved_start = resolve_date_var("next sat", None).unwrap();
         let resolved_end = resolve_date_var(
             "eomonth",
-            Some(&resolved_start.format("%Y-%m-%d").to_string()),
+            Some(&resolved_start.strftime("%Y-%m-%d").to_string()),
         )
         .unwrap();
         assert!(resolved_start <= resolved_end);
 
         let feb_start = resolve_date_var("eomonth", Some("2026-02-15")).unwrap();
-        assert_eq!(feb_start.format("%Y-%m-%d").to_string(), "2026-02-28");
+        assert_eq!(feb_start.strftime("%Y-%m-%d").to_string(), "2026-02-28");
 
         let feb_leap_start = resolve_date_var("eomonth", Some("2028-02-15")).unwrap();
-        assert_eq!(feb_leap_start.format("%Y-%m-%d").to_string(), "2028-02-29");
+        assert_eq!(
+            feb_leap_start.strftime("%Y-%m-%d").to_string(),
+            "2028-02-29"
+        );
 
         // Beginning of month -> eomonth
         let bom = resolve_date_var("beginning_of_month", None).unwrap();
-        let eom = resolve_date_var("eomonth", Some(&bom.format("%Y-%m-%d").to_string())).unwrap();
+        let eom = resolve_date_var("eomonth", Some(&bom.strftime("%Y-%m-%d").to_string())).unwrap();
         assert!(bom <= eom);
         assert_eq!(bom.month(), eom.month());
     }

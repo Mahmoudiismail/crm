@@ -6,7 +6,7 @@ use super::HttpRequest;
 use crate::runner::config::*;
 use crate::runner::engine::*;
 use anyhow::{Context, Result};
-use chrono::{Local, Utc};
+use jiff::{tz::TimeZone, Timestamp};
 use std::collections::HashMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -202,7 +202,7 @@ pub(crate) async fn handle_task_group_create(
     }
 
     let group = TaskGroup {
-        id: format!("group_{}", Utc::now().timestamp_millis()),
+        id: format!("group_{}", Timestamp::now().as_millisecond()),
         name: name.to_string(),
         task_ids,
         filters,
@@ -2278,18 +2278,18 @@ pub(crate) async fn handle_api_task_preview(
         }
     }
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     match generate_upcoming_executions_for_app(&task, &app_spec, now, 10) {
         Ok(occurrences) => {
             let items: Vec<_> = occurrences
                 .into_iter()
                 .map(|occ| {
-                    let local_dt = occ.scheduled_at.with_timezone(&Local);
+                    let local_dt = occ.scheduled_at.to_zoned_datetime(TimeZone::system());
                     serde_json::json!({
-                        "period_start": occ.period.start_date.format("%Y-%m-%d").to_string(),
-                        "period_end": occ.period.end_date.format("%Y-%m-%d").to_string(),
-                        "scheduled_at_iso": occ.scheduled_at.to_rfc3339(),
-                        "scheduled_at_formatted": local_dt.format("%b %d, %Y %I:%M %p local").to_string(),
+                        "period_start": occ.period.start_date.strftime("%Y-%m-%d").to_string(),
+                        "period_end": occ.period.end_date.strftime("%Y-%m-%d").to_string(),
+                        "scheduled_at_iso": occ.scheduled_at.to_string(),
+                        "scheduled_at_formatted": local_dt.strftime("%b %d, %Y %I:%M %p local").to_string(),
                     })
                 })
                 .collect();

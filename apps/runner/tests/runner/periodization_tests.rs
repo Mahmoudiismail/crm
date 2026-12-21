@@ -1,4 +1,8 @@
-use chrono::{Local, NaiveDate, TimeZone, Timelike, Utc};
+use jiff::{
+    civil::{Date, Weekday},
+    tz::TimeZone,
+    Timestamp, ToSpan,
+};
 use runner_app::runner::config::RunnerConfig;
 use runner_app::runner::config::{
     generate_execution_periods, generate_upcoming_executions_for_app,
@@ -26,7 +30,7 @@ fn test_external_app_spec_owns_periodization_and_dates() {
 
 #[test]
 fn test_sequential_date_resolution_next_weekday() {
-    let now = Utc.with_ymd_and_hms(2026, 9, 8, 12, 0, 0).unwrap(); // Tuesday Sep 8, 2026
+    let now = "2026-09-08T12:00:00Z".parse::<Timestamp>().unwrap(); // Tuesday Sep 8, 2026
 
     // Resolve start: next sat -> Saturday Sep 12, 2026
     // Resolve end: next sat using start as base -> Saturday Sep 12, 2026 (exact same Saturday!)
@@ -39,19 +43,13 @@ fn test_sequential_date_resolution_next_weekday() {
     .unwrap();
 
     assert_eq!(periods.len(), 1);
-    assert_eq!(
-        periods[0].start_date,
-        NaiveDate::from_ymd_opt(2026, 9, 12).unwrap()
-    );
-    assert_eq!(
-        periods[0].end_date,
-        NaiveDate::from_ymd_opt(2026, 9, 12).unwrap()
-    );
+    assert_eq!(periods[0].start_date, Date::new(2026, 9, 12).unwrap());
+    assert_eq!(periods[0].end_date, Date::new(2026, 9, 12).unwrap());
 }
 
 #[test]
 fn test_beginning_of_month_and_eomonth_resolution() {
-    let now = Utc.with_ymd_and_hms(2026, 2, 10, 12, 0, 0).unwrap();
+    let now = "2026-02-10T12:00:00Z".parse::<Timestamp>().unwrap();
 
     let periods = resolve_and_generate_execution_periods(
         PeriodMode::Custom,
@@ -62,19 +60,13 @@ fn test_beginning_of_month_and_eomonth_resolution() {
     .unwrap();
 
     assert_eq!(periods.len(), 1);
-    assert_eq!(
-        periods[0].start_date,
-        NaiveDate::from_ymd_opt(2026, 2, 1).unwrap()
-    );
-    assert_eq!(
-        periods[0].end_date,
-        NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
-    );
+    assert_eq!(periods[0].start_date, Date::new(2026, 2, 1).unwrap());
+    assert_eq!(periods[0].end_date, Date::new(2026, 2, 28).unwrap());
 }
 
 #[test]
 fn test_next_week_end_date_is_six_days_after_start_date() {
-    let now = Utc.with_ymd_and_hms(2026, 11, 1, 12, 0, 0).unwrap();
+    let now = "2026-11-01T12:00:00Z".parse::<Timestamp>().unwrap();
 
     let periods = resolve_and_generate_execution_periods(
         PeriodMode::Daily,
@@ -87,11 +79,11 @@ fn test_next_week_end_date_is_six_days_after_start_date() {
     assert_eq!(periods.len(), 7);
     assert_eq!(
         periods.first().unwrap().start_date,
-        NaiveDate::from_ymd_opt(2026, 11, 6).unwrap()
+        Date::new(2026, 11, 6).unwrap()
     );
     assert_eq!(
         periods.last().unwrap().end_date,
-        NaiveDate::from_ymd_opt(2026, 11, 12).unwrap()
+        Date::new(2026, 11, 12).unwrap()
     );
 
     let custom_periods = resolve_and_generate_execution_periods(
@@ -102,15 +94,12 @@ fn test_next_week_end_date_is_six_days_after_start_date() {
     )
     .unwrap();
     assert_eq!(custom_periods.len(), 1);
-    assert_eq!(
-        custom_periods[0].end_date,
-        NaiveDate::from_ymd_opt(2026, 11, 12).unwrap()
-    );
+    assert_eq!(custom_periods[0].end_date, Date::new(2026, 11, 12).unwrap());
 }
 
 #[test]
 fn test_invalid_date_expression_fails_explicitly() {
-    let now = Utc::now();
+    let now = Timestamp::now();
     assert!(resolve_and_generate_execution_periods(
         PeriodMode::Custom,
         Some("invalid_date_xyz"),
@@ -130,7 +119,7 @@ fn test_invalid_date_expression_fails_explicitly() {
 
 #[test]
 fn test_custom_range_validation_start_after_end() {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let res = resolve_and_generate_execution_periods(
         PeriodMode::Custom,
         Some("2026-12-31"),
@@ -143,16 +132,16 @@ fn test_custom_range_validation_start_after_end() {
 
 #[test]
 fn test_period_generation_semantics() {
-    let jan15 = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
-    let sep10 = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let jan15 = Date::new(2026, 1, 15).unwrap();
+    let sep10 = Date::new(2026, 9, 10).unwrap();
 
     // Daily: inclusive range, one period per day.
-    let daily_start = NaiveDate::from_ymd_opt(2026, 10, 6).unwrap();
-    let daily_end = NaiveDate::from_ymd_opt(2026, 10, 12).unwrap();
+    let daily_start = Date::new(2026, 10, 6).unwrap();
+    let daily_end = Date::new(2026, 10, 12).unwrap();
     let daily = generate_execution_periods(PeriodMode::Daily, daily_start, daily_end);
     assert_eq!(daily.len(), 7);
     for (offset, period) in daily.iter().enumerate() {
-        let expected = daily_start + chrono::Duration::days(offset as i64);
+        let expected = daily_start + (offset as i64).days();
         assert_eq!(period.start_date, expected);
         assert_eq!(period.end_date, expected);
     }
@@ -166,80 +155,44 @@ fn test_period_generation_semantics() {
     // Monthly
     let monthly = generate_execution_periods(PeriodMode::Monthly, jan15, sep10);
     assert_eq!(monthly.len(), 9);
-    assert_eq!(
-        monthly[0].start_date,
-        NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
-    );
-    assert_eq!(
-        monthly[0].end_date,
-        NaiveDate::from_ymd_opt(2026, 1, 31).unwrap()
-    );
-    assert_eq!(
-        monthly[8].start_date,
-        NaiveDate::from_ymd_opt(2026, 9, 1).unwrap()
-    );
-    assert_eq!(
-        monthly[8].end_date,
-        NaiveDate::from_ymd_opt(2026, 9, 30).unwrap()
-    );
+    assert_eq!(monthly[0].start_date, Date::new(2026, 1, 1).unwrap());
+    assert_eq!(monthly[0].end_date, Date::new(2026, 1, 31).unwrap());
+    assert_eq!(monthly[8].start_date, Date::new(2026, 9, 1).unwrap());
+    assert_eq!(monthly[8].end_date, Date::new(2026, 9, 30).unwrap());
 
     // Quarterly
-    let feb15 = NaiveDate::from_ymd_opt(2026, 2, 15).unwrap();
-    let aug10 = NaiveDate::from_ymd_opt(2026, 8, 10).unwrap();
+    let feb15 = Date::new(2026, 2, 15).unwrap();
+    let aug10 = Date::new(2026, 8, 10).unwrap();
     let quarterly = generate_execution_periods(PeriodMode::Quarterly, feb15, aug10);
     assert_eq!(quarterly.len(), 3);
-    assert_eq!(
-        quarterly[0].start_date,
-        NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
-    );
-    assert_eq!(
-        quarterly[0].end_date,
-        NaiveDate::from_ymd_opt(2026, 3, 31).unwrap()
-    );
-    assert_eq!(
-        quarterly[2].start_date,
-        NaiveDate::from_ymd_opt(2026, 7, 1).unwrap()
-    );
-    assert_eq!(
-        quarterly[2].end_date,
-        NaiveDate::from_ymd_opt(2026, 9, 30).unwrap()
-    );
+    assert_eq!(quarterly[0].start_date, Date::new(2026, 1, 1).unwrap());
+    assert_eq!(quarterly[0].end_date, Date::new(2026, 3, 31).unwrap());
+    assert_eq!(quarterly[2].start_date, Date::new(2026, 7, 1).unwrap());
+    assert_eq!(quarterly[2].end_date, Date::new(2026, 9, 30).unwrap());
 
     // A Month
-    let start_2022 = NaiveDate::from_ymd_opt(2022, 9, 15).unwrap();
-    let end_2026 = NaiveDate::from_ymd_opt(2026, 9, 20).unwrap();
+    let start_2022 = Date::new(2022, 9, 15).unwrap();
+    let end_2026 = Date::new(2026, 9, 20).unwrap();
     let a_month = generate_execution_periods(PeriodMode::AMonth, start_2022, end_2026);
     assert_eq!(a_month.len(), 5);
     for (i, yr) in (2022..=2026).enumerate() {
-        assert_eq!(
-            a_month[i].start_date,
-            NaiveDate::from_ymd_opt(yr, 9, 1).unwrap()
-        );
-        assert_eq!(
-            a_month[i].end_date,
-            NaiveDate::from_ymd_opt(yr, 9, 30).unwrap()
-        );
+        assert_eq!(a_month[i].start_date, Date::new(yr as i16, 9, 1).unwrap());
+        assert_eq!(a_month[i].end_date, Date::new(yr as i16, 9, 30).unwrap());
     }
 
     // A Quarter
-    let start_q3 = NaiveDate::from_ymd_opt(2022, 8, 15).unwrap();
+    let start_q3 = Date::new(2022, 8, 15).unwrap();
     let a_quarter = generate_execution_periods(PeriodMode::AQuarter, start_q3, end_2026);
     assert_eq!(a_quarter.len(), 5);
     for (i, yr) in (2022..=2026).enumerate() {
-        assert_eq!(
-            a_quarter[i].start_date,
-            NaiveDate::from_ymd_opt(yr, 7, 1).unwrap()
-        );
-        assert_eq!(
-            a_quarter[i].end_date,
-            NaiveDate::from_ymd_opt(yr, 9, 30).unwrap()
-        );
+        assert_eq!(a_quarter[i].start_date, Date::new(yr as i16, 7, 1).unwrap());
+        assert_eq!(a_quarter[i].end_date, Date::new(yr as i16, 9, 30).unwrap());
     }
 }
 
 #[test]
 fn test_multiple_external_apps_independence_and_preview() {
-    let now = Utc.with_ymd_and_hms(2026, 1, 1, 10, 0, 0).unwrap();
+    let now = "2026-01-01T10:00:00Z".parse::<Timestamp>().unwrap();
 
     let app_a = ExternalAppSpec {
         app_id: "app_a".to_string(),
@@ -290,29 +243,29 @@ fn test_multiple_external_apps_independence_and_preview() {
     assert_eq!(preview_a.len(), 3);
     assert_eq!(
         preview_a[0].period.start_date,
-        NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
+        Date::new(2026, 1, 1).unwrap()
     );
     assert_eq!(
         preview_a[2].period.start_date,
-        NaiveDate::from_ymd_opt(2026, 3, 1).unwrap()
+        Date::new(2026, 3, 1).unwrap()
     );
 
     // App B has 4 quarterly periods (Q1, Q2, Q3, Q4)
     assert_eq!(preview_b.len(), 4);
     assert_eq!(
         preview_b[0].period.start_date,
-        NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
+        Date::new(2026, 1, 1).unwrap()
     );
     assert_eq!(
         preview_b[3].period.start_date,
-        NaiveDate::from_ymd_opt(2026, 10, 1).unwrap()
+        Date::new(2026, 10, 1).unwrap()
     );
 }
 
 #[test]
 fn test_preview_interval_grid_alignment() {
     // Current time: 10:37 UTC
-    let now = Utc.with_ymd_and_hms(2026, 1, 1, 10, 37, 0).unwrap();
+    let now = "2026-01-01T10:37:00Z".parse::<Timestamp>().unwrap();
 
     let app = ExternalAppSpec {
         app_id: "grid_app".to_string(),
@@ -352,7 +305,7 @@ fn test_preview_interval_grid_alignment() {
 
     // Next scheduled execution MUST be 11:00 UTC (aligned to 08:00 grid), NOT 10:37!
     let first = preview[0].scheduled_at;
-    let local_first = first.with_timezone(&Local);
+    let local_first = first.to_zoned_datetime(TimeZone::system());
     assert_eq!(local_first.hour(), 11);
     assert_eq!(local_first.minute(), 0);
 }
@@ -746,7 +699,7 @@ async fn test_concurrent_period_execution() {
 
 #[test]
 fn test_beginning_of_prev_month_resolution() {
-    let now = Utc.with_ymd_and_hms(2026, 3, 15, 12, 0, 0).unwrap(); // March 15, 2026
+    let now = "2026-03-15T12:00:00Z".parse::<Timestamp>().unwrap(); // March 15, 2026
 
     let periods = resolve_and_generate_execution_periods(
         PeriodMode::Custom,
@@ -758,15 +711,9 @@ fn test_beginning_of_prev_month_resolution() {
 
     assert_eq!(periods.len(), 1);
     // Start Date: Feb 1, 2026
-    assert_eq!(
-        periods[0].start_date,
-        NaiveDate::from_ymd_opt(2026, 2, 1).unwrap()
-    );
+    assert_eq!(periods[0].start_date, Date::new(2026, 2, 1).unwrap());
     // End Date (eomonth based on Feb 1): Feb 28, 2026
-    assert_eq!(
-        periods[0].end_date,
-        NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
-    );
+    assert_eq!(periods[0].end_date, Date::new(2026, 2, 28).unwrap());
 }
 
 #[tokio::test]
@@ -1270,13 +1217,13 @@ async fn test_post_run_external_app_execution() {
 
 #[test]
 fn test_live_preview_monthly_full_year_generation() {
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     use runner_app::runner::config::{
         ExternalAppSpec, PeriodMode, Repetition, RunnerTask, TaskSchedule,
     };
     use std::collections::HashMap;
 
-    let now = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap();
+    let now = "2024-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
     let task = RunnerTask {
         id: "t1".to_string(),
         name: "Monthly Task".to_string(),
@@ -1322,10 +1269,10 @@ fn test_live_preview_monthly_full_year_generation() {
 
 #[test]
 fn test_live_preview_keeps_recurring_schedule_when_custom_end_date_is_past() {
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     use runner_app::runner::config::{Repetition, RunnerTask, TaskSchedule};
 
-    let now = Utc.with_ymd_and_hms(2026, 10, 14, 12, 0, 0).unwrap();
+    let now = "2026-10-14T12:00:00Z".parse::<Timestamp>().unwrap();
     let task = RunnerTask {
         id: "past_period_task".to_string(),
         name: "Past Period Task".to_string(),
@@ -1362,21 +1309,22 @@ fn test_live_preview_keeps_recurring_schedule_when_custom_end_date_is_past() {
     assert_eq!(executions.len(), 10);
     assert!(executions.iter().all(|item| item.scheduled_at >= now));
     assert!(executions.iter().all(|item| {
-        item.period.start_date == NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
-            && item.period.end_date == NaiveDate::from_ymd_opt(2026, 10, 13).unwrap()
+        item.period.start_date == Date::new(2026, 1, 1).unwrap()
+            && item.period.end_date == Date::new(2026, 10, 13).unwrap()
     }));
 }
 
 #[test]
 fn preview_resolves_yesterday_against_each_scheduled_run_and_skips_week_offs() {
-    use chrono::Datelike;
+    use jiff::tz::TimeZone;
     use runner_app::runner::config::{Repetition, TaskSchedule, WorkingHours};
 
-    let now = Local
-        .with_ymd_and_hms(2026, 10, 16, 20, 0, 0)
-        .single()
+    let now = Date::new(2026, 10, 16)
         .unwrap()
-        .with_timezone(&Utc);
+        .at(20, 0, 0, 0)
+        .to_zoned_datetime(TimeZone::system())
+        .unwrap()
+        .timestamp();
     let mut working_days = HashMap::new();
     for day in [
         "Saturday",
@@ -1428,31 +1376,27 @@ fn preview_resolves_yesterday_against_each_scheduled_run_and_skips_week_offs() {
     let preview = generate_upcoming_executions_for_app(&task, &app, now, 10).unwrap();
     assert_eq!(preview.len(), 10);
 
-    let first_local = preview[0].scheduled_at.with_timezone(&Local);
-    assert_eq!(
-        first_local.date_naive(),
-        NaiveDate::from_ymd_opt(2026, 10, 17).unwrap()
-    );
+    let first_local = preview[0]
+        .scheduled_at
+        .to_zoned_datetime(TimeZone::system());
+    assert_eq!(first_local.date(), Date::new(2026, 10, 17).unwrap());
     assert_eq!(
         preview[0].period.start_date,
-        NaiveDate::from_ymd_opt(2026, 10, 1).unwrap()
+        Date::new(2026, 10, 1).unwrap()
     );
-    assert_eq!(
-        preview[0].period.end_date,
-        NaiveDate::from_ymd_opt(2026, 10, 16).unwrap()
-    );
+    assert_eq!(preview[0].period.end_date, Date::new(2026, 10, 16).unwrap());
 
-    let second_local = preview[1].scheduled_at.with_timezone(&Local);
-    assert_eq!(
-        second_local.date_naive(),
-        NaiveDate::from_ymd_opt(2026, 10, 18).unwrap()
-    );
-    assert_eq!(
-        preview[1].period.end_date,
-        NaiveDate::from_ymd_opt(2026, 10, 17).unwrap()
-    );
+    let second_local = preview[1]
+        .scheduled_at
+        .to_zoned_datetime(TimeZone::system());
+    assert_eq!(second_local.date(), Date::new(2026, 10, 18).unwrap());
+    assert_eq!(preview[1].period.end_date, Date::new(2026, 10, 17).unwrap());
 
-    assert!(preview
-        .iter()
-        .all(|item| { item.scheduled_at.with_timezone(&Local).weekday() != chrono::Weekday::Fri }));
+    assert!(preview.iter().all(|item| {
+        item.scheduled_at
+            .to_zoned_datetime(TimeZone::system())
+            .date()
+            .weekday()
+            != Weekday::Friday
+    }));
 }

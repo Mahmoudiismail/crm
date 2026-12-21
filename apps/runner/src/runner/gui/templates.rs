@@ -8,7 +8,7 @@ use super::TAILWIND_CDN;
 use crate::runner::config::*;
 use crate::runner::engine::*;
 use anyhow::{Context, Result};
-use chrono::{Local, Utc};
+use jiff::{tz::TimeZone, Timestamp};
 use std::collections::HashMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -790,10 +790,10 @@ pub(crate) fn local_datetime_value(value: &str) -> String {
     if value.is_empty() {
         return String::new();
     }
-    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(value) {
+    if let Ok(dt) = value.parse::<Timestamp>() {
         return dt
-            .with_timezone(&Local)
-            .format("%Y-%m-%dT%H:%M")
+            .to_zoned_datetime(TimeZone::system())
+            .strftime("%Y-%m-%dT%H:%M")
             .to_string();
     }
     String::new()

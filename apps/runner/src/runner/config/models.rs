@@ -146,8 +146,8 @@ pub enum PeriodMode {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExecutionPeriod {
-    pub start_date: chrono::NaiveDate,
-    pub end_date: chrono::NaiveDate,
+    pub start_date: jiff::civil::Date,
+    pub end_date: jiff::civil::Date,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

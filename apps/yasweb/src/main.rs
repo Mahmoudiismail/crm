@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
-use chrono::Local;
 use crm_tool::manifest::{AppArg, AppManifest, ArgType};
+use jiff::ZonedDateTime;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -1153,8 +1153,8 @@ async fn main() -> Result<()> {
                         {
                             if let Some(sk) = &report_conf.start_date_key {
                                 if let Some(parsed) = crm_tool::utils::parse_flexible_date(st_str) {
-                                    let parsed_dt = parsed.and_hms_opt(0, 0, 0).expect("midnight is valid");
-                                    Some(parsed_dt.format(&sk.format).to_string())
+                                    let parsed_dt = parsed.at(0, 0, 0, 0);
+                                    Some(parsed_dt.strftime(&sk.format).to_string())
                                 } else {
                                     effective_start_date.clone()
                                 }
@@ -1173,8 +1173,8 @@ async fn main() -> Result<()> {
                         {
                             if let Some(ek) = &report_conf.end_date_key {
                                 if let Some(parsed) = crm_tool::utils::parse_flexible_date(ed_str) {
-                                    let parsed_dt = parsed.and_hms_opt(23, 59, 59).expect("23:59:59 is valid");
-                                    Some(parsed_dt.format(&ek.format).to_string())
+                                    let parsed_dt = parsed.at(23, 59, 59, 0);
+                                    Some(parsed_dt.strftime(&ek.format).to_string())
                                 } else {
                                     effective_end_date.clone()
                                 }
@@ -1203,7 +1203,7 @@ async fn main() -> Result<()> {
                     let date_suffix = if let Some(st) = effective_start_date.clone() {
                         st
                     } else {
-                        chrono::Local::now().format("%d-%m-%Y").to_string()
+                        ZonedDateTime::now().strftime("%d-%m-%Y").to_string()
                     };
 
                     let safe_report_name = sanitize_filename_component(&active_report_name);
@@ -1227,7 +1227,7 @@ async fn main() -> Result<()> {
 
                     let mut final_filename = format!("{}_{}.xlsx", active_report_name, date_suffix);
                     if add_time_to_file {
-                        let time_suffix = Local::now().format("%H%M%S").to_string();
+                        let time_suffix = ZonedDateTime::now().strftime("%H%M%S").to_string();
                         final_filename = format!(
                             "{}_{}_{}.xlsx",
                             active_report_name, date_suffix, time_suffix
