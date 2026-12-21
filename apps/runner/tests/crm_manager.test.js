@@ -635,7 +635,6 @@ test("Ticket and Calls bulk routes and selection controls are present in the Run
     assert.ok(ticketModalStart > recordsTemplateEnd, "Ticket modal must be outside the records x-if template");
     assert.ok(callModalStart > ticketModalStart, "Call modal must follow the Ticket modal");
 
-    const template = fs.readFileSync(path.join(__dirname, "../src/runner/gui/templates.rs"), "utf8");
     const routes = fs.readFileSync(path.join(__dirname, "../src/runner/gui/routes.rs"), "utf8");
     const main = fs.readFileSync(path.join(__dirname, "../../crm/src/main.rs"), "utf8");
     const fetcher = fs.readFileSync(path.join(__dirname, "../../crm/src/crm/gui_fetcher.rs"), "utf8");
