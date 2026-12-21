@@ -1421,6 +1421,7 @@ pub(crate) fn render_crm_manager_page() -> String {
     </div>
     <div x-show="!recordLoading[mainTab] && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
   </section>
+  </template>
 
     <div x-show="bulkTicketModal.open" x-cloak @click.self="if(!bulkTicketModal.running) bulkTicketModal.open=false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div class="max-h-[90vh] w-full max-w-xl overflow-auto rounded-lg bg-white p-5 shadow-xl">
@@ -1455,8 +1456,8 @@ pub(crate) fn render_crm_manager_page() -> String {
         <div class="mt-4 flex justify-end gap-2 border-t pt-3"><button type="button" @click="bulkCallModal.open=false" :disabled="bulkCallModal.running" class="rounded border px-3 py-2 text-xs">Cancel</button><button type="button" @click="submitBulkCallUpdate()" :disabled="bulkCallModal.running" class="rounded bg-blue-700 px-4 py-2 text-xs font-semibold text-white" x-text="bulkCallModal.running ? 'Processing…' : 'Apply Bulk Update'"></button></div>
       </div>
     </div>
-  </template>
-  <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+
+    <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div><h3 class="text-lg font-semibold text-gray-900">Calls</h3><p class="mt-1 text-sm text-gray-500">Live call-log inventory follows V6 status × branch pagination. CSV export remains available below.</p></div>
       <button type="button" @click="generateCallsReport()" :disabled="loading" class="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50" x-text="loading ? 'Generating…' : 'Generate Calls Report'"></button>
