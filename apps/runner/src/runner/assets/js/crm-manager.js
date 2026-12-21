@@ -23,8 +23,14 @@ window.crmManager = function () {
         ruleFilters: { branchIds: [], categoryId: "", typeId: "", subtypeId: "" },
         formSearch: "",
         formFilters: { branchId: "", status: "", enabled: "" },
-        userStatusFilter: "",
-        userAgentStatusFilter: "",
+        userStatusFilter: "active",
+        userAgentStatusFilter: "has_profile",
+        userRoleFilter: "",
+        userDesktopProfileFilter: "",
+        userSkillProfileFilter: "",
+        userContactCenterFilter: "",
+        tableSorts: { users: [], tickets: [], leads: [], calls: [], rules: [], forms: [], apilog: [] },
+        detailModal: { open: false, title: "", loading: false, data: null, error: "" },
         userTypeFilter: "",
         userAccessGroupFilter: "",
         userBranchFilter: "",
@@ -45,9 +51,17 @@ window.crmManager = function () {
         ruleDetail: null,
         ruleRoutesJson: "[]",
         facebookForms: [],
+        selectedFormIds: [],
+        bulkFormBranchId: "",
         ticketRecords: [],
         leadRecords: [],
         callRecords: [],
+        selectedTicketIds: [],
+        selectedCallIds: [],
+        eventNameOptions: [],
+        eventOutcomeOptions: [],
+        bulkTicketModal: { open: false, running: false, batchSize: 100, clearAgentOnTeamChange: true, statusId: "", teamId: "", error: "", summary: "" },
+        bulkCallModal: { open: false, running: false, linkContact: true, createIfMissingContact: false, firstName: "Refused", lastName: "Refused", genderId: "8bcb4464-c6c5-4bde-a5c9-e5c8b6541823", nationalityId: "989dfa4b-0c74-4d33-86c5-69e95b7fc835", createEvent: true, eventName: "consult_new_request", outcomeId: "f5740522-aecc-4913-a404-4fc37c9f7d23", error: "", summary: "" },
         recordFilter: "",
         localFilters: {
             tickets: { priorityName: "", teamName: "", assignedUserName: "", createdByName: "", assignmentType: "" },
@@ -133,7 +147,7 @@ window.crmManager = function () {
             return ({
                 tickets: ["displayId", "subject", "statusName", "priorityName", "patientName", "branchName", "deptName", "typeName", "subTypeName", "categoryName", "teamName", "assignedUserName", "createdAt", "updatedAt"],
                 leads: ["displayId", "subject", "statusName", "priorityName", "contactName", "branchName", "svcTypeName", "svcSubTypeName", "formName", "campaignName", "teamName", "assignedUserName", "createdAt", "updatedAt"],
-                calls: ["callId", "queueStatus", "callStatusName", "callType", "eventType", "callerName", "phone", "branchName", "assignedUserName", "duration", "callDateFmt", "startTimeFmt"]
+                calls: ["callId", "queueStatus", "callStatusName", "callType", "eventType", "callerName", "phone", "branchName", "assignedUserName", "duration", "callDateFmt", "startTimeFmt", "endTimeFmt"]
             })[this.mainTab] || [];
         },
         recordFilterValue(record, field) {
@@ -160,17 +174,22 @@ window.crmManager = function () {
         get visibleRecords() {
             const query = this.recordFilter.trim().toLowerCase();
             const filters = this.localFilters[this.mainTab] || {};
-            return this.currentRecords.filter((record) => {
+            const filtered = this.currentRecords.filter((record) => {
                 if (query && !JSON.stringify(record).toLowerCase().includes(query)) return false;
                 for (const [key, value] of Object.entries(filters)) {
                     if (value === "" || value === null || value === undefined) continue;
-                    if (key === "minDuration" && Number(this.recordFilterValue(record, "duration")) < Number(value)) return false;
-                    if (key === "maxDuration" && Number(this.recordFilterValue(record, "duration")) > Number(value)) return false;
-                    if (key === "minDuration" || key === "maxDuration") continue;
+                    if (key === "minDuration" || key === "maxDuration") {
+                        const duration = Number(this.recordFilterValue(record, "duration"));
+                        if (!Number.isFinite(duration)) return false;
+                        if (key === "minDuration" && duration < Number(value)) return false;
+                        if (key === "maxDuration" && duration > Number(value)) return false;
+                        continue;
+                    }
                     if (String(this.recordFilterValue(record, key)) !== String(value)) return false;
                 }
                 return true;
             });
+            return this.sortRows(filtered, this.mainTab);
         },
 
         recordFilterOptions(field) {
@@ -202,6 +221,7 @@ window.crmManager = function () {
                     site,
                     teamIds: Array.isArray(teams) ? teams : (agent.team ? [agent.team] : (detail.team ? [detail.team] : [])),
                     teamName: agent.teamName || agent.team_name || agent.team?.name || detail.teamName || detail.team?.name || "",
+                    active: agent.active ?? detail.active ?? identity.active,
                     contactCenterEnabled: agent.contactCenterEnabled ?? detail.contactCenterEnabled,
                     agentCapabilitiesEnabled: agent.agentCapabilitiesEnabled ?? detail.agentCapabilitiesEnabled,
                     supervisorCapabilitiesEnabled: agent.supervisorCapabilitiesEnabled ?? detail.supervisorCapabilitiesEnabled,
@@ -213,7 +233,7 @@ window.crmManager = function () {
         get visibleAssignmentRules() {
             const query = this.ruleSearch.trim().toLowerCase();
             const filters = this.ruleFilters;
-            return (this.assignmentRules || []).filter((rule) => {
+            const filtered = (this.assignmentRules || []).filter((rule) => {
                 if (query && !JSON.stringify(rule).toLowerCase().includes(query)) return false;
                 const branches = rule.branch_ids || rule.branchIds || rule.branches || (rule.branch_id ? [rule.branch_id] : []);
                 const branchIds = (Array.isArray(branches) ? branches : [branches]).map((item) => typeof item === "string" ? item : (item?.id || item?.branch_id)).filter(Boolean);
@@ -226,11 +246,12 @@ window.crmManager = function () {
                 if (filters.subtypeId && String(subtypeId) !== filters.subtypeId) return false;
                 return true;
             });
+            return this.sortRows(filtered, "rules");
         },
 
         get visibleFacebookForms() {
             const query = this.formSearch.trim().toLowerCase();
-            return (this.facebookForms || []).filter((form) => {
+            const filtered = (this.facebookForms || []).filter((form) => {
                 if (query && ![form.form_name, form.form_id, form.status, form.branch_id]
                     .some((value) => String(value || "").toLowerCase().includes(query))) return false;
                 if (this.formFilters.branchId && String(form.branch_id || "") !== this.formFilters.branchId) return false;
@@ -238,24 +259,25 @@ window.crmManager = function () {
                 if (this.formFilters.enabled && String(Boolean(form.is_enabled ?? form.enabled)) !== this.formFilters.enabled) return false;
                 return true;
             });
+            return this.sortRows(filtered, "forms");
         },
 
         get filteredApiLogText() {
             const query = this.apiLogFilter.trim().toLowerCase();
-            return this.apiLogText.split("\\n").filter((line) => {
+            return this.apiLogText.split("\n").filter((line) => {
                 if (query && !line.toLowerCase().includes(query)) return false;
                 let event;
                 try { event = JSON.parse(line); } catch (_) { return !this.apiLogMethodFilter && !this.apiLogOnlyErrors; }
                 if (this.apiLogMethodFilter && String(event.method || "").toUpperCase() !== this.apiLogMethodFilter) return false;
                 if (this.apiLogOnlyErrors && !(Number(event.status) >= 400 || (event.outcome && !["success", "ok"].includes(String(event.outcome).toLowerCase())))) return false;
                 return true;
-            }).join("\\n");
+            }).join("\n");
         },
 
         get visibleUsers() {
             const rows = this.activeTab === "crm" ? this.crmUsers : this.webexUsersWithAgentData;
             const query = (this.filters[this.activeTab] || "").trim().toLowerCase();
-            return rows.filter((user) => {
+            const filtered = rows.filter((user) => {
                 const matchesText = !query ||
                     [this.userName(user), this.userEmail(user), this.crmUserId(user), user.id, user.userId]
                         .some((value) => String(value || "").toLowerCase().includes(query));
@@ -278,7 +300,7 @@ window.crmManager = function () {
                         : (Array.isArray(user.teamIds)
                             ? user.teamIds.map((item) => typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id || item?.team?.id))
                             : []);
-                    if (!ids.includes(this.userTeamFilter)) return false;
+                    if (!ids.map(String).includes(String(this.userTeamFilter))) return false;
                 }
                 if (this.activeTab === "crm") {
                     const record = this.crmUserRecord(user);
@@ -299,8 +321,300 @@ window.crmManager = function () {
                     if (this.userUpdatedFrom && (!Number.isFinite(updated) || updated < Date.parse(this.userUpdatedFrom))) return false;
                     if (this.userUpdatedTo && (!Number.isFinite(updated) || updated > Date.parse(this.userUpdatedTo + "T23:59:59"))) return false;
                 }
+                if (this.activeTab === "webex") {
+                    const agent = user.wxccAgent || user;
+                    const agentProfile = agent.agentProfileId || agent.agent_profile_id || agent.agentProfile?.id || "";
+                    const skillProfile = agent.skillProfileId || agent.skill_profile_id || agent.skillProfile?.id || "";
+                    const isAgent = agent.agentCapabilitiesEnabled === true || agent.agent_capabilities_enabled === true;
+                    const isSupervisor = agent.supervisorCapabilitiesEnabled === true || agent.supervisor_capabilities_enabled === true;
+                    if (this.userRoleFilter === "agent" && !isAgent) return false;
+                    if (this.userRoleFilter === "supervisor" && !isSupervisor) return false;
+                    if (this.userDesktopProfileFilter && String(agentProfile) !== this.userDesktopProfileFilter) return false;
+                    if (this.userSkillProfileFilter && String(skillProfile) !== this.userSkillProfileFilter) return false;
+                    const contactCenterEnabled = user.contactCenterEnabled ?? agent.contactCenterEnabled;
+                    if (this.userContactCenterFilter && (contactCenterEnabled === undefined || contactCenterEnabled === null || String(Boolean(contactCenterEnabled)) !== this.userContactCenterFilter)) return false;
+                }
                 return true;
             });
+            return this.sortRows(filtered, "users");
+        },
+
+
+        sortRows(rows, tab) {
+            const sorts = this.tableSorts[tab] || [];
+            if (!sorts.length) return rows;
+            return [...rows].sort((left, right) => {
+                for (const sort of sorts) {
+                    const value = (row) => tab === "users"
+                        ? (sort.field === "name" ? this.userName(row) : sort.field === "email" ? this.userEmail(row) : sort.field === "branch" ? this.crmBranchNames(row) : sort.field === "team" ? this.crmTeamNames(row) : sort.field === "status" ? (this.activeTab === "crm" ? this.crmUserStatus(row) : this.wxccAgentStatus(row)) : row?.[sort.field])
+                        : this.recordFilterValue(row, sort.field);
+                    const a = value(left), b = value(right);
+                    const an = Number(a), bn = Number(b);
+                    const cmp = a !== "" && b !== "" && Number.isFinite(an) && Number.isFinite(bn) ? an - bn : String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true, sensitivity: "base" });
+                    if (cmp) return sort.direction === "desc" ? -cmp : cmp;
+                }
+                return 0;
+            });
+        },
+
+        toggleSort(tab, field) {
+            const sorts = [...(this.tableSorts[tab] || [])];
+            const index = sorts.findIndex((item) => item.field === field);
+            if (index < 0) sorts.push({ field, direction: "asc" });
+            else if (sorts[index].direction === "asc") sorts[index] = { field, direction: "desc" };
+            else sorts.splice(index, 1);
+            this.tableSorts[tab] = sorts;
+        },
+
+        sortLabel(tab, field) {
+            const index = (this.tableSorts[tab] || []).findIndex((item) => item.field === field);
+            if (index < 0) return "";
+            return (index + 1) + (this.tableSorts[tab][index].direction === "asc" ? " ↑" : " ↓");
+        },
+
+        resetTableState(tab) {
+            this.tableSorts[tab] = [];
+            if (tab === "rules") {
+                this.ruleSearch = "";
+                this.ruleFilters = { branchIds: [], categoryId: "", typeId: "", subtypeId: "" };
+            } else if (tab === "forms") {
+                this.formSearch = "";
+                this.formFilters = { branchId: "", status: "", enabled: "" };
+                this.selectedFormIds = [];
+            } else if (tab === "apilog") {
+                this.apiLogFilter = "";
+                this.apiLogMethodFilter = "";
+                this.apiLogOnlyErrors = false;
+            } else if (tab === "users") {
+                this.userStatusFilter = this.activeTab === "crm" ? "active" : "";
+                this.userAgentStatusFilter = this.activeTab === "crm" ? "has_profile" : "";
+                this.userTypeFilter = "";
+                this.userAccessGroupFilter = "";
+                this.userRoleFilter = "";
+                this.userDesktopProfileFilter = "";
+                this.userSkillProfileFilter = "";
+                this.userContactCenterFilter = "";
+                this.userBranchFilter = this.userTeamFilter = this.userSiteFilter = "";
+                this.userUpdatedFrom = this.userUpdatedTo = "";
+                this.filters[this.activeTab] = "";
+            } else if (["tickets", "leads", "calls"].includes(tab)) {
+                this.recordFilter = "";
+                this.localFilters[tab] = Object.fromEntries(Object.keys(this.localFilters[tab]).map((key) => [key, ""]));
+                const defaults = {
+                    tickets: { from_date: "", to_date: "", branch_ids: [], status_ids: ["275688a4-df41-4725-ae56-fd2deab9c1c9", "f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0", "a1405c6e-50eb-4c65-a1ac-d2142c190bb0", "399a4f01-af8c-4272-8255-a3c9996066bf"] },
+                    leads: { from_date: "", to_date: "", branch_ids: [] },
+                    calls: { from_date: this.currentMonthStart(), to_date: "", branch_ids: [], statuses: ["open"] }
+                };
+                this.recordFilters[tab] = defaults[tab];
+                if (tab === "tickets") this.selectedTicketIds = [];
+                if (tab === "calls") this.selectedCallIds = [];
+                void this.reloadRecords(tab);
+            }
+        },
+
+        exportRowsCsv(rows, filename) {
+            if (!rows?.length) return;
+            const keys = [...new Set(rows.flatMap((row) => Object.keys(row).filter((key) => key !== "raw")))];
+            const cell = (value) => '"' + (value == null ? "" : (typeof value === "object" ? JSON.stringify(value) : String(value))).replace(/"/g, '""') + '"';
+            const csv = [keys.map(cell).join(",")].concat(rows.map((row) => keys.map((key) => cell(row[key])).join(","))).join("\r\n");
+            const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+            URL.revokeObjectURL(url);
+        },
+
+        exportRecordsCsv() { this.exportRowsCsv(this.visibleRecords, this.mainTab + ".csv"); },
+        exportRulesCsv() { this.exportRowsCsv(this.visibleAssignmentRules, "assignment-rules.csv"); },
+        exportFormsCsv() { this.exportRowsCsv(this.visibleFacebookForms, "facebook-forms.csv"); },
+        exportApiLogCsv() { this.exportRowsCsv(this.filteredApiLogText.split("\n").filter(Boolean).map((line) => { try { return JSON.parse(line); } catch (_) { return { event: line }; } }), "api-log.csv"); },
+
+        toggleRecordSelection(tab, id, checked) {
+            const key = tab === "tickets" ? "selectedTicketIds" : "selectedCallIds";
+            const selected = new Set(this[key]);
+            if (checked) selected.add(id);
+            else selected.delete(id);
+            this[key] = [...selected];
+        },
+
+        selectVisibleRecords(tab, checked) {
+            const key = tab === "tickets" ? "selectedTicketIds" : "selectedCallIds";
+            const selected = new Set(this[key]);
+            for (const record of this.visibleRecords) {
+                if (checked) selected.add(record.id);
+                else selected.delete(record.id);
+            }
+            this[key] = [...selected];
+        },
+
+        openBulkTicketModal() {
+            if (!this.selectedTicketIds.length) return;
+            this.bulkTicketModal = {
+                open: true, running: false, batchSize: 100, clearAgentOnTeamChange: true,
+                statusId: "", teamId: "", error: "",
+                summary: "Ready to update " + this.selectedTicketIds.length + " ticket(s)."
+            };
+        },
+
+        async submitBulkTicketUpdate() {
+            const modal = this.bulkTicketModal;
+            if (!modal.statusId && !modal.teamId) {
+                modal.error = "Select a Target Status and/or Assigned Team.";
+                return;
+            }
+            const parsedBatch = Math.floor(Number(modal.batchSize));
+            if (!Number.isFinite(parsedBatch) || parsedBatch < 1) {
+                modal.error = "Batch size must be at least 1.";
+                return;
+            }
+            const batchSize = Math.min(500, parsedBatch);
+            const ids = [...this.selectedTicketIds];
+            modal.running = true;
+            modal.error = "";
+            let updated = 0;
+            let failed = 0;
+            try {
+                for (let index = 0; index < ids.length; index += batchSize) {
+                    const chunk = ids.slice(index, index + batchSize);
+                    try {
+                        await this.crmMutation("/api/crm/tickets/bulk", "POST", {
+                            ids: chunk,
+                            ...(modal.statusId ? { status_id: modal.statusId } : {}),
+                            ...(modal.teamId ? { assigned_team_id: modal.teamId } : {}),
+                            clear_agent_on_team_change: Boolean(modal.clearAgentOnTeamChange)
+                        });
+                        updated += chunk.length;
+                    } catch (error) {
+                        failed += chunk.length;
+                        modal.error = error.message || "A ticket batch failed.";
+                    }
+                    modal.summary = "Processed " + Math.min(index + chunk.length, ids.length) + " of " + ids.length +
+                        " — Updated: " + updated + ", Failed: " + failed;
+                }
+                if (updated > 0) {
+                    this.selectedTicketIds = [];
+                    await this.reloadRecords("tickets");
+                }
+            } catch (error) {
+                modal.error = error.message || "Bulk ticket update failed.";
+            } finally {
+                modal.running = false;
+            }
+        },
+
+        async openBulkCallModal() {
+            if (!this.selectedCallIds.length) return;
+            this.bulkCallModal = {
+                open: true, running: false, linkContact: true, createIfMissingContact: false,
+                firstName: "Refused", lastName: "Refused",
+                genderId: "8bcb4464-c6c5-4bde-a5c9-e5c8b6541823",
+                nationalityId: "989dfa4b-0c74-4d33-86c5-69e95b7fc835",
+                createEvent: true, eventName: "consult_new_request",
+                outcomeId: "f5740522-aecc-4913-a404-4fc37c9f7d23",
+                error: "", summary: "Loading event names & outcomes..."
+            };
+            try {
+                const options = await this.loadJson("/api/crm/calls/event-options");
+                this.eventNameOptions = Array.isArray(options.event_names) ? options.event_names : [];
+                this.eventOutcomeOptions = Array.isArray(options.outcomes) ? options.outcomes : [];
+                if (!this.eventNameOptions.some((item) => item.id === this.bulkCallModal.eventName)) {
+                    this.bulkCallModal.eventName = this.eventNameOptions[0]?.id || "";
+                }
+                if (!this.eventOutcomeOptions.some((item) => item.id === this.bulkCallModal.outcomeId)) {
+                    this.bulkCallModal.outcomeId = this.eventOutcomeOptions[0]?.id || "";
+                }
+                this.bulkCallModal.summary = "Ready to process " + this.selectedCallIds.length + " call(s).";
+            } catch (error) {
+                this.bulkCallModal.error = error.message || "Could not load event names and outcomes.";
+            }
+        },
+
+        async submitBulkCallUpdate() {
+            const modal = this.bulkCallModal;
+            if (!modal.linkContact && !modal.createEvent) {
+                modal.error = "Select at least one action (Link Contact or Create Event).";
+                return;
+            }
+            if (modal.createEvent && !String(modal.eventName || "").trim()) {
+                modal.error = "Please enter an Event Name.";
+                return;
+            }
+            const ids = [...this.selectedCallIds];
+            modal.running = true;
+            modal.error = "";
+            try {
+                const result = await this.crmMutation("/api/crm/calls/bulk", "POST", {
+                    ids,
+                    link_contact: Boolean(modal.linkContact),
+                    create_if_missing_contact: Boolean(modal.createIfMissingContact),
+                    first_name: modal.firstName,
+                    last_name: modal.lastName,
+                    gender_id: modal.genderId,
+                    nationality_id: modal.nationalityId,
+                    create_event: Boolean(modal.createEvent),
+                    event_name: modal.eventName,
+                    outcome_id: modal.outcomeId
+                });
+                modal.summary = "Processed " + Number(result.processed || 0) + " of " + ids.length +
+                    " — Linked: " + Number(result.linked || 0) +
+                    ", Events: " + Number(result.events_created || 0) +
+                    ", Failed: " + Number(result.failed || 0);
+                const firstError = (result.errors || []).find((item) => item && item.error);
+                if (firstError) modal.error = firstError.error;
+                if (Number(result.linked || 0) > 0 || Number(result.events_created || 0) > 0) {
+                    this.selectedCallIds = [];
+                    await this.reloadRecords("calls");
+                }
+            } catch (error) {
+                modal.error = error.message || "Bulk call update failed.";
+            } finally {
+                modal.running = false;
+            }
+        },
+
+        async openRecordDetails(record) {
+            this.detailModal = { open: true, title: "Call details", loading: false, data: record.raw || record, error: "" };
+        },
+
+        async openUserDetails(user) {
+            this.detailModal = { open: true, title: "User details", loading: true, data: null, error: "" };
+            try {
+                this.detailModal.data = this.activeTab === "crm" ? user : await this.loadJson("/api/wxcc/users/" + encodeURIComponent(user.wxccUserId || user.id || user.userId));
+            } catch (error) {
+                this.detailModal.error = error.message || "Could not load user details";
+            } finally { this.detailModal.loading = false; }
+        },
+
+        async deactivateCrmUser(user) {
+            const id = this.crmUserId(user);
+            if (!id || !window.confirm("Deactivate this CRM user?")) return;
+            this.operationBusy = true;
+            try {
+                await this.crmMutation("/api/crm/users/" + encodeURIComponent(id), "PUT", { active: "inactive" });
+                await this.loadTab("crm", true);
+            } catch (error) { this.error = error.message || "CRM user deactivation failed"; }
+            finally { this.operationBusy = false; }
+        },
+
+        async setCrmAgentOnline(user) {
+            const profile = user?.agent_profile;
+            const profileId = profile?.id;
+            if (!profileId || !window.confirm("Set this CRM agent online?")) return;
+            this.operationBusy = true;
+            this.error = "";
+            try {
+                const record = this.crmUserRecord(user);
+                await this.crmMutation("/api/crm/agent-profiles/" + encodeURIComponent(profileId), "POST", {
+                    user_id: profile.user_id || record.id || this.crmUserId(user),
+                    agent_id: profile.agent_id || record.email || null,
+                    priline_number: profile.priline_number || null,
+                    branch_id: profile.branch_id || this.crmBranchIds(user)[0] || null,
+                    active: true,
+                    role: profile.role || "agent"
+                });
+                await this.loadTab("crm", true);
+            } catch (error) { this.error = error.message || "Could not set CRM agent online"; }
+            finally { this.operationBusy = false; }
         },
 
         loadedTabs: {},
@@ -347,9 +661,10 @@ window.crmManager = function () {
                         this.ensureMasterMenus(),
                     ]);
                     this.facebookForms = Array.isArray(rows) ? rows.map((form) => ({ ...form, _branchDraft: form.branch_id || "" })) : [];
+                    this.selectedFormIds = [];
                 } else if (tab === "apilog") {
                     const events = await this.loadJson("/api/crm/logs");
-                    this.apiLogText = JSON.stringify(Array.isArray(events) ? events : [], null, 2);
+                    this.apiLogText = (Array.isArray(events) ? events : []).map((event) => JSON.stringify(event)).join("\n");
                 } else if (tab === "webex") {
                     const [directory, inventory] = await Promise.all([
                         this.loadJson("/api/webex/users"),
@@ -453,17 +768,25 @@ window.crmManager = function () {
 
         normalizeCall(call, queueStatus) {
             const contact = call.contact || {};
+            const startTime = call.call_start_time || call.start_time || call.startTime || "";
+            const endTime = call.call_end_time || call.end_time || call.endTime || "";
+            const timestampsDiffer = Boolean((startTime || endTime) && (
+                Number.isFinite(Date.parse(startTime)) && Number.isFinite(Date.parse(endTime))
+                    ? Date.parse(startTime) !== Date.parse(endTime)
+                    : String(startTime) !== String(endTime)
+            ));
             return {
                 raw: call, id: call.id, callId: call.call_id || "-",
-                queueStatus, callStatusName: call.status?.name || call.status__name || "-",
+                queueStatus, callStatusName: timestampsDiffer ? "Active" : (call.status?.name || call.status__name || "-"),
                 callType: String(call.call_type || "-").trim() || "-",
                 eventType: call.event_type || "-", callerName: this.fullName(contact) !== "-" ? this.fullName(contact) : this.fullName(call),
                 phone: this.fmtPhone({ phone: call.phone || contact.phone, country_code: call.country_code || contact.country_code }),
                 branchName: (typeof call.branch === "object" ? call.branch?.name : call.branch) || this.lookupName("branches", call.branch_id),
                 assignedUserName: this.fullName(call.assigned_user),
                 duration: call.call_duration || "00:00:00",
-                callDateFmt: call.call_date ? this.fmtDateOnly(call.call_date) : this.fmtDate(call.call_start_time),
-                startTimeFmt: this.fmtTimeOnly(call.call_start_time),
+                callDateFmt: call.call_date ? this.fmtDateOnly(call.call_date) : this.fmtDate(startTime),
+                startTimeFmt: this.fmtTimeOnly(startTime),
+                endTimeFmt: this.fmtTimeOnly(endTime),
             };
         },
 
@@ -523,6 +846,13 @@ window.crmManager = function () {
                 if (tab === "tickets") this.ticketRecords = rows.map((row) => this.normalizeTicket(row));
                 else if (tab === "leads") this.leadRecords = rows.map((row) => this.normalizeLead(row));
                 else this.callRecords = rows.map((row) => this.normalizeCall(row, row._queue_status || row.status?.name || "open"));
+                if (tab === "tickets") {
+                    const validIds = new Set(this.ticketRecords.map((record) => record.id));
+                    this.selectedTicketIds = this.selectedTicketIds.filter((id) => validIds.has(id));
+                } else if (tab === "calls") {
+                    const validIds = new Set(this.callRecords.map((record) => record.id));
+                    this.selectedCallIds = this.selectedCallIds.filter((id) => validIds.has(id));
+                }
                 this.loadedTabs[tab] = true;
             } catch (error) {
                 if (this.recordGenerations[tab] !== generation || error.message === "CRM query was cancelled") return;
@@ -588,6 +918,8 @@ window.crmManager = function () {
         async selectTab(tab) {
             this.activeTab = tab;
             this.selectedUserIds = [];
+            this.userStatusFilter = tab === "crm" ? "active" : "";
+            this.userAgentStatusFilter = tab === "crm" ? "has_profile" : "";
             await this.loadTab(tab);
         },
 
@@ -697,6 +1029,57 @@ window.crmManager = function () {
             form.branch_id = form._branchDraft || null;
         },
 
+        toggleFormSelection(formId, checked) {
+            const selected = new Set(this.selectedFormIds);
+            if (checked) selected.add(formId);
+            else selected.delete(formId);
+            this.selectedFormIds = [...selected];
+        },
+
+        selectVisibleForms(checked) {
+            const selected = new Set(this.selectedFormIds);
+            for (const form of this.visibleFacebookForms) {
+                if (checked) selected.add(form.form_id);
+                else selected.delete(form.form_id);
+            }
+            this.selectedFormIds = [...selected];
+        },
+
+        async applyFacebookFormsBulk(action) {
+            const targets = this.facebookForms.filter((form) => this.selectedFormIds.includes(form.form_id));
+            if (!targets.length || !["enable", "disable", "branch"].includes(action)) return;
+            if (!window.confirm("Apply this bulk operation to " + targets.length + " Facebook forms?")) return;
+            this.operationBusy = true;
+            this.error = "";
+            const failures = [];
+            let updated = 0;
+            try {
+                for (const form of targets) {
+                    try {
+                        if (action === "branch") {
+                            const branchId = this.bulkFormBranchId || null;
+                            await this.sendMutation("/api/crm/facebook/forms/" + encodeURIComponent(form.form_id) + "/branch", { branch_id: branchId }, "PATCH");
+                            form.branch_id = branchId;
+                            form._branchDraft = branchId || "";
+                        } else {
+                            const enabled = action === "enable";
+                            await this.sendMutation("/api/crm/facebook/forms/" + encodeURIComponent(form.form_id) + "/toggle-enabled", { is_enabled: enabled }, "PATCH");
+                            form.is_enabled = enabled;
+                        }
+                        updated += 1;
+                    } catch (error) {
+                        failures.push(form.form_name || form.form_id);
+                    }
+                }
+                this.error = failures.length
+                    ? "Bulk update: " + updated + " updated, " + failures.length + " failed (" + failures.join(", ") + ")."
+                    : "Bulk update completed: " + updated + " forms updated.";
+                this.selectedFormIds = [];
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
         crmUserRecord(entry) {
             return entry?.user && typeof entry.user === "object" ? entry.user : (entry || {});
         },
@@ -797,15 +1180,23 @@ window.crmManager = function () {
             return [...groups.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
         },
 
-        crmBranchTeam(entry) {
+        crmBranchNames(entry) {
             const profileUser = this.crmProfileUser(entry);
-            const branches = Array.isArray(profileUser.branch_mappings)
-                ? profileUser.branch_mappings.map((item) => item?.branch?.name || item?.branch_id).filter(Boolean)
-                : [];
-            const teams = Array.isArray(profileUser.teams)
-                ? profileUser.teams.map((item) => item?.team?.name || item?.team_id || item?.id).filter(Boolean)
-                : [];
-            return [...new Set([...branches, ...teams])].join(", ") || "—";
+            const names = (profileUser.branch_mappings || []).map((item) => item?.branch?.name || this.lookupName("branches", item?.branch_id || item?.branch?.id)).filter(Boolean);
+            const profileBranchId = entry?.agent_profile?.branch_id;
+            if (profileBranchId) names.push(this.lookupName("branches", profileBranchId));
+            return [...new Set(names)].join(", ") || "—";
+        },
+
+        crmTeamNames(entry) {
+            const profileUser = this.crmProfileUser(entry);
+            return [...new Set((profileUser.teams || []).map((item) => item?.team?.name || this.lookupName("teams", item?.team_id || item?.team?.id)).filter(Boolean))].join(", ") || "—";
+        },
+
+        crmBranchTeam(entry) {
+            const branch = this.crmBranchNames(entry);
+            const team = this.crmTeamNames(entry);
+            return [branch !== "—" ? branch : "", team !== "—" ? team : ""].filter(Boolean).join(", ") || "—";
         },
 
         openCrmCreateUser() {
@@ -1478,6 +1869,25 @@ window.crmManager = function () {
             } catch (error) {
                 this.operationUnknown = Boolean(error.outcomeUnknown);
                 this.error = error.message || "WxCC Contact Center status update failed";
+            } finally {
+                this.operationBusy = false;
+            }
+        },
+
+        async setWxccUserActive(user, active) {
+            const userId = user.wxccUserId || user.id || user.userId;
+            if (!userId) return;
+            const label = active ? "activate" : "suspend";
+            if (!window.confirm("Are you sure you want to " + label + " WxCC user " + this.userEmail(user) + "?")) return;
+            this.operationBusy = true;
+            this.operationUnknown = false;
+            this.error = "";
+            try {
+                await this.sendMutation("/api/wxcc/users/update", { user_id: userId, active });
+                await this.refresh();
+            } catch (error) {
+                this.operationUnknown = Boolean(error.outcomeUnknown);
+                this.error = error.message || "WxCC user status update failed";
             } finally {
                 this.operationBusy = false;
             }

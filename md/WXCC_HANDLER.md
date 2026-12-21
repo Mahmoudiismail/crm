@@ -172,7 +172,8 @@ Webex license authorization: `GET /v1/licenses` requires `spark-admin:licenses_r
 ### WxCC user assignments
 
 - `wxcc-user-get` reads the complete Contact Center user resource by ID. This is required because list responses omit some relationship arrays.
-- `wxcc-user-update` retrieves the current user, changes only supported assignment fields, then sends the full resource with PUT to `/organization/{orgId}/user/{id}`. Supported fields: `siteId`, `teamIds`, `skillProfileId`, `agentProfileId`, `multimediaProfileId`, `contactCenterEnabled`, `agentCapabilitiesEnabled`, and `supervisorCapabilitiesEnabled`.
+- `wxcc-user-update` retrieves the current user, changes only supported assignment/status fields, then sends the full resource with PUT to `/organization/{orgId}/user/{id}`. Supported fields: `active` (user active/suspended status), `siteId`, `teamIds`, `skillProfileId`, `agentProfileId`, `multimediaProfileId`, `contactCenterEnabled`, `agentCapabilitiesEnabled`, and `supervisorCapabilitiesEnabled`.
+- `active` is distinct from `contactCenterEnabled`: suspending a WxCC user sets `active=false` and preserves Contact Center access/capability configuration; enabling/disabling Contact Center changes only `contactCenterEnabled` and its required capability flags.
 - Enabling Contact Center requires at least one of agent or supervisor capabilities enabled in the same resource.
 - List catalogs include `v2/agent-profile` (Desktop Profile), `v2/multimedia-profile`, and `v2/skill-profile`.
 - User create is not a WxCC create endpoint: create the Webex organization identity, assign the Contact Center license, wait for synchronization, then configure the resulting WxCC user. Never mark provisioning complete before each step is verified.

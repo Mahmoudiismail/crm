@@ -1207,6 +1207,7 @@ async fn ensure_wxcc_catalog_id(api: &ApiClient, resource: &str, id: &str) -> Re
 fn apply_wxcc_user_update(user: &mut Value, payload: &Value) -> Result<()> {
     let allowed = [
         "user_id",
+        "active",
         "site_id",
         "team_ids",
         "skill_profile_id",
@@ -1259,6 +1260,10 @@ fn apply_wxcc_user_update(user: &mut Value, payload: &Value) -> Result<()> {
             bail!("team_ids cannot contain empty values");
         }
         user["teamIds"] = serde_json::json!(ids);
+    }
+
+    if let Some(value) = payload.get("active") {
+        user["active"] = Value::Bool(value.as_bool().context("active must be a boolean")?);
     }
 
     for (source, target) in [
@@ -2875,6 +2880,32 @@ mod wxcc_user_update_tests {
         apply_wxcc_user_update(&mut user, &payload).unwrap();
         assert_eq!(user["contactCenterEnabled"], true);
         assert_eq!(user["agentCapabilitiesEnabled"], true);
+    }
+
+    #[test]
+    fn wxcc_user_active_can_be_suspended_without_disabling_contact_center() {
+        let mut user = serde_json::json!({
+            "id": "user-1",
+            "active": true,
+            "contactCenterEnabled": true,
+            "agentCapabilitiesEnabled": true,
+            "supervisorCapabilitiesEnabled": false
+        });
+        let payload = serde_json::json!({
+            "user_id": "user-1",
+            "active": false
+        });
+        apply_wxcc_user_update(&mut user, &payload).unwrap();
+        assert_eq!(user["active"], false);
+        assert_eq!(user["contactCenterEnabled"], true);
+        assert_eq!(user["agentCapabilitiesEnabled"], true);
+    }
+
+    #[test]
+    fn wxcc_user_active_requires_boolean() {
+        let mut user = serde_json::json!({"active": true});
+        let payload = serde_json::json!({"user_id": "user-1", "active": "inactive"});
+        assert!(apply_wxcc_user_update(&mut user, &payload).is_err());
     }
 
     #[test]

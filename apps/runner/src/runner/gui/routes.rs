@@ -431,6 +431,22 @@ async fn route_request_inner(
         )
         .await;
     }
+    if request.method == "POST" && route_path == "/api/crm/tickets/bulk" {
+        let payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        return handle_api_crm_aux_operation(handle, "crm-bulk-ticket-update", payload).await;
+    }
+    if request.method == "GET" && route_path == "/api/crm/calls/event-options" {
+        return handle_api_crm_aux_operation(
+            handle,
+            "crm-call-event-options",
+            serde_json::json!({}),
+        )
+        .await;
+    }
+    if request.method == "POST" && route_path == "/api/crm/calls/bulk" {
+        let payload = serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
+        return handle_api_crm_aux_operation(handle, "crm-bulk-call-update", payload).await;
+    }
     if request.method == "GET" && route_path == "/api/crm/logs" {
         return handle_api_crm_logs(handle).await;
     }

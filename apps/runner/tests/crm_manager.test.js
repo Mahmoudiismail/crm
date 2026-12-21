@@ -293,6 +293,8 @@ test("CRM user helpers read the nested user and agent-profile response", () => {
     assert.equal(manager.userName(row), "Example Agent");
     assert.equal(manager.userEmail(row), "agent@example.invalid");
     assert.equal(manager.crmBranchTeam(row), "Cairo, Operations");
+    assert.equal(manager.crmBranchNames(row), "Cairo");
+    assert.equal(manager.crmTeamNames(row), "Operations");
 });
 
 test("WxCC disabled state takes precedence over an open status and catalog IDs resolve", () => {
@@ -426,4 +428,232 @@ test("CRM bulk updates are sent as one authenticated batch with per-user changes
     assert.equal(captured.payload.updates[0].user_update.active, "inactive");
     assert.equal(captured.payload.updates[1].user_update.active, "inactive");
     assert.match(manager.crmBulkModal.summary, /Updated: 2, Failed: 0/);
+});
+
+
+test("CRM-only defaults do not hide disabled Webex identities", async () => {
+    const { manager } = createManager();
+    assert.equal(manager.userStatusFilter, "active");
+    assert.equal(manager.userAgentStatusFilter, "has_profile");
+    await manager.selectTab("webex");
+    assert.equal(manager.userStatusFilter, "");
+    assert.equal(manager.userAgentStatusFilter, "");
+    await manager.selectTab("crm");
+    assert.equal(manager.userStatusFilter, "active");
+    assert.equal(manager.userAgentStatusFilter, "has_profile");
+});
+
+test("Calls are Active when source timestamps differ without changing either timestamp", () => {
+    const { manager } = createManager();
+    const source = {
+        id: "call-1",
+        call_start_time: "2026-12-21T08:00:00Z",
+        call_end_time: "2026-12-21T08:04:00Z",
+        status: { name: "Closed" },
+    };
+    const normalized = manager.normalizeCall(source, "open");
+    assert.equal(normalized.callStatusName, "Active");
+    assert.equal(normalized.startTimeFmt, "08:00");
+    assert.equal(normalized.endTimeFmt, "08:04");
+    assert.equal(source.call_start_time, "2026-12-21T08:00:00Z");
+    assert.equal(source.call_end_time, "2026-12-21T08:04:00Z");
+    assert.equal(normalized.raw, source);
+});
+
+test("Table sorting supports multiple ordered columns", () => {
+    const { manager } = createManager();
+    manager.activeTab = "crm";
+    manager.tableSorts.users = [
+        { field: "name", direction: "asc" },
+        { field: "email", direction: "desc" },
+    ];
+    const rows = [
+        { user: { first_name: "Alex", email: "a@example.invalid" } },
+        { user: { first_name: "Alex", email: "z@example.invalid" } },
+        { user: { first_name: "Zoe", email: "b@example.invalid" } },
+    ];
+    const sorted = manager.sortRows(rows, "users");
+    assert.equal(sorted.map((row) => row.user.email).join(","), [
+        "z@example.invalid",
+        "a@example.invalid",
+        "b@example.invalid",
+    ].join(","));
+});
+
+
+test("Set Online updates the existing CRM agent profile through its authenticated route", async () => {
+    const { manager } = createManager();
+    const user = {
+        user: { id: "crm-user-online", email: "online@example.invalid" },
+        agent_profile: { id: "agent-profile-online", user_id: "crm-user-online", active: false, role: "agent", priline_number: "1001", branch_id: "branch-1" },
+    };
+    manager.crmUsers = [user];
+    manager.crmMutation = async (path, method, payload) => {
+        assert.equal(path, "/api/crm/agent-profiles/agent-profile-online");
+        assert.equal(method, "POST");
+        assert.equal(payload.user_id, "crm-user-online");
+        assert.equal(payload.agent_id, "online@example.invalid");
+        assert.equal(payload.active, true);
+        return {};
+    };
+    manager.loadTab = async () => {};
+    await manager.setCrmAgentOnline(user);
+    assert.equal(manager.operationBusy, false);
+});
+
+
+test("Calls Duration Range applies both bounds and excludes records without duration", () => {
+    const { manager } = createManager();
+    manager.mainTab = "calls";
+    manager.callRecords = [
+        { id: "short", durationSeconds: 30 },
+        { id: "inside", durationSeconds: 75 },
+        { id: "long", durationSeconds: 180 },
+        { id: "unknown", durationSeconds: "-" },
+    ];
+    manager.localFilters.calls.minDuration = "60";
+    manager.localFilters.calls.maxDuration = "120";
+    assert.deepEqual(
+        Array.from(manager.visibleRecords, (record) => record.id),
+        ["inside"],
+    );
+});
+
+
+test("CRM Deactivate uses the existing inactive status value", async () => {
+    const { manager } = createManager();
+    const user = { user: { id: "crm-user-deactivate" }, agent_profile: null };
+    let captured;
+    manager.crmMutation = async (path, method, payload) => { captured = { path, method, payload }; return {}; };
+    manager.loadTab = async () => {};
+    await manager.deactivateCrmUser(user);
+    assert.equal(captured.path, "/api/crm/users/crm-user-deactivate");
+    assert.equal(captured.method, "PUT");
+    assert.equal(captured.payload.active, "inactive");
+    assert.equal(manager.operationBusy, false);
+});
+
+
+test("Facebook Forms bulk updates use the existing enable and branch PATCH routes", async () => {
+    const { manager } = createManager();
+    const first = { form_id: "form-1", form_name: "First", is_enabled: false, branch_id: "branch-old" };
+    const second = { form_id: "form-2", form_name: "Second", is_enabled: false, branch_id: "branch-old" };
+    manager.facebookForms = [first, second];
+    manager.selectedFormIds = ["form-1", "form-2"];
+    const requests = [];
+    manager.sendMutation = async (path, payload, method) => { requests.push({ path, payload, method }); return {}; };
+    await manager.applyFacebookFormsBulk("enable");
+    assert.equal(first.is_enabled, true);
+    assert.equal(second.is_enabled, true);
+    manager.selectedFormIds = ["form-1", "form-2"];
+    manager.bulkFormBranchId = "branch-new";
+    await manager.applyFacebookFormsBulk("branch");
+    assert.equal(requests.length, 4);
+    assert.equal(requests[0].path, "/api/crm/facebook/forms/form-1/toggle-enabled");
+    assert.equal(requests[0].payload.is_enabled, true);
+    assert.equal(requests[2].path, "/api/crm/facebook/forms/form-1/branch");
+    assert.equal(requests[2].payload.branch_id, "branch-new");
+    assert.equal(first.branch_id, "branch-new");
+    assert.equal(manager.operationBusy, false);
+});
+
+
+test("WxCC Suspend User updates active independently from Contact Center access", async () => {
+    const { manager } = createManager();
+    const user = { id: "identity-1", wxccUserId: "wxcc-1", active: true, contactCenterEnabled: true, email: "agent@example.invalid" };
+    let captured;
+    manager.sendMutation = async (path, payload) => { captured = { path, payload }; return {}; };
+    manager.refresh = async () => {};
+    await manager.setWxccUserActive(user, false);
+    assert.equal(captured.path, "/api/wxcc/users/update");
+    assert.equal(captured.payload.user_id, "wxcc-1");
+    assert.equal(captured.payload.active, false);
+    assert.equal(manager.operationBusy, false);
+});
+
+
+test("Tickets bulk update uses the CRM.exe bulk-ticket route with validated options and batches", async () => {
+    const { manager } = createManager();
+    manager.selectedTicketIds = ["ticket-1", "ticket-2", "ticket-3"];
+    manager.bulkTicketModal = {
+        open: true, running: false, batchSize: 2, clearAgentOnTeamChange: true,
+        statusId: "status-closed", teamId: "team-7", error: "", summary: "",
+    };
+    const requests = [];
+    manager.crmMutation = async (path, method, payload) => {
+        requests.push({ path, method, payload });
+        return {};
+    };
+    manager.reloadRecords = async (tab) => assert.equal(tab, "tickets");
+    await manager.submitBulkTicketUpdate();
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].path, "/api/crm/tickets/bulk");
+    assert.equal(requests[0].method, "POST");
+    assert.equal(Array.from(requests[0].payload.ids).join(","), "ticket-1,ticket-2");
+    assert.equal(requests[0].payload.status_id, "status-closed");
+    assert.equal(requests[0].payload.assigned_team_id, "team-7");
+    assert.equal(requests[0].payload.clear_agent_on_team_change, true);
+    assert.equal(Array.from(requests[1].payload.ids).join(","), "ticket-3");
+    assert.equal(Array.from(manager.selectedTicketIds).length, 0);
+    assert.match(manager.bulkTicketModal.summary, /Updated: 3, Failed: 0/);
+});
+
+test("Calls bulk update delegates contact linking and event creation to CRM.exe", async () => {
+    const { manager } = createManager();
+    manager.selectedCallIds = ["call-1", "call-2"];
+    manager.bulkCallModal = {
+        open: true, running: false, linkContact: true, createIfMissingContact: true,
+        firstName: "Refused", lastName: "Caller", genderId: "gender-1", nationalityId: "nation-1",
+        createEvent: true, eventName: "consult_new_request", outcomeId: "outcome-1",
+        error: "", summary: "",
+    };
+    let captured;
+    manager.crmMutation = async (path, method, payload) => {
+        captured = { path, method, payload };
+        return { processed: 2, linked: 1, events_created: 2, failed: 0, errors: [] };
+    };
+    manager.reloadRecords = async (tab) => assert.equal(tab, "calls");
+    await manager.submitBulkCallUpdate();
+    assert.equal(captured.path, "/api/crm/calls/bulk");
+    assert.equal(captured.method, "POST");
+    assert.equal(Array.from(captured.payload.ids).join(","), "call-1,call-2");
+    assert.equal(captured.payload.link_contact, true);
+    assert.equal(captured.payload.create_if_missing_contact, true);
+    assert.equal(captured.payload.create_event, true);
+    assert.equal(captured.payload.event_name, "consult_new_request");
+    assert.equal(Array.from(manager.selectedCallIds).length, 0);
+    assert.match(manager.bulkCallModal.summary, /Linked: 1, Events: 2, Failed: 0/);
+});
+
+test("Ticket and Calls bulk routes and selection controls are present in the Runner UI", () => {
+    const template = fs.readFileSync(path.join(__dirname, "../src/runner/gui/templates.rs"), "utf8");
+    const routes = fs.readFileSync(path.join(__dirname, "../src/runner/gui/routes.rs"), "utf8");
+    const main = fs.readFileSync(path.join(__dirname, "../../crm/src/main.rs"), "utf8");
+    const fetcher = fs.readFileSync(path.join(__dirname, "../../crm/src/crm/gui_fetcher.rs"), "utf8");
+    assert.match(template, /Bulk Update Tickets/);
+    assert.match(template, /Bulk Update Calls/);
+    assert.match(routes, /crm-bulk-ticket-update/);
+    assert.match(routes, /crm-bulk-call-update/);
+    assert.match(main, /bulk_update_crm_tickets/);
+    assert.match(main, /bulk_update_crm_calls/);
+    assert.match(fetcher, /task\/bulk-ticket/);
+    assert.match(fetcher, /task\/call-log\/\{call_log_id\}/);
+    assert.match(fetcher, /task\/events/);
+});
+
+
+test("Calls bulk dialog loads event names and outcomes from CRM.exe", async () => {
+    const { manager } = createManager();
+    manager.selectedCallIds = ["call-1"];
+    manager.loadJson = async (url) => {
+        assert.equal(url, "/api/crm/calls/event-options");
+        return {
+            event_names: [{ id: "consult_new_request", name: "Consult New Request" }],
+            outcomes: [{ id: "outcome-1", name: "Completed" }],
+        };
+    };
+    await manager.openBulkCallModal();
+    assert.equal(manager.bulkCallModal.eventName, "consult_new_request");
+    assert.equal(manager.bulkCallModal.outcomeId, "outcome-1");
+    assert.equal(manager.bulkCallModal.summary, "Ready to process 1 call(s).");
 });
