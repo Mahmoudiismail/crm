@@ -765,5 +765,5 @@ test("CRM Manager selected cache clear forwards only selected groups", async () 
 
     await manager.clearSelectedCrmCache();
 
-    assert.deepEqual(selectedGroups, ["master-menus"]);
+    assert.deepEqual(Array.from(selectedGroups), ["master-menus"]);
 });
