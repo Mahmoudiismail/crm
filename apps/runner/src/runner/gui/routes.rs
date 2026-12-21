@@ -49,7 +49,7 @@ pub async fn route_request(
                 "outcome": outcome,
                 "duration_ms": elapsed_ms,
                 "error_code": error_code,
-                "request_body": serde_json::from_slice::<serde_json::Value>(&request.body).ok(),
+                "request_body": serde_json::from_str::<serde_json::Value>(&request.body).ok(),
                 "response_body": response_value
             });
             let _ = tokio::task::spawn_blocking(move || {
@@ -84,7 +84,7 @@ pub async fn route_request(
                 "outcome": "internal_error",
                 "duration_ms": elapsed_ms,
                 "error": "request handler failed",
-                "request_body": serde_json::from_slice::<serde_json::Value>(&request.body).ok(),
+                "request_body": serde_json::from_str::<serde_json::Value>(&request.body).ok(),
                 "response_body": null
             });
             let _ = tokio::task::spawn_blocking(move || {
@@ -405,18 +405,18 @@ async fn route_request_inner(
     }
     if request.method == "POST" && route_path == "/api/crm/users" {
         let payload =
-            serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
+            serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
         return handle_api_crm_aux_operation(handle, "crm-user-create", payload).await;
     }
     if request.method == "POST" && route_path == "/api/crm/users/bulk" {
         let payload =
-            serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
+            serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
         return handle_api_crm_aux_operation(handle, "crm-users-bulk-update", payload).await;
     }
     if request.method == "PUT" && route_path.starts_with("/api/crm/users/") {
         let id = route_path.trim_start_matches("/api/crm/users/");
         let payload =
-            serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
+            serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
         return handle_api_crm_aux_operation(
             handle,
             "crm-user-update",
@@ -427,7 +427,7 @@ async fn route_request_inner(
     if request.method == "POST" && route_path.starts_with("/api/crm/agent-profiles/") {
         let id = route_path.trim_start_matches("/api/crm/agent-profiles/");
         let payload =
-            serde_json::from_slice::<serde_json::Value>(&request.body).unwrap_or_default();
+            serde_json::from_str::<serde_json::Value>(&request.body).unwrap_or_default();
         return handle_api_crm_aux_operation(
             handle,
             "crm-agent-profile-update",
