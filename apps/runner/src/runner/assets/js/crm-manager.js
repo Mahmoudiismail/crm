@@ -373,6 +373,7 @@ window.crmManager = function () {
             } else if (tab === "forms") {
                 this.formSearch = "";
                 this.formFilters = { branchId: "", status: "", enabled: "" };
+                this.selectedFormIds = [];
             } else if (tab === "apilog") {
                 this.apiLogFilter = "";
                 this.apiLogMethodFilter = "";
@@ -508,6 +509,7 @@ window.crmManager = function () {
                         this.ensureMasterMenus(),
                     ]);
                     this.facebookForms = Array.isArray(rows) ? rows.map((form) => ({ ...form, _branchDraft: form.branch_id || "" })) : [];
+                    this.selectedFormIds = [];
                 } else if (tab === "apilog") {
                     const events = await this.loadJson("/api/crm/logs");
                     this.apiLogText = (Array.isArray(events) ? events : []).map((event) => JSON.stringify(event)).join("\n");
@@ -887,7 +889,6 @@ window.crmManager = function () {
         async applyFacebookFormsBulk(action) {
             const targets = this.facebookForms.filter((form) => this.selectedFormIds.includes(form.form_id));
             if (!targets.length || !["enable", "disable", "branch"].includes(action)) return;
-            const description = action === "branch" ? "update the branch for" : (action === "enable" ? "enable" : "disable");
             if (!window.confirm("Apply this bulk operation to " + targets.length + " Facebook forms?")) return;
             this.operationBusy = true;
             this.error = "";
