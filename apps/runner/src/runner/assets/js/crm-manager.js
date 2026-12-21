@@ -465,10 +465,7 @@ window.crmManager = function () {
             this.error = "";
             try {
                 if (tab === "crm") {
-                    const [data] = await Promise.all([
-                        this.loadJson("/api/crm/users"),
-                        this.ensureMasterMenus(),
-                    ]);
+                    const data = await this.loadJson("/api/crm/users");
                     this.crmUsers = Array.isArray(data.users) ? data.users : [];
                 } else if (tab === "tickets" || tab === "leads" || tab === "calls") {
                     await this.loadRecordTab(tab);
@@ -953,6 +950,12 @@ window.crmManager = function () {
         crmTeamNames(entry) {
             const profileUser = this.crmProfileUser(entry);
             return [...new Set((profileUser.teams || []).map((item) => item?.team?.name || this.lookupName("teams", item?.team_id || item?.team?.id)).filter(Boolean))].join(", ") || "—";
+        },
+
+        crmBranchTeam(entry) {
+            const branch = this.crmBranchNames(entry);
+            const team = this.crmTeamNames(entry);
+            return [branch !== "—" ? branch : "", team !== "—" ? team : ""].filter(Boolean).join(", ") || "—";
         },
 
         openCrmCreateUser() {
