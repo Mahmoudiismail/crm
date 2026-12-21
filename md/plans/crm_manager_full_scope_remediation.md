@@ -13,7 +13,7 @@
 4. Exclude the Closed ticket status from the default selected status IDs. Keep Closed available as an explicit on-demand filter.
 5. Audit filters across Assignment Rules, Facebook Forms, Tickets, Leads, Calls, CRM Users & Agents, and API Log. Ensure filters are tab-safe, consistently initialized, and applied at the correct client/server boundary without changing source-defined ordering or silently dropping records.
 6. Correct Webex/WxCC user status and Site/Team mapping. Disabled identities must not be represented as open/active agents. Resolve Site and Team from the actual WxCC user detail/relationship data and inventory catalogs; preserve unknown/missing values as clearly unavailable.
-7. Add CRM user create, edit, and bulk update only if an authoritative supported CRM mutation endpoint, payload contract, authentication requirement, and permission model can be established from repository evidence or an approved API contract. Do not invent endpoints or send speculative writes. If unsupported, keep the UI explicitly read-only and document the exact blocker while retaining a safe implementation path.
+7. Port CRM user create, edit, and bulk update from the saved stable V6 implementation. Its existing source documents the authenticated endpoints and payload contract: POST `/medi-crm/vault/v1/users`, PUT `/medi-crm/vault/v1/users/{id}`, and POST `/medi-crm/vault/v1/task/ticket/agent-profile/{id}`. Route all writes through the CRM process and preserve its auth context; do not send CRM credentials or source requests directly from browser JavaScript.
 8. Capture source API request/response diagnostics for every application and relevant API transport, including successful responses, HTTP failures, transport failures, timeouts, and cancellations. Include method, sanitized URL/query, safe headers, request/response bodies, status, duration, outcome, pagination and correlation ID where available. Apply bounded capture and structured redaction before persistence. Never log credentials, authorization material, cookies, secrets, or sensitive personal/clinical fields.
 9. Ensure runtime errors are visible in the owning application's log and Runner's task/application logs, with actionable context and preserved error propagation. Logging failures must not mask the original operation result.
 10. Make CRM Manager use the full available viewport rather than the Dashboard's constrained content width. Correct horizontal overflow and ensure user-table actions remain reachable on narrow screens.
@@ -36,9 +36,10 @@
 - Set CRM Manager's page container to full width/height available from the application shell and make wide tables horizontally scrollable with accessible action columns.
 
 ### C. User management boundary
-- Verify CRM API user write support before implementing Create/Edit/Bulk Update. Existing code evidence currently establishes only CRM user inventory reads; the previous architecture plan explicitly records that no supported CRM write contract has been found.
-- Do not infer CRM write support from unrelated assignment-rule or Facebook-form mutation endpoints.
-- If no authoritative contract is found, keep CRM users read-only, make the limitation clear in the UI/docs, and do not ship nonfunctional or speculative controls.
+- The saved stable V6 source at `logs/crm_manager-stable-v6.html` on branch `logs/upload-yasweb-log` documents the CRM user write contract and is the compatibility reference.
+- Create: POST `/medi-crm/vault/v1/users` with first/last name, email, phone, country code, branch/team IDs, CRM access group, Cognito fields, `also_create_agent`, and nested `agent_profile`.
+- Edit: PUT `/medi-crm/vault/v1/users/{id}`; when an existing agent profile is present, update it using POST `/medi-crm/vault/v1/task/ticket/agent-profile/{id}`.
+- Bulk updates are performed per selected CRM user through those same authenticated operations, with per-user success/failure accounting. Keep user IDs validated and do not send credentials from the browser.
 - Preserve existing verified Webex SCIM and WxCC assignment mutation flows.
 
 ### D. Diagnostics and error visibility
@@ -63,7 +64,7 @@
 ## Known constraints and initial findings
 - Current main contains a CRM Manager Alpine component whose record/local filter maps only define Tickets, Leads and Calls, while hidden tab controls still bind to those maps. This explains the reported undefined-property errors.
 - Current ticket defaults include the Closed status ID.
-- Current CRM user list operation is read-only and merges the CRM `users` and `task/ticket/agent-profile` collections. Existing architecture documentation states that no supported CRM user mutation contract has been established.
+- Current CRM user list operation is read-only and merges the CRM `users` and `task/ticket/agent-profile` collections. The saved stable V6 UI contains the mutation contract, which this remediation is porting into the authenticated CRM process rather than retaining direct browser-to-source calls.
 - Current CRM API log records request metadata and byte counts but do not preserve request/response bodies; this is insufficient for the requested diagnostics.
 - Existing Runner CRM Manager logging redacts sensitive fields but currently records request/response bodies only as omitted-byte metadata.
 - Webex organization users (SCIM) and WxCC users are distinct resource models and must not have status/site/team semantics conflated.
