@@ -448,8 +448,8 @@ pub async fn bulk_update_crm_calls(
         processed += 1;
         match joined {
             Ok(Ok((id, result))) => {
-                linked += usize::from(result.get("linked").and_then(Value::as_bool).unwrap_or(false));
-                events_created += usize::from(result.get("event_created").and_then(Value::as_bool).unwrap_or(false));
+                linked += if result.get("linked").and_then(Value::as_bool).unwrap_or(false) { 1 } else { 0 };
+                events_created += if result.get("event_created").and_then(Value::as_bool).unwrap_or(false) { 1 } else { 0 };
                 if let Some(error) = result.get("error").and_then(Value::as_str) {
                     failed += 1;
                     errors.push(serde_json::json!({"call_log_id": id, "error": error}));
@@ -489,7 +489,7 @@ async fn process_bulk_crm_call(
         client, context, &format!("/medi-crm/vault/v1/task/call-log/{call_log_id}"),
         reqwest::Method::GET, None, false
     ).await?;
-    let call_data = detail.get("data").cloned().unwrap_or(detail);
+    let call_data = detail.get("data").filter(|value| !value.is_null()).cloned().context("Call log not found")?;
     let mut contact_id = call_data.get("contact_id").and_then(Value::as_str)
         .or_else(|| call_data.pointer("/contact/id").and_then(Value::as_str)).map(str::to_string);
     let is_unlinked = contact_id.is_none()
