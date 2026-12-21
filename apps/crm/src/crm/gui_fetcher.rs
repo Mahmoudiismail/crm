@@ -276,6 +276,77 @@ pub async fn list_crm_users(
     Ok(merge_users_and_profiles(users, profiles))
 }
 
+/// Create a CRM user using the documented Vault users endpoint.
+pub async fn create_crm_user(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    payload: &Value,
+) -> Result<Value> {
+    let object = payload.as_object().context("CRM user create payload must be an object")?;
+    for field in ["first_name", "last_name", "email", "phone"] {
+        anyhow::ensure!(
+            object.get(field).and_then(Value::as_str).is_some_and(|value| !value.trim().is_empty()),
+            "CRM user create requires a non-empty {field}"
+        );
+    }
+    anyhow::ensure!(
+        object.get("crm_access_group_id").and_then(Value::as_str).is_some_and(|value| !value.trim().is_empty()),
+        "CRM user create requires a CRM access group"
+    );
+    let context = GuiFetchContext { config };
+    send_gui_json(
+        client,
+        &context,
+        "/medi-crm/vault/v1/users",
+        reqwest::Method::POST,
+        Some(payload),
+        false,
+    )
+    .await
+}
+
+/// Update an existing CRM user. The API accepts partial updates (for example, active status).
+pub async fn update_crm_user(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    id: &str,
+    payload: &Value,
+) -> Result<Value> {
+    validate_crm_api_id(id)?;
+    anyhow::ensure!(payload.is_object(), "CRM user update payload must be an object");
+    let context = GuiFetchContext { config };
+    send_gui_json(
+        client,
+        &context,
+        &format!("/medi-crm/vault/v1/users/{id}"),
+        reqwest::Method::PUT,
+        Some(payload),
+        false,
+    )
+    .await
+}
+
+/// Create or update a CRM agent profile using the Vault agent-profile endpoint.
+pub async fn update_crm_agent_profile(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    id: &str,
+    payload: &Value,
+) -> Result<Value> {
+    validate_crm_api_id(id)?;
+    anyhow::ensure!(payload.is_object(), "CRM agent profile payload must be an object");
+    let context = GuiFetchContext { config };
+    send_gui_json(
+        client,
+        &context,
+        &format!("/medi-crm/vault/v1/task/ticket/agent-profile/{id}"),
+        reqwest::Method::POST,
+        Some(payload),
+        false,
+    )
+    .await
+}
+
 pub async fn load_status_options(
     config: Arc<Mutex<AppConfig>>,
     client: &reqwest::Client,
