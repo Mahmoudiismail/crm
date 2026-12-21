@@ -48,9 +48,9 @@ window.crmManager = function () {
         callRecords: [],
         recordFilter: "",
         localFilters: {
-            tickets: { priorityName: "", teamName: "", assignedUserName: "" },
-            leads: { statusName: "", priorityName: "", formName: "", teamName: "", assignedUserName: "" },
-            calls: { callType: "", eventType: "", assignedUserName: "" }
+            tickets: { priorityName: "", teamName: "", assignedUserName: "", createdByName: "", assignmentType: "" },
+            leads: { statusName: "", priorityName: "", formName: "", teamName: "", assignedUserName: "", assignmentType: "" },
+            calls: { callType: "", eventType: "", assignedUserName: "", contactStatus: "", minDuration: "", maxDuration: "" }
         },
         masterMenusLoaded: false,
         ticketStatusOptions: [{"id":"275688a4-df41-4725-ae56-fd2deab9c1c9","label":"Open"},{"id":"f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0","label":"Follow-up"},{"id":"a1405c6e-50eb-4c65-a1ac-d2142c190bb0","label":"On-hold"},{"id":"399a4f01-af8c-4272-8255-a3c9996066bf","label":"Expired"},{"id":"46282444-7951-42eb-a27e-b2bc65c53727","label":"Closed"}],
@@ -133,17 +133,41 @@ window.crmManager = function () {
                 calls: ["callId", "queueStatus", "callStatusName", "callType", "eventType", "callerName", "phone", "branchName", "assignedUserName", "duration", "callDateFmt", "startTimeFmt"]
             })[this.mainTab] || [];
         },
+        recordFilterValue(record, field) {
+            const aliases = {
+                createdByName: ["createdByName", "creatorName", "created_by_name", "createdBy"],
+                assignmentType: ["assignmentType", "assignment_type", "assignmentMode", "assignment_mode"],
+                contactStatus: ["contactStatus", "contact_status", "queueStatus", "queue_status"],
+                duration: ["duration", "durationSeconds", "duration_seconds", "callDuration"]
+            };
+            for (const key of aliases[field] || [field]) {
+                const value = record?.[key];
+                if (value !== undefined && value !== null && value !== "") {
+                    if (typeof value === "object") return value.name || value.label || value.id || "";
+                    return value;
+                }
+            }
+            return "";
+        },
+
         get visibleRecords() {
             const query = this.recordFilter.trim().toLowerCase();
             const filters = this.localFilters[this.mainTab] || {};
             return this.currentRecords.filter((record) => {
                 if (query && !JSON.stringify(record).toLowerCase().includes(query)) return false;
-                return Object.entries(filters).every(([key, value]) => !value || String(record[key] || "") === value);
+                for (const [key, value] of Object.entries(filters)) {
+                    if (value === "" || value === null || value === undefined) continue;
+                    if (key === "minDuration" && Number(this.recordFilterValue(record, "duration")) < Number(value)) return false;
+                    if (key === "maxDuration" && Number(this.recordFilterValue(record, "duration")) > Number(value)) return false;
+                    if (key === "minDuration" || key === "maxDuration") continue;
+                    if (String(this.recordFilterValue(record, key)) !== String(value)) return false;
+                }
+                return true;
             });
         },
 
         recordFilterOptions(field) {
-            return [...new Set(this.currentRecords.map((record) => record[field]).filter((value) => value && value !== "-"))].sort();
+            return [...new Set(this.currentRecords.map((record) => this.recordFilterValue(record, field)).filter((value) => value && value !== "-"))].sort();
         },
 
         get webexUsersWithAgentData() {
