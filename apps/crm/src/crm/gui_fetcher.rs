@@ -2083,18 +2083,122 @@ async fn fetch_all_pages(
     page_size: usize,
     base_query: Vec<(String, String)>,
 ) -> Result<Vec<Value>> {
+    anyhow::ensure!(page_size > 0, "Page size for {} must be greater than zero", endpoint);
     let url = format!(
         "{}/{}",
         base_url.trim_end_matches('/'),
         endpoint.trim_start_matches('/')
     );
-    let mut offset = 0usize;
-    let mut fetched = 0usize;
-    let mut total: Option<usize> = None;
-    let mut pages = 0usize;
+
+    // The first response tells us the total number of records. When the API
+    // reports a total, all remaining pages can be fetched concurrently.
+    let first = fetch_gui_page(
+        client, context, &url, account_id, application_id, timezone,
+        endpoint, page_size, &base_query, 0,
+    ).await?;
+    let first_count = first.0.len();
+    let total = first.1;
+    let Some(total) = total.filter(|total| *total > first_count) else {
+        if first_count < page_size || total.is_some_and(|expected| first_count >= expected) {
+            return Ok(first.0);
+        }
+        // Some API variants omit total. Keep the safe discovery path for
+        // those responses because the number of pages cannot be known yet.
+        return fetch_remaining_pages_without_total(
+            client, context, &url, account_id, application_id, timezone,
+            endpoint, page_size, base_query, first.0,
+        ).await;
+    };
+
+    let page_count = total.div_ceil(page_size);
+    anyhow::ensure!(
+        page_count <= MAX_PAGES,
+        "{} requires {} pages, exceeding the safety limit of {}",
+        endpoint,
+        page_count,
+        MAX_PAGES
+    );
+    anyhow::ensure!(
+        first_count == page_size,
+        "{} returned a short first page ({} records) while reporting {} total records",
+        endpoint,
+        first_count,
+        total
+    );
+
+    let remaining = futures_util::future::try_join_all(
+        (1..page_count).map(|page| {
+            let offset = page * page_size;
+            fetch_gui_page(
+                client, context, &url, account_id, application_id, timezone,
+                endpoint, page_size, &base_query, offset,
+            )
+        }),
+    ).await.with_context(|| format!("One or more parallel pages failed for {}", endpoint))?;
+
+    let mut records = Vec::with_capacity(total);
+    let mut seen_ids = HashSet::new();
+    append_unique_records(&first.0, &mut records, &mut seen_ids);
+    let mut fetched = first_count;
+    for (page_index, (items, page_total)) in remaining.into_iter().enumerate() {
+        let expected_offset = (page_index + 1) * page_size;
+        if let Some(reported_total) = page_total {
+            anyhow::ensure!(
+                reported_total == total,
+                "{} reported inconsistent totals across pages: {} and {}",
+                endpoint,
+                total,
+                reported_total
+            );
+        }
+        let expected_count = total.saturating_sub(expected_offset).min(page_size);
+        anyhow::ensure!(
+            items.len() == expected_count,
+            "{} page at offset {} returned {} records; expected {} from reported total {}",
+            endpoint,
+            expected_offset,
+            items.len(),
+            expected_count,
+            total
+        );
+        fetched = fetched.saturating_add(items.len());
+        append_unique_records(&items, &mut records, &mut seen_ids);
+    }
+    anyhow::ensure!(
+        fetched == total,
+        "{} pagination fetched {} records but API reported {}",
+        endpoint,
+        fetched,
+        total
+    );
+    info!(
+        "GUI API parallel pagination completed {} pages={} fetched={} unique_records={}",
+        endpoint,
+        page_count,
+        fetched,
+        records.len()
+    );
+    Ok(records)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn fetch_remaining_pages_without_total(
+    client: &reqwest::Client,
+    context: &GuiFetchContext,
+    url: &str,
+    account_id: &str,
+    application_id: &str,
+    timezone: &str,
+    endpoint: &str,
+    page_size: usize,
+    base_query: Vec<(String, String)>,
+    first_items: Vec<Value>,
+) -> Result<Vec<Value>> {
     let mut records = Vec::new();
     let mut seen_ids = HashSet::new();
-
+    append_unique_records(&first_items, &mut records, &mut seen_ids);
+    let mut offset = first_items.len();
+    let mut pages = 1usize;
     loop {
         if pages >= MAX_PAGES {
             anyhow::bail!(
@@ -2103,99 +2207,16 @@ async fn fetch_all_pages(
                 MAX_PAGES
             );
         }
+        let (items, total) = fetch_gui_page(
+            client, context, url, account_id, application_id, timezone,
+            endpoint, page_size, &base_query, offset,
+        ).await?;
         pages += 1;
-        let page_started = Instant::now();
-        let mut query = base_query.clone();
-        query.extend(pagination_query(page_size, offset));
-
-        let mut token = context.token().await;
-        let mut response = send_get(
-            client,
-            &url,
-            &query,
-            account_id,
-            application_id,
-            timezone,
-            &token,
-        )
-        .await
-        .with_context(|| format!("Request to {} failed at offset {}", endpoint, offset))?;
-
-        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-            token = context.refresh_token(client, &token).await?;
-            response = send_get(
-                client,
-                &url,
-                &query,
-                account_id,
-                application_id,
-                timezone,
-                &token,
-            )
-            .await
-            .with_context(|| {
-                format!("Retry request to {} failed at offset {}", endpoint, offset)
-            })?;
-        }
-
-        let status = response.status();
-        let request_started = Instant::now();
-        let body = response.text().await.with_context(|| {
-            format!("Failed to read {} response at offset {}", endpoint, offset)
-        })?;
-        let response_payload = serde_json::from_str::<Value>(&body).ok();
-        write_crm_api_payload_log(
-            "GET",
-            &url,
-            Some(status.as_u16()),
-            request_started.elapsed().as_millis(),
-            Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
-            response_payload.clone(),
-            if status.is_success() {
-                "success"
-            } else {
-                "http_error"
-            },
-            (!status.is_success()).then(|| format!("HTTP {}", status)),
-        )
-        .await;
-        debug!(
-            "GUI API {} offset={} limit={} status={} response_bytes={}",
-            endpoint,
-            offset,
-            page_size,
-            status,
-            body.len()
-        );
-        if !status.is_success() {
-            anyhow::bail!("GUI API {} returned HTTP {}", endpoint, status);
-        }
-
-        let payload: Value = serde_json::from_str(&body)
-            .with_context(|| format!("Invalid JSON response from {}", endpoint))?;
-        let items = response_items(&payload).with_context(|| {
-            format!(
-                "{} response did not contain a supported items array",
-                endpoint
-            )
-        })?;
         let item_count = items.len();
-        debug!(
-            "GUI API {} page={} offset={} items={} elapsed_ms={}",
-            endpoint,
-            pages,
-            offset,
-            item_count,
-            page_started.elapsed().as_millis()
-        );
-        if let Some(reported_total) = response_total(&payload).filter(|total| *total > 0) {
-            total = Some(reported_total);
-        }
-
+        let fetched = offset.saturating_add(item_count);
         if item_count > 0 {
-            fetched = fetched.saturating_add(item_count);
-            append_unique_records(items, &mut records, &mut seen_ids);
-            offset = offset.saturating_add(item_count);
+            append_unique_records(&items, &mut records, &mut seen_ids);
+            offset = fetched;
         }
         if page_should_stop(item_count, page_size, fetched, total)
             .with_context(|| format!("Invalid pagination state for {}", endpoint))?
@@ -2203,8 +2224,73 @@ async fn fetch_all_pages(
             break;
         }
     }
-
     Ok(records)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn fetch_gui_page(
+    client: &reqwest::Client,
+    context: &GuiFetchContext,
+    url: &str,
+    account_id: &str,
+    application_id: &str,
+    timezone: &str,
+    endpoint: &str,
+    page_size: usize,
+    base_query: &[(String, String)],
+    offset: usize,
+) -> Result<(Vec<Value>, Option<usize>)> {
+    let page_started = Instant::now();
+    let mut query = base_query.to_vec();
+    query.extend(pagination_query(page_size, offset));
+
+    let mut token = context.token().await;
+    let mut response = send_get(
+        client, url, &query, account_id, application_id, timezone, &token,
+    ).await.with_context(|| format!("Request to {} failed at offset {}", endpoint, offset))?;
+
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        token = context.refresh_token(client, &token).await?;
+        response = send_get(
+            client, url, &query, account_id, application_id, timezone, &token,
+        ).await.with_context(|| format!("Retry request to {} failed at offset {}", endpoint, offset))?;
+    }
+
+    let status = response.status();
+    let request_started = Instant::now();
+    let body = response.text().await.with_context(|| {
+        format!("Failed to read {} response at offset {}", endpoint, offset)
+    })?;
+    let response_payload = serde_json::from_str::<Value>(&body).ok();
+    write_crm_api_payload_log(
+        "GET",
+        url,
+        Some(status.as_u16()),
+        request_started.elapsed().as_millis(),
+        Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
+        response_payload.clone(),
+        if status.is_success() { "success" } else { "http_error" },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    ).await;
+    debug!(
+        "GUI API {} offset={} limit={} status={} response_bytes={}",
+        endpoint, offset, page_size, status, body.len()
+    );
+    if !status.is_success() {
+        anyhow::bail!("GUI API {} returned HTTP {} at offset {}", endpoint, status, offset);
+    }
+
+    let payload: Value = serde_json::from_str(&body)
+        .with_context(|| format!("Invalid JSON response from {} at offset {}", endpoint, offset))?;
+    let items = response_items(&payload)
+        .with_context(|| format!("{} response at offset {} did not contain a supported items array", endpoint, offset))?
+        .clone();
+    let total = response_total(&payload).filter(|total| *total > 0);
+    debug!(
+        "GUI API {} offset={} items={} elapsed_ms={}",
+        endpoint, offset, items.len(), page_started.elapsed().as_millis()
+    );
+    Ok((items, total))
 }
 
 fn page_should_stop(
