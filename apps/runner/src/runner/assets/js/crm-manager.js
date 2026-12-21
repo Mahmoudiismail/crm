@@ -702,6 +702,10 @@ window.crmManager = function () {
             return access?.access_group?.id || access?.access_group_id || "";
         },
 
+        get crmUserTypes() {
+            return [...new Set((this.crmUsers || []).map((entry) => this.crmUserRecord(entry).type).filter(Boolean))].sort();
+        },
+
         get crmAccessGroups() {
             const groups = new Map();
             for (const entry of this.crmUsers || []) {
