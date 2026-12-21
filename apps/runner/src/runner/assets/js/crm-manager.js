@@ -56,6 +56,10 @@ window.crmManager = function () {
         ticketRecords: [],
         leadRecords: [],
         callRecords: [],
+        selectedTicketIds: [],
+        selectedCallIds: [],
+        bulkTicketModal: { open: false, running: false, batchSize: 100, clearAgentOnTeamChange: true, statusId: "", teamId: "", error: "", summary: "" },
+        bulkCallModal: { open: false, running: false, linkContact: true, createIfMissingContact: false, firstName: "Refused", lastName: "Refused", genderId: "8bcb4464-c6c5-4bde-a5c9-e5c8b6541823", nationalityId: "989dfa4b-0c74-4d33-86c5-69e95b7fc835", createEvent: true, eventName: "consult_new_request", outcomeId: "f5740522-aecc-4913-a404-4fc37c9f7d23", error: "", summary: "" },
         recordFilter: "",
         localFilters: {
             tickets: { priorityName: "", teamName: "", assignedUserName: "", createdByName: "", assignmentType: "" },
@@ -420,6 +424,135 @@ window.crmManager = function () {
         exportRulesCsv() { this.exportRowsCsv(this.visibleAssignmentRules, "assignment-rules.csv"); },
         exportFormsCsv() { this.exportRowsCsv(this.visibleFacebookForms, "facebook-forms.csv"); },
         exportApiLogCsv() { this.exportRowsCsv(this.filteredApiLogText.split("\n").filter(Boolean).map((line) => { try { return JSON.parse(line); } catch (_) { return { event: line }; } }), "api-log.csv"); },
+
+        toggleRecordSelection(tab, id, checked) {
+            const key = tab === "tickets" ? "selectedTicketIds" : "selectedCallIds";
+            const selected = new Set(this[key]);
+            if (checked) selected.add(id);
+            else selected.delete(id);
+            this[key] = [...selected];
+        },
+
+        selectVisibleRecords(tab, checked) {
+            const key = tab === "tickets" ? "selectedTicketIds" : "selectedCallIds";
+            const selected = new Set(this[key]);
+            for (const record of this.visibleRecords) {
+                if (checked) selected.add(record.id);
+                else selected.delete(record.id);
+            }
+            this[key] = [...selected];
+        },
+
+        openBulkTicketModal() {
+            if (!this.selectedTicketIds.length) return;
+            this.bulkTicketModal = {
+                open: true, running: false, batchSize: 100, clearAgentOnTeamChange: true,
+                statusId: "", teamId: "", error: "",
+                summary: "Ready to update " + this.selectedTicketIds.length + " ticket(s)."
+            };
+        },
+
+        async submitBulkTicketUpdate() {
+            const modal = this.bulkTicketModal;
+            if (!modal.statusId && !modal.teamId) {
+                modal.error = "Select a Target Status and/or Assigned Team.";
+                return;
+            }
+            const parsedBatch = Math.floor(Number(modal.batchSize));
+            if (!Number.isFinite(parsedBatch) || parsedBatch < 1) {
+                modal.error = "Batch size must be at least 1.";
+                return;
+            }
+            const batchSize = Math.min(500, parsedBatch);
+            const ids = [...this.selectedTicketIds];
+            modal.running = true;
+            modal.error = "";
+            let updated = 0;
+            let failed = 0;
+            try {
+                for (let index = 0; index < ids.length; index += batchSize) {
+                    const chunk = ids.slice(index, index + batchSize);
+                    try {
+                        await this.crmMutation("/api/crm/tickets/bulk", "POST", {
+                            ids: chunk,
+                            ...(modal.statusId ? { status_id: modal.statusId } : {}),
+                            ...(modal.teamId ? { assigned_team_id: modal.teamId } : {}),
+                            clear_agent_on_team_change: Boolean(modal.clearAgentOnTeamChange)
+                        });
+                        updated += chunk.length;
+                    } catch (error) {
+                        failed += chunk.length;
+                        modal.error = error.message || "A ticket batch failed.";
+                    }
+                    modal.summary = "Processed " + Math.min(index + chunk.length, ids.length) + " of " + ids.length +
+                        " — Updated: " + updated + ", Failed: " + failed;
+                }
+                if (updated > 0) {
+                    this.selectedTicketIds = [];
+                    await this.reloadRecords("tickets");
+                }
+            } catch (error) {
+                modal.error = error.message || "Bulk ticket update failed.";
+            } finally {
+                modal.running = false;
+            }
+        },
+
+        openBulkCallModal() {
+            if (!this.selectedCallIds.length) return;
+            this.bulkCallModal = {
+                open: true, running: false, linkContact: true, createIfMissingContact: false,
+                firstName: "Refused", lastName: "Refused",
+                genderId: "8bcb4464-c6c5-4bde-a5c9-e5c8b6541823",
+                nationalityId: "989dfa4b-0c74-4d33-86c5-69e95b7fc835",
+                createEvent: true, eventName: "consult_new_request",
+                outcomeId: "f5740522-aecc-4913-a404-4fc37c9f7d23",
+                error: "", summary: "Ready to process " + this.selectedCallIds.length + " call(s)."
+            };
+        },
+
+        async submitBulkCallUpdate() {
+            const modal = this.bulkCallModal;
+            if (!modal.linkContact && !modal.createEvent) {
+                modal.error = "Select at least one action (Link Contact or Create Event).";
+                return;
+            }
+            if (modal.createEvent && !String(modal.eventName || "").trim()) {
+                modal.error = "Please enter an Event Name.";
+                return;
+            }
+            const ids = [...this.selectedCallIds];
+            modal.running = true;
+            modal.error = "";
+            try {
+                const result = await this.crmMutation("/api/crm/calls/bulk", "POST", {
+                    ids,
+                    link_contact: Boolean(modal.linkContact),
+                    create_if_missing_contact: Boolean(modal.createIfMissingContact),
+                    first_name: modal.firstName,
+                    last_name: modal.lastName,
+                    gender_id: modal.genderId,
+                    nationality_id: modal.nationalityId,
+                    create_event: Boolean(modal.createEvent),
+                    event_name: modal.eventName,
+                    outcome_id: modal.outcomeId
+                });
+                modal.summary = "Processed " + Number(result.processed || 0) + " of " + ids.length +
+                    " — Linked: " + Number(result.linked || 0) +
+                    ", Events: " + Number(result.events_created || 0) +
+                    ", Failed: " + Number(result.failed || 0);
+                const firstError = (result.errors || []).find((item) => item && item.error);
+                if (firstError) modal.error = firstError.error;
+                if (Number(result.linked || 0) > 0 || Number(result.events_created || 0) > 0) {
+                    this.selectedCallIds = [];
+                    await this.reloadRecords("calls");
+                }
+            } catch (error) {
+                modal.error = error.message || "Bulk call update failed.";
+            } finally {
+                modal.running = false;
+            }
+        },
 
         async openRecordDetails(record) {
             this.detailModal = { open: true, title: "Call details", loading: false, data: record.raw || record, error: "" };
