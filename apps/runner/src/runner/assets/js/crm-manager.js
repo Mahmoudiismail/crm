@@ -449,7 +449,6 @@ window.crmManager = function () {
             this.error = "";
             try {
                 const record = this.crmUserRecord(user);
-                const profileUser = this.crmProfileUser(user);
                 await this.crmMutation("/api/crm/agent-profiles/" + encodeURIComponent(profileId), "POST", {
                     user_id: profile.user_id || record.id || this.crmUserId(user),
                     agent_id: profile.agent_id || record.email || null,
