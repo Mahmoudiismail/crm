@@ -1291,7 +1291,7 @@ mod run_all_button_tests {
 
 pub(crate) fn render_crm_manager_page() -> String {
     let content = r#"
-<section x-data="crmManager()" class="space-y-6">
+<section x-data="crmManager()" class="w-full min-w-0 space-y-6">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <h2 class="text-2xl font-bold text-gray-900">CRM Manager</h2>
@@ -1353,7 +1353,8 @@ pub(crate) fn render_crm_manager_page() -> String {
     <div x-show="error" x-text="error" class="mt-3 text-sm text-red-700"></div>
     <div class="mt-4 overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 text-xs"><thead><tr class="text-left text-gray-500"><th class="p-2">Form</th><th class="p-2">Form ID</th><th class="p-2">Status</th><th class="p-2">Enabled</th><th class="p-2">Leads</th><th class="p-2">Branch ID</th><th class="p-2">Actions</th></tr></thead><tbody><template x-for="form in facebookForms" :key="form.form_id"><tr class="border-t"><td class="p-2" x-text="form.form_name"></td><td class="p-2" x-text="form.form_id"></td><td class="p-2" x-text="form.status"></td><td class="p-2" x-text="form.is_enabled ? 'Yes' : 'No'"></td><td class="p-2" x-text="form.total_leads"></td><td class="p-2"><select x-model="form._branchDraft" class="w-40 rounded border px-2 py-1"><option value="">No branch</option><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></td><td class="p-2"><button type="button" @click="toggleFacebookForm(form)" class="mr-2 text-emerald-700 underline" x-text="form.is_enabled ? 'Disable' : 'Enable'"></button><button type="button" @click="saveFacebookFormBranch(form)" class="text-emerald-700 underline">Save branch</button></td></tr></template></tbody></table></div>
   </section>
-  <section x-show="mainTab==='tickets' || mainTab==='leads' || mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+  <template x-if="mainTab==='tickets' || mainTab==='leads' || mainTab==='calls'">
+  <section x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div><h3 class="text-lg font-semibold text-gray-900" x-text="mainTab==='tickets' ? 'Tickets' : (mainTab==='leads' ? 'Leads' : 'Calls')"></h3><p class="mt-1 text-sm text-gray-500">Complete V6-style inventory: status-based internal pagination with date and branch filters.</p></div>
       <div class="flex items-center gap-3"><span class="text-xs text-gray-500" x-text="visibleRecords.length + ' records'"></span><input type="search" x-model="recordFilter" placeholder="Filter loaded records" class="w-56 rounded-md border border-gray-300 px-3 py-2 text-sm"></div>
@@ -1384,6 +1385,7 @@ pub(crate) fn render_crm_manager_page() -> String {
     </div>
     <div x-show="!recordLoading[mainTab] && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
   </section>
+  </template>
   <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div><h3 class="text-lg font-semibold text-gray-900">Calls</h3><p class="mt-1 text-sm text-gray-500">Live call-log inventory follows V6 status × branch pagination. CSV export remains available below.</p></div>
@@ -1431,7 +1433,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
             <th class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(user.id || user.userId))" aria-label="Select all visible users"></th>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="px-3 py-3" x-show="activeTab==='webex'">Actions</th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
@@ -1440,11 +1442,11 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" :value="user.id || user.userId" x-model="selectedUserIds" :aria-label="'Select ' + userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="user.branch?.name || user.branchName || user.team?.name || user.teamName || '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.status || user.agentStatus || '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.siteName || user.site?.name || user.teamName || user.team?.name || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmBranchTeam(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccAgentStatus(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccSiteTeam(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : '—')"></td>
-              <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='webex'">
+              <td class="sticky right-0 whitespace-nowrap bg-white px-3 py-3" x-show="activeTab==='webex'">
                 <button type="button" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
                 <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button>
               </td>
@@ -1705,5 +1707,5 @@ pub(crate) fn render_crm_manager_page() -> String {
   </div>
 </section>
 "#;
-    layout("CRM Manager", content)
+    layout_full_width("CRM Manager", content)
 }
