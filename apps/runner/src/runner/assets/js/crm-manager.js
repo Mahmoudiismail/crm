@@ -285,7 +285,7 @@ window.crmManager = function () {
                         : (Array.isArray(user.teamIds)
                             ? user.teamIds.map((item) => typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id || item?.team?.id))
                             : []);
-                    if (!ids.includes(this.userTeamFilter)) return false;
+                    if (!ids.map(String).includes(String(this.userTeamFilter))) return false;
                 }
                 if (this.activeTab === "crm") {
                     const record = this.crmUserRecord(user);
@@ -316,7 +316,8 @@ window.crmManager = function () {
                     if (this.userRoleFilter === "supervisor" && !isSupervisor) return false;
                     if (this.userDesktopProfileFilter && String(agentProfile) !== this.userDesktopProfileFilter) return false;
                     if (this.userSkillProfileFilter && String(skillProfile) !== this.userSkillProfileFilter) return false;
-                    if (this.userContactCenterFilter && String(Boolean(user.contactCenterEnabled ?? agent.contactCenterEnabled)) !== this.userContactCenterFilter) return false;
+                    const contactCenterEnabled = user.contactCenterEnabled ?? agent.contactCenterEnabled;
+                    if (this.userContactCenterFilter && (contactCenterEnabled === undefined || contactCenterEnabled === null || String(Boolean(contactCenterEnabled)) !== this.userContactCenterFilter)) return false;
                 }
                 return true;
             });
@@ -371,6 +372,12 @@ window.crmManager = function () {
             } else if (["tickets", "leads", "calls"].includes(tab)) {
                 this.recordFilter = "";
                 this.localFilters[tab] = Object.fromEntries(Object.keys(this.localFilters[tab]).map((key) => [key, ""]));
+                const defaults = {
+                    tickets: { from_date: "", to_date: "", branch_ids: [], status_ids: ["275688a4-df41-4725-ae56-fd2deab9c1c9", "f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0", "a1405c6e-50eb-4c65-a1ac-d2142c190bb0", "399a4f01-af8c-4272-8255-a3c9996066bf"] },
+                    leads: { from_date: "", to_date: "", branch_ids: [] },
+                    calls: { from_date: this.currentMonthStart(), to_date: "", branch_ids: [], statuses: ["open"] }
+                };
+                this.recordFilters[tab] = defaults[tab];
             }
         },
 
@@ -440,7 +447,10 @@ window.crmManager = function () {
             this.error = "";
             try {
                 if (tab === "crm") {
-                    const data = await this.loadJson("/api/crm/users");
+                    const [data] = await Promise.all([
+                        this.loadJson("/api/crm/users"),
+                        this.ensureMasterMenus(),
+                    ]);
                     this.crmUsers = Array.isArray(data.users) ? data.users : [];
                 } else if (tab === "tickets" || tab === "leads" || tab === "calls") {
                     await this.loadRecordTab(tab);
