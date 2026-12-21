@@ -572,6 +572,53 @@ test("WxCC Suspend User updates active independently from Contact Center access"
 });
 
 
+test("WxCC edit validates Agent Capability prerequisites before sending an update", async () => {
+    const { manager } = createManager();
+    let sent = false;
+    manager.wxccEditForm = {
+        user_id: "wxcc-1", site_id: "", team_ids: [], original_team_ids: [],
+        skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "",
+        contact_center_enabled: false, agent_capabilities_enabled: true,
+        supervisor_capabilities_enabled: false,
+    };
+    manager.sendMutation = async () => { sent = true; };
+    await manager.saveWxccUser();
+    assert.equal(sent, false);
+    assert.match(manager.operationError, /Select a Site/);
+    assert.equal(manager.operationBusy, false);
+});
+
+test("WxCC partial edit omits unchanged empty team assignments", async () => {
+    const { manager } = createManager();
+    let captured;
+    manager.wxccEditForm = {
+        user_id: "wxcc-1", site_id: "site-1", team_ids: [], original_team_ids: [],
+        skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "",
+        contact_center_enabled: false, agent_capabilities_enabled: false,
+        supervisor_capabilities_enabled: false,
+    };
+    manager.sendMutation = async (path, payload) => { captured = { path, payload }; return {}; };
+    manager.refresh = async () => {};
+    await manager.saveWxccUser();
+    assert.equal(captured.path, "/api/wxcc/users/update");
+    assert.equal(Object.hasOwn(captured.payload, "team_ids"), false);
+});
+
+test("WxCC edit sends an explicitly cleared Team assignment", async () => {
+    const { manager } = createManager();
+    let captured;
+    manager.wxccEditForm = {
+        user_id: "wxcc-1", site_id: "site-1", team_ids: [], original_team_ids: ["team-1"],
+        skill_profile_id: "", agent_profile_id: "", multimedia_profile_id: "",
+        contact_center_enabled: false, agent_capabilities_enabled: false,
+        supervisor_capabilities_enabled: false,
+    };
+    manager.sendMutation = async (path, payload) => { captured = { path, payload }; return {}; };
+    manager.refresh = async () => {};
+    await manager.saveWxccUser();
+    assert.deepEqual(Array.from(captured.payload.team_ids), []);
+});
+
 test("Tickets bulk update uses the CRM.exe bulk-ticket route with validated options and batches", async () => {
     const { manager } = createManager();
     manager.selectedTicketIds = ["ticket-1", "ticket-2", "ticket-3"];
