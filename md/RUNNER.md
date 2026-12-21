@@ -173,3 +173,12 @@ The **Users & Agents** main section contains two independent subtabs: **CRM User
 - CRM Users API rows are wrapper objects containing `user` and optional `agent_profile`; CRM Manager reads identity fields from the nested user and branch/team mappings from the associated agent-profile user.
 - The Webex Users view loads the SCIM organization directory and WxCC inventory independently, then enriches matching Webex identities with WxCC site/team and Contact Center assignment data by email. SCIM `active=false` takes precedence over an API status string such as `OPEN`, so a disabled identity is not displayed as active.
 - CRM user Create/Edit/Bulk Update remain intentionally unavailable until an authoritative CRM user mutation endpoint, payload contract, authorization scope and tenant permission model are verified. Existing CRM user inventory is a read-only API. Do not infer user CRUD support from assignment-rule or Facebook-form mutation endpoints.
+
+## HTTP diagnostics and API Log
+
+- Runner writes sanitized HTTP exchange events to `logs/runner_api.log`; CRM writes source/API events to `logs/crm_api.log`; WxCC Handler writes to `logs/wxcc_handler_api.log`; YASWEB writes to `logs/yasweb_api.log`.
+- CRM Manager's API Log tab aggregates the Runner, CRM, WxCC Handler, and YASWEB API event files when those applications are registered.
+- Events include method, endpoint path (not signed query strings), HTTP status when available, elapsed time, outcome, request/response payloads where JSON parsing is safe, response byte counts, and error classification for transport failures.
+- Payloads are recursively redacted before persistence. Credentials, tokens, cookies, OAuth codes, passwords, email/phone/contact identifiers, user identity fields, patient identifiers, and signed/download URLs are not written in clear text.
+- JSON payloads are retained up to 8 MiB per request/response body. Larger payloads are marked as truncated with original size and a redacted preview. Non-JSON and binary response bodies are represented by size/outcome metadata; downloaded reports remain in their normal report output files and are not duplicated into logs.
+- Tasker has no direct source HTTP client in the current implementation; its operational and fatal errors are written to the Tasker application log. Application entry points log fatal errors before returning.
