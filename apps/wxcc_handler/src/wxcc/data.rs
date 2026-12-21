@@ -1865,24 +1865,37 @@ async fn collect_webex_admin_catalog(
         if pages >= MAX_PAGES {
             bail!("Webex {resource} catalog exceeded the page limit");
         }
+        let started = std::time::Instant::now();
         let response = client
             .get(&url)
             .bearer_auth(token)
             .header(reqwest::header::ACCEPT, "application/json")
             .send()
             .await
-            .context("Webex Admin catalog request failed")?
-            .error_for_status()
-            .context("Webex Admin catalog request was rejected")?;
+            .context("Webex Admin catalog request failed")?;
+        let status = response.status();
         let link = response
             .headers()
             .get(reqwest::header::LINK)
             .and_then(|value| value.to_str().ok())
             .map(str::to_string);
-        let body: Value = response
-            .json()
-            .await
-            .context("Webex Admin catalog returned invalid JSON")?;
+        let response_text = response.text().await
+            .context("Could not read Webex Admin catalog response")?;
+        let response_value = serde_json::from_str::<Value>(&response_text).ok();
+        log_webex_http_exchange(
+            "GET",
+            format!("/v1/{resource}").as_str(),
+            Some(status.as_u16()),
+            started,
+            None,
+            response_value.clone(),
+            if status.is_success() { "success" } else { "http_error" },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        ).await;
+        if !status.is_success() {
+            bail!("Webex Admin catalog request was rejected with HTTP {}", status);
+        }
+        let body = response_value.context("Webex Admin catalog returned invalid JSON")?;
         let page_items = body
             .get("items")
             .and_then(Value::as_array)
