@@ -35,6 +35,15 @@ use anyhow::Context;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let result = main_inner().await;
+    if let Err(error) = &result {
+        tracing::error!(error = %format!("{error:#}"), "CRM application terminated with an error");
+        eprintln!("CRM application terminated with an error: {error:#}");
+    }
+    result
+}
+
+async fn main_inner() -> Result<()> {
     if crm_tool::utils::print_build_info_if_requested("crm") {
         return Ok(());
     }
