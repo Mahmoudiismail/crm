@@ -1096,6 +1096,17 @@ pub(crate) async fn handle_apps_delete(
     }
 }
 
+fn is_yasweb_backend_app(app: &RegisteredApp) -> bool {
+    let executable_name = std::path::Path::new(&app.executable_path)
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or_default();
+    app.id.eq_ignore_ascii_case("yasweb")
+        || app.name.to_ascii_lowercase().contains("yasweb")
+        || executable_name.eq_ignore_ascii_case("yasweb")
+        || executable_name.eq_ignore_ascii_case("yasweb.exe")
+}
+
 fn is_crm_backend_app(app: &RegisteredApp) -> bool {
     let executable_name = std::path::Path::new(&app.executable_path)
         .file_name()
@@ -1284,6 +1295,17 @@ pub(crate) async fn handle_api_crm_logs(
                 crate::runner::engine::validation::resolve_executable(&app.executable_path);
             if let Some(directory) = executable.parent() {
                 paths.push(("wxcc_handler", directory.join("logs").join("wxcc_handler_api.log")));
+            }
+        }
+        if let Some(app) = config
+            .registered_apps
+            .iter()
+            .find(|app| is_yasweb_backend_app(app))
+        {
+            let executable =
+                crate::runner::engine::validation::resolve_executable(&app.executable_path);
+            if let Some(directory) = executable.parent() {
+                paths.push(("yasweb", directory.join("logs").join("yasweb_api.log")));
             }
         }
     }
