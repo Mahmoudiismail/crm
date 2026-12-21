@@ -2033,6 +2033,7 @@ async fn fetch_all_statuses(
     status_ids: &[String],
     sort_follow_up: bool,
 ) -> Result<Vec<Value>> {
+    let operation_started = Instant::now();
     let mut merged = Vec::new();
     let mut seen_ids = HashSet::new();
     // Keep status requests sequential until per-status timing confirms parallel
@@ -2060,13 +2061,25 @@ async fn fetch_all_statuses(
             records.len(),
             status_started.elapsed().as_millis()
         );
+        let merge_started = Instant::now();
+        let records_before_merge = merged.len();
         append_unique_records(&records, &mut merged, &mut seen_ids);
+        info!(
+            "GUI API merged {} status_id={} fetched_records={} added_records={} merge_elapsed_ms={} status_total_elapsed_ms={}",
+            endpoint,
+            status_id,
+            records.len(),
+            merged.len().saturating_sub(records_before_merge),
+            merge_started.elapsed().as_millis(),
+            status_started.elapsed().as_millis()
+        );
     }
     info!(
-        "GUI API completed {} statuses={} unique_records={}",
+        "GUI API completed {} statuses={} unique_records={} total_elapsed_ms={}",
         endpoint,
         status_ids.len(),
-        merged.len()
+        merged.len(),
+        operation_started.elapsed().as_millis()
     );
     Ok(merged)
 }
@@ -2283,6 +2296,7 @@ async fn fetch_gui_page(
     let mut query = base_query.to_vec();
     query.extend(pagination_query(page_size, offset));
 
+    let request_started = Instant::now();
     let mut token = context.token().await;
     let mut response = send_get(
         client,
@@ -2312,12 +2326,20 @@ async fn fetch_gui_page(
     }
 
     let status = response.status();
-    let request_started = Instant::now();
+    let request_elapsed_ms = request_started.elapsed().as_millis();
+    let body_started = Instant::now();
     let body = response
         .text()
         .await
         .with_context(|| format!("Failed to read {} response at offset {}", endpoint, offset))?;
-    let response_payload = serde_json::from_str::<Value>(&body).ok();
+    let body_elapsed_ms = body_started.elapsed().as_millis();
+    let parse_started = Instant::now();
+    let parsed_payload = serde_json::from_str::<Value>(&body);
+    let parse_elapsed_ms = parse_started.elapsed().as_millis();
+    // Reuse the parsed value below instead of parsing the same multi-megabyte
+    // response a second time after writing diagnostics.
+    let response_payload = parsed_payload.as_ref().ok().cloned();
+    let diagnostics_started = Instant::now();
     write_crm_api_payload_log(
         "GET",
         url,
@@ -2333,6 +2355,7 @@ async fn fetch_gui_page(
         (!status.is_success()).then(|| format!("HTTP {}", status)),
     )
     .await;
+    let diagnostics_elapsed_ms = diagnostics_started.elapsed().as_millis();
     debug!(
         "GUI API {} offset={} limit={} status={} response_bytes={}",
         endpoint,
@@ -2350,12 +2373,13 @@ async fn fetch_gui_page(
         );
     }
 
-    let payload: Value = serde_json::from_str(&body).with_context(|| {
+    let payload: Value = parsed_payload.with_context(|| {
         format!(
             "Invalid JSON response from {} at offset {}",
             endpoint, offset
         )
     })?;
+    let extraction_started = Instant::now();
     let items = response_items(&payload)
         .with_context(|| {
             format!(
@@ -2365,11 +2389,18 @@ async fn fetch_gui_page(
         })?
         .clone();
     let total = response_total(&payload).filter(|total| *total > 0);
-    debug!(
-        "GUI API {} offset={} items={} elapsed_ms={}",
+    info!(
+        "GUI API page timing {} offset={} limit={} records={} response_bytes={} request_elapsed_ms={} body_read_ms={} json_parse_ms={} diagnostics_ms={} extract_clone_ms={} total_page_ms={}",
         endpoint,
         offset,
+        page_size,
         items.len(),
+        body.len(),
+        request_elapsed_ms,
+        body_elapsed_ms,
+        parse_elapsed_ms,
+        diagnostics_elapsed_ms,
+        extraction_started.elapsed().as_millis(),
         page_started.elapsed().as_millis()
     );
     Ok((items, total))
