@@ -372,7 +372,7 @@ window.crmManager = function () {
                 this.apiLogMethodFilter = "";
                 this.apiLogOnlyErrors = false;
             } else if (tab === "users") {
-                this.userStatusFilter = "active";
+                this.userStatusFilter = this.activeTab === "crm" ? "active" : "";
                 this.userAgentStatusFilter = this.activeTab === "crm" ? "has_profile" : "";
                 this.userTypeFilter = "";
                 this.userAccessGroupFilter = "";
@@ -730,6 +730,8 @@ window.crmManager = function () {
         async selectTab(tab) {
             this.activeTab = tab;
             this.selectedUserIds = [];
+            this.userStatusFilter = tab === "crm" ? "active" : "";
+            this.userAgentStatusFilter = tab === "crm" ? "has_profile" : "";
             await this.loadTab(tab);
         },
 
