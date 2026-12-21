@@ -189,3 +189,18 @@ The **Users & Agents** main section contains two independent subtabs: **CRM User
 - Edit uses PUT on the selected user ID. Existing agent profiles are updated separately with POST on the agent-profile ID. IDs are validated by the CRM process before constructing source paths.
 - Bulk update iterates selected CRM user IDs and applies only the chosen changes. A failure for one user must not prevent the remaining selected users from being attempted; the UI reports updated and failed counts.
 - CRM user write actions must remain behind Runner and the CRM process's existing authenticated API client.
+
+## CRM Manager tab filter coverage
+
+The saved stable V6 filter model is the compatibility reference. The current UI restores the following filter dimensions without changing the server's record ordering:
+
+- Assignment Rules: free-text search, branch, category, type, subtype.
+- Facebook Forms: free-text search, branch, status, enabled/disabled.
+- Tickets: date range, branches, status, priority, team, agent, creator, assignment type, free-text search. Closed is available but not selected by default.
+- Leads: date range, branches, status, priority, team, agent, form, assignment type, free-text search.
+- Calls: date range, branches, call status, call type, event type, agent, contact/queue status, duration range, free-text search. The default start date is the first day of the current local month.
+- CRM Users: name/email search, user status, agent-profile presence/status, user type, CRM access group, branch, team, updated-date range.
+- Webex Users & Agents: name/email search, SCIM identity status, WxCC site, WxCC team.
+- API Log: free-text search, HTTP method, errors-only.
+
+Local record filters are applied after the complete paginated inventory has loaded; server-side date, branch and status filters continue to drive source pagination.
