@@ -113,8 +113,33 @@ window.crmManager = function () {
             return [...new Set(this.currentRecords.map((record) => record[field]).filter((value) => value && value !== "-"))].sort();
         },
 
+        get webexUsersWithAgentData() {
+            const byEmail = new Map();
+            for (const agent of this.wxccUsers || []) {
+                const email = String(agent.email || agent.emailAddress || agent.mail || "").trim().toLowerCase();
+                if (email) byEmail.set(email, agent);
+            }
+            return (this.webexUsers || []).map((identity) => {
+                const email = (Array.isArray(identity.emails)
+                    ? (identity.emails.find((entry) => entry && entry.primary) || identity.emails[0])?.value
+                    : (identity.email || identity.userName || "")).trim().toLowerCase();
+                const agent = byEmail.get(email);
+                return agent ? {
+                    ...identity,
+                    wxccUserId: agent.id || agent.userId || agent.wxccUserId,
+                    siteId: agent.siteId || agent.siteID || "",
+                    siteName: agent.siteName || "",
+                    teamIds: Array.isArray(agent.teamIds) ? agent.teamIds : (Array.isArray(agent.teams) ? agent.teams : []),
+                    contactCenterEnabled: agent.contactCenterEnabled,
+                    agentCapabilitiesEnabled: agent.agentCapabilitiesEnabled,
+                    supervisorCapabilitiesEnabled: agent.supervisorCapabilitiesEnabled,
+                    wxccAgent: agent,
+                } : identity;
+            });
+        },
+
         get visibleUsers() {
-            const rows = this.activeTab === "crm" ? this.crmUsers : this.wxccUsers;
+            const rows = this.activeTab === "crm" ? this.crmUsers : this.webexUsersWithAgentData;
             const query = (this.filters[this.activeTab] || "").trim().toLowerCase();
             if (!query) return rows;
             return rows.filter((user) =>
@@ -171,7 +196,11 @@ window.crmManager = function () {
                     const events = await this.loadJson("/api/crm/logs");
                     this.apiLogText = JSON.stringify(Array.isArray(events) ? events : [], null, 2);
                 } else if (tab === "webex") {
-                    const inventory = await this.loadJson("/api/wxcc/inventory");
+                    const [directory, inventory] = await Promise.all([
+                        this.loadJson("/api/webex/users"),
+                        this.loadJson("/api/wxcc/inventory"),
+                    ]);
+                    this.webexUsers = Array.isArray(directory.users) ? directory.users : [];
                     this.wxccUsers = Array.isArray(inventory.users) ? inventory.users : [];
                     this.wxccSites = Array.isArray(inventory.sites) ? inventory.sites : [];
                     this.wxccTeams = Array.isArray(inventory.teams) ? inventory.teams : [];
