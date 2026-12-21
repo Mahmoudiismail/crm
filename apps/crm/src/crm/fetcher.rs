@@ -12,6 +12,37 @@ use tracing::{debug, error, info, trace};
 
 use crate::crm::config::AppConfig;
 
+async fn log_crm_source_exchange(
+    method: &str,
+    endpoint: &str,
+    status: Option<u16>,
+    started: Instant,
+    request_body: Option<Value>,
+    response_body: Option<Value>,
+    response_bytes: Option<usize>,
+    outcome: &str,
+    error: Option<String>,
+) {
+    let event = serde_json::json!({
+        "event": "http_exchange",
+        "method": method,
+        "endpoint": endpoint,
+        "status": status,
+        "duration_ms": started.elapsed().as_millis(),
+        "request_body": request_body,
+        "response_body": response_body,
+        "response_bytes": response_bytes,
+        "outcome": outcome,
+        "error": error
+    });
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("crm", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "CRM source diagnostics task failed"))
+    .and_then(|result| result.map_err(|error| tracing::error!(%error, "CRM source diagnostics write failed")));
+}
+
 #[derive(Debug, Deserialize)]
 struct IncompleteReservationItem {
     id: String,
@@ -754,6 +785,17 @@ async fn fetch_users_report(
         .text()
         .await
         .with_context(|| format!("Failed to read response body from {}", endpoint))?;
+    log_crm_source_exchange(
+        "GET",
+        endpoint,
+        Some(status.as_u16()),
+        start_time,
+        None,
+        Some(Value::String(body.clone())),
+        Some(body.len()),
+        if status.is_success() { "success" } else { "http_error" },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    ).await;
 
     if !status.is_success() {
         anyhow::bail!("{} returned HTTP {}", endpoint, status);
