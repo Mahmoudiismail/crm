@@ -19,6 +19,12 @@ window.crmManager = function () {
             calls: "Calls inventory uses the stable V6 task/call-log endpoint; CSV report export remains available.",
         },
         apiLogText: "",
+        ruleSearch: "",
+        formSearch: "",
+        userStatusFilter: "",
+        userSiteFilter: "",
+        userTeamFilter: "",
+        apiLogFilter: "",
         activeTab: "crm",
         loading: false,
         error: "",
@@ -138,14 +144,52 @@ window.crmManager = function () {
             });
         },
 
+        get visibleAssignmentRules() {
+            const query = this.ruleSearch.trim().toLowerCase();
+            return (this.assignmentRules || []).filter((rule) =>
+                !query || JSON.stringify(rule).toLowerCase().includes(query)
+            );
+        },
+
+        get visibleFacebookForms() {
+            const query = this.formSearch.trim().toLowerCase();
+            return (this.facebookForms || []).filter((form) =>
+                !query || [form.form_name, form.form_id, form.status, form.branch_id]
+                    .some((value) => String(value || "").toLowerCase().includes(query))
+            );
+        },
+
+        get filteredApiLogText() {
+            const query = this.apiLogFilter.trim().toLowerCase();
+            if (!query) return this.apiLogText;
+            return this.apiLogText.split("\\n").filter((line) => line.toLowerCase().includes(query)).join("\\n");
+        },
+
         get visibleUsers() {
             const rows = this.activeTab === "crm" ? this.crmUsers : this.webexUsersWithAgentData;
             const query = (this.filters[this.activeTab] || "").trim().toLowerCase();
-            if (!query) return rows;
-            return rows.filter((user) =>
-                [this.userName(user), this.userEmail(user), user.id, user.userId]
-                    .some((value) => String(value || "").toLowerCase().includes(query))
-            );
+            return rows.filter((user) => {
+                const matchesText = !query ||
+                    [this.userName(user), this.userEmail(user), user.id, user.userId]
+                        .some((value) => String(value || "").toLowerCase().includes(query));
+                if (!matchesText) return false;
+                if (this.userStatusFilter) {
+                    const status = this.activeTab === "crm"
+                        ? String(this.crmUserRecord(user).active ?? "").toLowerCase()
+                        : this.wxccAgentStatus(user).toLowerCase();
+                    const active = ["true", "active", "enabled", "1"].includes(status);
+                    if (this.userStatusFilter === "active" && !active) return false;
+                    if (this.userStatusFilter === "disabled" && active) return false;
+                }
+                if (this.activeTab === "webex" && this.userSiteFilter && user.siteId !== this.userSiteFilter) return false;
+                if (this.activeTab === "webex" && this.userTeamFilter) {
+                    const ids = Array.isArray(user.teamIds)
+                        ? user.teamIds.map((item) => typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id))
+                        : [];
+                    if (!ids.includes(this.userTeamFilter)) return false;
+                }
+                return true;
+            });
         },
 
         loadedTabs: {},
