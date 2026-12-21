@@ -538,3 +538,31 @@ test("CRM Deactivate uses the existing inactive status value", async () => {
     assert.equal(captured.payload.active, "inactive");
     assert.equal(manager.operationBusy, false);
 });
+
+
+test("Facebook Forms bulk updates use the existing enable and branch PATCH routes", async () => {
+    const { manager } = createManager();
+    const first = { form_id: "form-1", form_name: "First", is_enabled: false, branch_id: "branch-old" };
+    const second = { form_id: "form-2", form_name: "Second", is_enabled: false, branch_id: "branch-old" };
+    manager.facebookForms = [first, second];
+    manager.selectedFormIds = ["form-1", "form-2"];
+    const requests = [];
+    manager.sendMutation = async (path, payload, method) => { requests.push({ path, payload, method }); return {}; };
+    const originalConfirm = global.window.confirm;
+    global.window.confirm = () => true;
+    try {
+        await manager.applyFacebookFormsBulk("enable");
+        assert.equal(first.is_enabled, true);
+        assert.equal(second.is_enabled, true);
+        manager.selectedFormIds = ["form-1", "form-2"];
+        manager.bulkFormBranchId = "branch-new";
+        await manager.applyFacebookFormsBulk("branch");
+    } finally { global.window.confirm = originalConfirm; }
+    assert.equal(requests.length, 4);
+    assert.equal(requests[0].path, "/api/crm/facebook/forms/form-1/toggle-enabled");
+    assert.equal(requests[0].payload.is_enabled, true);
+    assert.equal(requests[2].path, "/api/crm/facebook/forms/form-1/branch");
+    assert.equal(requests[2].payload.branch_id, "branch-new");
+    assert.equal(first.branch_id, "branch-new");
+    assert.equal(manager.operationBusy, false);
+});
