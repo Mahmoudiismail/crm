@@ -574,7 +574,7 @@ window.crmManager = function () {
             const contact = call.contact || {};
             const startTime = call.call_start_time || call.start_time || call.startTime || "";
             const endTime = call.call_end_time || call.end_time || call.endTime || "";
-            const timestampsDiffer = Boolean(startTime && endTime && (
+            const timestampsDiffer = Boolean((startTime || endTime) && (
                 Number.isFinite(Date.parse(startTime)) && Number.isFinite(Date.parse(endTime))
                     ? Date.parse(startTime) !== Date.parse(endTime)
                     : String(startTime) !== String(endTime)
