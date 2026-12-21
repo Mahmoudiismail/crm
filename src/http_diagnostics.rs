@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
 
-const MAX_BODY_BYTES: usize = 64 * 1024;
+const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 static LOG_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 /// Append one sanitized HTTP exchange event to the owning executable's API log.
