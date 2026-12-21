@@ -697,11 +697,13 @@ test("Ticket and Calls bulk routes and selection controls are present in the Run
 });
 
 
-test("Calls bulk dialog loads event names and outcomes from CRM.exe", async () => {
+test("Calls bulk dialog caches event options after the first load", async () => {
     const { manager } = createManager();
     manager.selectedCallIds = ["call-1"];
+    let requests = 0;
     manager.loadJson = async (url) => {
         assert.equal(url, "/api/crm/calls/event-options");
+        requests += 1;
         return {
             event_names: [{ id: "consult_new_request", name: "Consult New Request" }],
             outcomes: [{ id: "outcome-1", name: "Completed" }],
@@ -711,4 +713,28 @@ test("Calls bulk dialog loads event names and outcomes from CRM.exe", async () =
     assert.equal(manager.bulkCallModal.eventName, "consult_new_request");
     assert.equal(manager.bulkCallModal.outcomeId, "outcome-1");
     assert.equal(manager.bulkCallModal.summary, "Ready to process 1 call(s).");
+    await manager.openBulkCallModal();
+    assert.equal(requests, 1, "reopening the modal should reuse cached event options");
+});
+
+test("Concurrent Calls bulk dialogs share one event-options request", async () => {
+    const { manager } = createManager();
+    manager.selectedCallIds = ["call-1"];
+    let requests = 0;
+    let resolveOptions;
+    manager.loadJson = async () => {
+        requests += 1;
+        return new Promise((resolve) => { resolveOptions = resolve; });
+    };
+    const first = manager.openBulkCallModal();
+    const second = manager.openBulkCallModal();
+    assert.equal(requests, 1);
+    resolveOptions({
+        event_names: [{ id: "event-1", name: "Event" }],
+        outcomes: [{ id: "outcome-1", name: "Outcome" }],
+    });
+    await Promise.all([first, second]);
+    assert.equal(requests, 1);
+    assert.equal(manager.bulkCallModal.eventName, "event-1");
+    assert.equal(manager.bulkCallModal.outcomeId, "outcome-1");
 });
