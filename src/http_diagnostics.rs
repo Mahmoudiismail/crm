@@ -235,6 +235,22 @@ mod tests {
     }
 
     #[test]
+    fn http_exchange_log_redacts_user_ids_and_dynamic_endpoint_segments() {
+        let mut event = serde_json::json!({
+            "endpoint": "https://crm.example.invalid/medi-crm/vault/v1/users/user-123?token=secret",
+            "response_body": {
+                "id": "user-123",
+                "email": "person@example.invalid",
+                "active": false
+            }
+        });
+        redact_event(&mut event);
+        assert!(event["endpoint"].as_str().unwrap().ends_with("/users/{id}"));
+        assert_eq!(event["response_body"]["id"], "[REDACTED]");
+        assert_eq!(event["response_body"]["active"], false);
+    }
+
+    #[test]
     fn http_exchange_log_omits_non_json_body_and_caps_large_json_body() {
         let mut event = serde_json::json!({
             "request_body": "not-json-secret",
