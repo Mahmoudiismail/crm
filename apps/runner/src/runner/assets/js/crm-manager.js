@@ -20,7 +20,9 @@ window.crmManager = function () {
         },
         apiLogText: "",
         ruleSearch: "",
+        ruleFilters: { branchIds: [], categoryId: "", typeId: "", subtypeId: "" },
         formSearch: "",
+        formFilters: { branchId: "", status: "", enabled: "" },
         userStatusFilter: "",
         userAgentStatusFilter: "",
         userTypeFilter: "",
@@ -171,17 +173,32 @@ window.crmManager = function () {
 
         get visibleAssignmentRules() {
             const query = this.ruleSearch.trim().toLowerCase();
-            return (this.assignmentRules || []).filter((rule) =>
-                !query || JSON.stringify(rule).toLowerCase().includes(query)
-            );
+            const filters = this.ruleFilters;
+            return (this.assignmentRules || []).filter((rule) => {
+                if (query && !JSON.stringify(rule).toLowerCase().includes(query)) return false;
+                const branches = rule.branch_ids || rule.branchIds || rule.branches || (rule.branch_id ? [rule.branch_id] : []);
+                const branchIds = (Array.isArray(branches) ? branches : [branches]).map((item) => typeof item === "string" ? item : (item?.id || item?.branch_id)).filter(Boolean);
+                if (filters.branchIds.length && !filters.branchIds.some((id) => branchIds.includes(id))) return false;
+                const categoryId = rule.category_id || rule.category?.id || rule.category || "";
+                const typeId = rule.type_id || rule.type?.id || rule.type || "";
+                const subtypeId = rule.subtype_id || rule.subtype?.id || rule.subtype || "";
+                if (filters.categoryId && String(categoryId) !== filters.categoryId) return false;
+                if (filters.typeId && String(typeId) !== filters.typeId) return false;
+                if (filters.subtypeId && String(subtypeId) !== filters.subtypeId) return false;
+                return true;
+            });
         },
 
         get visibleFacebookForms() {
             const query = this.formSearch.trim().toLowerCase();
-            return (this.facebookForms || []).filter((form) =>
-                !query || [form.form_name, form.form_id, form.status, form.branch_id]
-                    .some((value) => String(value || "").toLowerCase().includes(query))
-            );
+            return (this.facebookForms || []).filter((form) => {
+                if (query && ![form.form_name, form.form_id, form.status, form.branch_id]
+                    .some((value) => String(value || "").toLowerCase().includes(query))) return false;
+                if (this.formFilters.branchId && String(form.branch_id || "") !== this.formFilters.branchId) return false;
+                if (this.formFilters.status && String(form.status || "").toLowerCase() !== this.formFilters.status) return false;
+                if (this.formFilters.enabled && String(Boolean(form.is_enabled)) !== this.formFilters.enabled) return false;
+                return true;
+            });
         },
 
         get filteredApiLogText() {
