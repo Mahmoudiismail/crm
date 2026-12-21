@@ -503,3 +503,21 @@ test("Set Online updates the existing CRM agent profile through its authenticate
     finally { global.window.confirm = originalConfirm; }
     assert.equal(manager.operationBusy, false);
 });
+
+
+test("Calls Duration Range applies both bounds and excludes records without duration", () => {
+    const { manager } = createManager();
+    manager.mainTab = "calls";
+    manager.callRecords = [
+        { id: "short", durationSeconds: 30 },
+        { id: "inside", durationSeconds: 75 },
+        { id: "long", durationSeconds: 180 },
+        { id: "unknown", durationSeconds: "-" },
+    ];
+    manager.localFilters.calls.minDuration = "60";
+    manager.localFilters.calls.maxDuration = "120";
+    assert.deepEqual(
+        Array.from(manager.visibleRecords, (record) => record.id),
+        ["inside"],
+    );
+});
