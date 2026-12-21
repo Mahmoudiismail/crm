@@ -53,6 +53,7 @@ fn layout_with_container_class(title: &str, main_content: &str, container_class:
         sidebar = sidebar(),
         top_nav = top_nav(),
         main_content = main_content,
+        container_class = container_class,
         v = env!("BUILD_TIME"),
     )
 }
