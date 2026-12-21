@@ -1467,7 +1467,7 @@ pub(crate) fn render_crm_manager_page() -> String {
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          <template x-for="(user,index) in visibleUsers" :key="user.id || user.userId || user.email || index">
+          <template x-for="(user,index) in visibleUsers" :key="activeTab==='crm' ? crmUserId(user) : (user.id || user.userId || user.email || index)">
             <tr class="hover:bg-gray-50">
               <td class="px-3 py-3"><input type="checkbox" :value="activeTab==='crm' ? crmUserId(user) : (user.id || user.userId)" x-model="selectedUserIds" :aria-label="'Select ' + userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
@@ -1485,7 +1485,7 @@ pub(crate) fn render_crm_manager_page() -> String {
               </td>
             </tr>
           </template>
-          <tr x-show="!loading && visibleUsers.length===0"><td colspan="8" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
+          <tr x-show="!loading && visibleUsers.length===0"><td colspan="10" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
         </tbody>
       </table>
     </div>
