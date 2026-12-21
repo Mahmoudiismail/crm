@@ -57,6 +57,8 @@ async fn write_crm_api_log(
 
 const TICKET_PAGE_SIZE: usize = 1000;
 const LEAD_PAGE_SIZE: usize = 1000;
+// Keep request and response payloads explicit in the shared CRM API log event.
+#[allow(clippy::too_many_arguments)]
 async fn write_crm_api_payload_log(
     method: &str,
     url: &str,
