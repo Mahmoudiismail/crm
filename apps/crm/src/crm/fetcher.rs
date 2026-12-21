@@ -1403,6 +1403,18 @@ async fn fetch_single(
         .text()
         .await
         .with_context(|| format!("Failed to read response body from {}", endpoint))?;
+    let response_payload = serde_json::from_str::<Value>(&body).ok();
+    log_crm_source_exchange(
+        "GET",
+        endpoint,
+        Some(status.as_u16()),
+        request_started,
+        Some(serde_json::json!({"query": query})),
+        response_payload,
+        Some(body.len()),
+        if status.is_success() { "success" } else { "http_error" },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    ).await;
 
     debug!(
         "Response from {} [{} to {}] — status: {}, elapsed_ms: {}, headers: {}, body_bytes: {}",
