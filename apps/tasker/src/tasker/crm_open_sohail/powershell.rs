@@ -35,7 +35,7 @@ pub fn extract_data(config: &CrmOpenSohailConfig) -> Result<Vec<ExtractedSlicerD
     let tmp_dir = std::env::temp_dir();
     let json_output_path = tmp_dir.join(format!(
         "crm_open_sohail_data_{}.json",
-        chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)
+        jiff::Timestamp::now().as_nanosecond()
     ));
     let _json_cleanup_guard = crate::utils::FileCleanupGuard::new(&json_output_path);
 
@@ -73,7 +73,7 @@ pub fn extract_data(config: &CrmOpenSohailConfig) -> Result<Vec<ExtractedSlicerD
         .as_deref()
         .unwrap_or("PivotTable2");
 
-    let current_month = chrono::Local::now().format("%b-%Y").to_string();
+    let current_month = jiff::ZonedDateTime::now().strftime("%b-%Y").to_string();
 
     let ps_script = include_str!("slicer_extract.ps1");
 

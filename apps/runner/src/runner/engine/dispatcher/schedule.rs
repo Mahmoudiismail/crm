@@ -3,7 +3,7 @@ use crate::runner::config::{
     Repetition, RunnerConfig, RunnerTask, TaskSchedule,
 };
 use crate::runner::engine::state::ExecutionPolicy;
-use chrono::{DateTime, TimeZone, Utc};
+use jiff::{civil::Time, tz::TimeZone, Timestamp, ToSpan};
 
 pub fn policy_from_config(cfg: &RunnerConfig) -> ExecutionPolicy {
     ExecutionPolicy {
@@ -28,7 +28,7 @@ pub fn set_schedule_enabled(schedule: &mut TaskSchedule, enabled_value: bool) {
 
 pub fn advance_schedule(
     schedule: &mut TaskSchedule,
-    now: DateTime<Utc>,
+    now: Timestamp,
     min_task_interval_seconds: u64,
 ) {
     match schedule {
@@ -47,50 +47,44 @@ pub fn advance_schedule(
             ..
         } => {
             let effective_frequency = (*every_seconds).max(min_task_interval_seconds.max(1));
-
-            // If there's a start_time, we align with it
-            let next = if let Some(st) = start_time {
-                if !st.is_empty() {
-                    match chrono::NaiveTime::parse_from_str(st, "%H:%M") {
-                        Ok(st_time) => {
-                            let now_local = now.with_timezone(&chrono::Local);
-                            let now_naive = now_local.naive_local();
-                            let mut candidate_local = now_local.date_naive().and_time(st_time);
-
-                            // Calculate slots from start_time
-                            while candidate_local <= now_naive {
-                                candidate_local +=
-                                    chrono::Duration::seconds(effective_frequency as i64);
+            let interval = effective_frequency as i64;
+            let next = if let Some(start) = start_time
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+            {
+                if let Ok(start_time) = Time::strptime("%H:%M", start.trim()) {
+                    let local_now = now.to_zoned_datetime(TimeZone::system());
+                    match start_time
+                        .to_datetime(local_now.date())
+                        .to_zoned_datetime(TimeZone::system())
+                    {
+                        Ok(start_at) => {
+                            let start_at = start_at.timestamp();
+                            if start_at > now {
+                                start_at
+                            } else {
+                                let elapsed = now.as_second().saturating_sub(start_at.as_second());
+                                let remainder = elapsed % interval;
+                                now + if remainder == 0 {
+                                    interval.seconds()
+                                } else {
+                                    (interval - remainder).seconds()
+                                }
                             }
-
-                            chrono::Local
-                                .from_local_datetime(&candidate_local)
-                                .earliest()
-                                .or_else(|| {
-                                    chrono::Local.from_local_datetime(&candidate_local).latest()
-                                })
-                                .map(|dt: DateTime<chrono::Local>| dt.with_timezone(&Utc))
-                                .unwrap_or(
-                                    now + chrono::TimeDelta::seconds(effective_frequency as i64),
-                                )
                         }
-                        Err(_) => now + chrono::TimeDelta::seconds(effective_frequency as i64),
+                        Err(_) => now + interval.seconds(),
                     }
                 } else {
-                    now + chrono::TimeDelta::seconds(effective_frequency as i64)
+                    now + interval.seconds()
                 }
             } else {
-                now + chrono::TimeDelta::seconds(effective_frequency as i64)
+                now + interval.seconds()
             };
-
-            let next = if let Some(wh) = working_hours {
-                crate::runner::config::next_working_time(wh, next)
-            } else {
-                next
-            };
-
+            let next = working_hours.as_ref().map_or(next, |hours| {
+                crate::runner::config::next_working_time(hours, next)
+            });
             *every_seconds = effective_frequency;
-            *next_run_at = next.to_rfc3339();
+            *next_run_at = next.to_string();
         }
         TaskSchedule::DailyTimes {
             times,
@@ -99,7 +93,7 @@ pub fn advance_schedule(
             ..
         } => match next_daily_run_after(times, now, working_hours.as_ref()) {
             Ok(next) => *next_run_at = next,
-            Err(e) => *next_run_at = format!("invalid: {}", e),
+            Err(error) => *next_run_at = format!("invalid: {}", error),
         },
         TaskSchedule::Weekly {
             next_run_at,
@@ -109,7 +103,7 @@ pub fn advance_schedule(
             ..
         } => match next_weekly_run_after(day_of_week, at_time, now, working_hours.as_ref()) {
             Ok(next) => *next_run_at = next,
-            Err(e) => *next_run_at = format!("invalid: {}", e),
+            Err(error) => *next_run_at = format!("invalid: {}", error),
         },
         TaskSchedule::Monthly {
             next_run_at,
@@ -119,12 +113,12 @@ pub fn advance_schedule(
             ..
         } => match next_monthly_run_after(*day_of_month, at_time, now, working_hours.as_ref()) {
             Ok(next) => *next_run_at = next,
-            Err(e) => *next_run_at = format!("invalid: {}", e),
+            Err(error) => *next_run_at = format!("invalid: {}", error),
         },
     }
 }
 
-pub fn schedule_is_due(schedule: &TaskSchedule, now: DateTime<Utc>) -> bool {
+pub fn schedule_is_due(schedule: &TaskSchedule, now: Timestamp) -> bool {
     if !schedule.enabled() {
         return false;
     }
@@ -165,8 +159,8 @@ pub fn schedule_is_due(schedule: &TaskSchedule, now: DateTime<Utc>) -> bool {
 
                 if let Some(st) = start_time {
                     if !st.is_empty() {
-                        if let Ok(st_time) = chrono::NaiveTime::parse_from_str(st, "%H:%M") {
-                            let now_local = now.with_timezone(&chrono::Local);
+                        if let Ok(st_time) = Time::strptime("%H:%M", st) {
+                            let now_local = now.to_zoned_datetime(TimeZone::system());
                             if now_local.time() < st_time {
                                 return false;
                             }
@@ -226,8 +220,8 @@ pub fn schedule_is_due(schedule: &TaskSchedule, now: DateTime<Utc>) -> bool {
     }
 }
 
-pub fn update_next_run(task: &mut RunnerTask, now: DateTime<Utc>, min_task_interval_seconds: u64) {
-    task.last_run_at = now.to_rfc3339();
+pub fn update_next_run(task: &mut RunnerTask, now: Timestamp, min_task_interval_seconds: u64) {
+    task.last_run_at = now.to_string();
     if !task.schedules.is_empty() {
         for schedule in &mut task.schedules {
             if schedule.due_now(now) {
@@ -244,8 +238,8 @@ pub fn update_next_run(task: &mut RunnerTask, now: DateTime<Utc>, min_task_inter
         }
         Repetition::Repeat => {
             let effective_frequency = task.frequency_seconds.max(min_task_interval_seconds.max(1));
-            let next = now + chrono::TimeDelta::seconds(effective_frequency as i64);
-            task.next_run_at = next.to_rfc3339();
+            let next = now + (effective_frequency as i64).seconds();
+            task.next_run_at = next.to_string();
         }
     }
 }
@@ -274,12 +268,12 @@ mod tests {
         };
 
         // Manual tasks (no schedule or next_run_at) should not be due automatically.
-        assert!(!task.due_now(Utc::now()));
+        assert!(!task.due_now(Timestamp::now()));
     }
 
     #[test]
     fn daily_local_schedule_gets_future_next_run() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let next =
             next_daily_run_after(&["00:00".to_string(), "23:59".to_string()], now, None).unwrap();
         let next = parse_rfc3339_utc(&next).unwrap();

@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex};
 use tracing::info;
@@ -10,12 +10,8 @@ use crate::runner::engine::dispatcher::schedule::{
 };
 use crate::runner::engine::state::{ExecutionManagerCommand, RunnerStatus};
 
-fn scheduled_execution_at(task: &RunnerTask, now: DateTime<Utc>) -> DateTime<Utc> {
-    let parse_timestamp = |value: &str| {
-        DateTime::parse_from_rfc3339(value)
-            .ok()
-            .map(|scheduled| scheduled.with_timezone(&Utc))
-    };
+fn scheduled_execution_at(task: &RunnerTask, now: Timestamp) -> Timestamp {
+    let parse_timestamp = |value: &str| value.parse::<Timestamp>().ok();
 
     let scheduled = if task.schedules.is_empty() {
         parse_timestamp(&task.next_run_at)
@@ -52,10 +48,10 @@ pub async fn run_due_tasks(
     let tasks_to_queue: Vec<(
         crate::runner::config::RunnerTask,
         crate::runner::engine::state::ExecutionPolicy,
-        DateTime<Utc>,
+        Timestamp,
     )> = crate::runner::engine::dispatcher::helpers::modify_config(path, move |cfg| {
         let mut inner_queue = vec![];
-        let now = Utc::now();
+        let now = Timestamp::now();
         let policy = policy_from_config(cfg);
         for task in &mut cfg.tasks {
             if task.due_now(now) {
@@ -102,10 +98,10 @@ pub async fn run_all_tasks_now(
     let tasks_to_queue: Vec<(
         crate::runner::config::RunnerTask,
         crate::runner::engine::state::ExecutionPolicy,
-        DateTime<Utc>,
+        Timestamp,
     )> = crate::runner::engine::dispatcher::helpers::modify_config(path, move |cfg| {
         let mut inner_queue = vec![];
-        let now = Utc::now();
+        let now = Timestamp::now();
         let policy = policy_from_config(cfg);
         for task in &mut cfg.tasks {
             if task.enabled {
@@ -139,11 +135,11 @@ pub async fn run_all_tasks_now(
             .context("Execution manager did not confirm task admission")?
             .map_err(anyhow::Error::msg)?;
 
-        let now = Utc::now();
+        let now = Timestamp::now();
         crate::runner::engine::dispatcher::helpers::modify_config(path, move |cfg| {
             let policy = policy_from_config(cfg);
             if let Some(saved_task) = cfg.tasks.iter_mut().find(|saved| saved.id == task_id) {
-                saved_task.last_run_at = now.to_rfc3339();
+                saved_task.last_run_at = now.to_string();
                 if !is_manual {
                     update_next_run(saved_task, now, policy.min_task_interval_seconds);
                 }
@@ -189,9 +185,9 @@ pub async fn run_task_by_id(
     let task_to_queue: Option<(
         crate::runner::config::RunnerTask,
         crate::runner::engine::state::ExecutionPolicy,
-        DateTime<Utc>,
+        Timestamp,
     )> = crate::runner::engine::dispatcher::helpers::modify_config(path, move |cfg| {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let policy = policy_from_config(cfg);
 
         if let Some(task) = cfg.tasks.iter_mut().find(|t| t.id == tid) {
@@ -205,7 +201,7 @@ pub async fn run_task_by_id(
             } else {
                 scheduled_execution_at(task, now)
             };
-            task.last_run_at = now.to_rfc3339();
+            task.last_run_at = now.to_string();
             if !is_manual {
                 if !task.schedules.is_empty() {
                     for schedule in &mut task.schedules {
@@ -249,7 +245,7 @@ pub async fn run_task_by_id_confirmed(
         .find(|task| task.id == task_id)
         .cloned()
         .ok_or_else(|| anyhow::anyhow!("Task '{}' not found", task_id))?;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let scheduled_at = if is_manual {
         now
     } else {
@@ -275,7 +271,7 @@ pub async fn run_task_by_id_confirmed(
     let task_id = task.id.clone();
     crate::runner::engine::dispatcher::helpers::modify_config(path, move |cfg| {
         if let Some(saved_task) = cfg.tasks.iter_mut().find(|saved| saved.id == task_id) {
-            saved_task.last_run_at = now.to_rfc3339();
+            saved_task.last_run_at = now.to_string();
             if !is_manual {
                 if !saved_task.schedules.is_empty() {
                     for schedule in &mut saved_task.schedules {
@@ -307,7 +303,7 @@ pub(crate) async fn set_task_enabled(path: &str, task_id: &str, enabled: bool) -
             let previous_status = task.enabled;
             task.enabled = enabled;
             if enabled && task.next_run_at.is_empty() {
-                task.next_run_at = Utc::now().to_rfc3339();
+                task.next_run_at = Timestamp::now().to_string();
             }
             for schedule in &mut task.schedules {
                 set_schedule_enabled(schedule, enabled);
@@ -316,7 +312,7 @@ pub(crate) async fn set_task_enabled(path: &str, task_id: &str, enabled: bool) -
                 task_id = %tid,
                 previous_status = %previous_status,
                 new_status = %enabled,
-                timestamp = %Utc::now().to_rfc3339(),
+                timestamp = %Timestamp::now().to_string(),
                 "Task Enable/Disable Status Changed"
             );
             return Ok(());
@@ -335,7 +331,7 @@ pub async fn create_task(path: &str, mut task: RunnerTask) -> Result<()> {
         let task_id = task.id.clone();
         let task_name = task.name.clone();
         let enabled = task.enabled;
-        let created_time = Utc::now().to_rfc3339();
+        let created_time = Timestamp::now().to_string();
         let schedules = task.schedules.clone();
 
         cfg.tasks.push(task);
@@ -522,7 +518,7 @@ pub async fn delete_task(path: &str, task_id: &str) -> Result<()> {
         }
         if let Some(deleted_task) = task_to_delete {
             let deleted_name = deleted_task.name.clone();
-            let deletion_timestamp = Utc::now().to_rfc3339();
+            let deletion_timestamp = Timestamp::now().to_string();
             info!(
                 task_id = %tid,
                 task_name = %deleted_name,
@@ -542,17 +538,13 @@ mod tests {
 
     use crate::runner::config::{RunnerConfig, RunnerTask, TaskSchedule};
     use crate::runner::engine::state::{ExecutionManagerCommand, RunnerStatus};
-    use chrono::{DateTime, TimeDelta, Utc};
+    use jiff::{Timestamp, ToSpan};
     use tempfile::tempdir;
 
     #[test]
     fn scheduled_execution_at_preserves_due_schedule_timestamp() {
-        let scheduled_at = DateTime::parse_from_rfc3339("2026-10-24T07:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
-        let now = DateTime::parse_from_rfc3339("2026-10-24T08:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let scheduled_at = "2026-10-24T07:00:00Z".parse::<Timestamp>().unwrap();
+        let now = "2026-10-24T08:00:00Z".parse::<Timestamp>().unwrap();
         let task = RunnerTask {
             id: "scheduled".to_string(),
             name: "Scheduled".to_string(),
@@ -562,7 +554,7 @@ mod tests {
             next_run_at: String::new(),
             schedules: vec![TaskSchedule::Once {
                 enabled: true,
-                next_run_at: scheduled_at.to_rfc3339(),
+                next_run_at: scheduled_at.to_string(),
             }],
             steps: Vec::new(),
             post_run_steps: Vec::new(),
@@ -576,18 +568,18 @@ mod tests {
 
     #[tokio::test]
     async fn test_multiple_schedules_only_advance_due_schedules() {
-        let now = Utc::now();
-        let past = now - TimeDelta::seconds(3600); // 1 hour ago
-        let future = now + TimeDelta::seconds(3600); // 1 hour in future
+        let now = Timestamp::now();
+        let past = now - 1.hour(); // 1 hour ago
+        let future = now + 1.hour(); // 1 hour in future
 
         let schedule_due = TaskSchedule::Once {
             enabled: true,
-            next_run_at: past.to_rfc3339(),
+            next_run_at: past.to_string(),
         };
 
         let schedule_not_due = TaskSchedule::Once {
             enabled: true,
-            next_run_at: future.to_rfc3339(),
+            next_run_at: future.to_string(),
         };
 
         let task = RunnerTask {
@@ -668,7 +660,7 @@ mod tests {
                 assert!(*enabled, "Not due schedule should remain enabled");
                 assert_eq!(
                     next_run_at,
-                    &future.to_rfc3339().to_string(),
+                    &future.to_string().to_string(),
                     "Not due schedule next_run_at should remain unchanged"
                 );
             }
@@ -678,14 +670,14 @@ mod tests {
 
     #[tokio::test]
     async fn test_multiple_schedules_interval_and_daily() {
-        let now = Utc::now();
-        let past = now - TimeDelta::seconds(3600); // 1 hour ago
-        let future = now + TimeDelta::seconds(3600); // 1 hour in future
+        let now = Timestamp::now();
+        let past = now - 1.hour(); // 1 hour ago
+        let future = now + 1.hour(); // 1 hour in future
 
         let schedule_interval = TaskSchedule::Interval {
             enabled: true,
             every_seconds: 60,
-            next_run_at: past.to_rfc3339(),
+            next_run_at: past.to_string(),
             working_hours: None,
             working_hours_profile_id: None,
             start_time: None,
@@ -696,7 +688,7 @@ mod tests {
             times: vec!["15:00".to_string()],
             working_hours: None,
             working_hours_profile_id: None,
-            next_run_at: future.to_rfc3339(),
+            next_run_at: future.to_string(),
         };
 
         let task = RunnerTask {
@@ -756,7 +748,7 @@ mod tests {
         match updated_interval {
             TaskSchedule::Interval { next_run_at, .. } => {
                 assert!(
-                    next_run_at != &past.to_rfc3339().to_string(),
+                    next_run_at != &past.to_string().to_string(),
                     "Interval should be advanced"
                 );
             }
@@ -767,7 +759,7 @@ mod tests {
             TaskSchedule::DailyTimes { next_run_at, .. } => {
                 assert_eq!(
                     next_run_at,
-                    &future.to_rfc3339().to_string(),
+                    &future.to_string().to_string(),
                     "Daily should remain unchanged"
                 );
             }

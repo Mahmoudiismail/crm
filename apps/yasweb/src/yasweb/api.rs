@@ -2,7 +2,11 @@ use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use aes::Aes128;
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
-use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone, Utc};
+use jiff::{
+    civil::{Date, DateTime},
+    tz::TimeZone,
+    Timestamp, ZonedDateTime,
+};
 use reqwest::{header::HeaderMap, Method, StatusCode, Url};
 use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_FIXED};
 use rust_xlsxwriter::{Color, Format, FormatAlign, Workbook};
@@ -228,7 +232,7 @@ impl ApiClient {
             target: "yasweb::http",
             request_id = settings_request_id,
             event = "settings_request_started",
-            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            timestamp = %ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string(),
             method = "GET",
             url = %redact_url(&settings_url),
             "YASWEB SETTINGS REQUEST"
@@ -250,7 +254,7 @@ impl ApiClient {
             target: "yasweb::http",
             request_id = settings_request_id,
             event = "settings_response_received",
-            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            timestamp = %ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string(),
             status = %settings_status,
             elapsed_ms = settings_started.elapsed().as_millis() as u64,
             headers = %settings_headers,
@@ -345,7 +349,9 @@ impl ApiClient {
         let request = request_builder
             .build()
             .context("Could not build Yasweb API HTTP request")?;
-        let request_started_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        let request_started_at = ZonedDateTime::now()
+            .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
+            .to_string();
         let request_started = Instant::now();
         let request_headers = serde_json::to_string(&redact_headers(request.headers()))
             .unwrap_or_else(|_| "{}".to_string());
@@ -370,7 +376,9 @@ impl ApiClient {
         let response = match self.http.execute(request).await {
             Ok(response) => response,
             Err(error) => {
-                let failed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+                let failed_at = ZonedDateTime::now()
+                    .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
+                    .to_string();
                 let error_text = format!("{error:#}");
                 let safe_error = error
                     .url()
@@ -395,7 +403,9 @@ impl ApiClient {
         let body = match response.bytes().await {
             Ok(body) => body.to_vec(),
             Err(error) => {
-                let failed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+                let failed_at = ZonedDateTime::now()
+                    .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
+                    .to_string();
                 let error_text = format!("{error:#}");
                 let safe_error = error
                     .url()
@@ -415,7 +425,9 @@ impl ApiClient {
             }
         };
         let response_body = format_body(&body, false);
-        let response_completed_at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        let response_completed_at = ZonedDateTime::now()
+            .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
+            .to_string();
         trace!(
             target: "yasweb::http",
             request_id,
@@ -451,7 +463,7 @@ impl ApiClient {
             target: "yasweb::http",
             request_id,
             event = "public_key_request_started",
-            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            timestamp = %ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string(),
             method = "GET",
             url = %redact_url(&key_url),
             "YASWEB PUBLIC KEY REQUEST"
@@ -474,7 +486,7 @@ impl ApiClient {
             target: "yasweb::http",
             request_id,
             event = "public_key_response_received",
-            timestamp = %Local::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            timestamp = %ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string(),
             status = %status,
             elapsed_ms = started.elapsed().as_millis() as u64,
             headers = %headers,
@@ -1241,33 +1253,30 @@ fn is_end_date_filter(label: &str) -> bool {
     normalized == "todate" || normalized.ends_with("todate") || normalized.contains("enddate")
 }
 
-fn local_naive_datetime_to_utc(value: NaiveDateTime) -> String {
-    let local = Local
-        .from_local_datetime(&value)
-        .single()
-        .or_else(|| Local.from_local_datetime(&value).earliest())
-        .unwrap_or_else(|| value.and_utc().with_timezone(&Local));
-    local
-        .with_timezone(&Utc)
-        .to_rfc3339_opts(SecondsFormat::Millis, true)
+fn local_naive_datetime_to_utc(value: DateTime) -> String {
+    value
+        .to_zoned_datetime(TimeZone::system())
+        .map(|local| {
+            local
+                .timestamp()
+                .strftime("%Y-%m-%dT%H:%M:%S%.3fZ")
+                .to_string()
+        })
+        .unwrap_or_else(|_| value.to_string())
 }
 
 fn normalize_api_date(label: &str, value: &str) -> String {
-    if let Ok(parsed) = DateTime::parse_from_rfc3339(value) {
-        let local = parsed.with_timezone(&Local);
+    if let Ok(parsed) = value.parse::<Timestamp>() {
+        let local = parsed.to_zoned_datetime(TimeZone::system());
         // The CLI end-date represents a calendar day, not a time-of-day.
         // Normalize the legacy 23:59:00 boundary to the browser's inclusive
         // end-of-day value while preserving other explicit times.
-        if is_end_date_filter(label) && local.format("%H:%M:%S%.3f").to_string() == "23:59:00.000" {
-            let end_of_day = local
-                .date_naive()
-                .and_hms_milli_opt(23, 59, 59, 999)
-                .expect("valid end-of-day time");
+        if is_end_date_filter(label) && local.strftime("%H:%M:%S%.3f").to_string() == "23:59:00.000"
+        {
+            let end_of_day = local.date().at(23, 59, 59, 999_000_000);
             return local_naive_datetime_to_utc(end_of_day);
         }
-        return parsed
-            .with_timezone(&Utc)
-            .to_rfc3339_opts(SecondsFormat::Millis, true);
+        return parsed.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
     }
     for format in [
         "%d-%b-%Y %H:%M",
@@ -1277,15 +1286,15 @@ fn normalize_api_date(label: &str, value: &str) -> String {
         "%Y-%m-%d %H:%M:%S",
         "%Y-%m-%d %H:%M",
     ] {
-        if let Ok(parsed) = NaiveDateTime::parse_from_str(value, format) {
+        if let Ok(parsed) = DateTime::strptime(format, value) {
             return local_naive_datetime_to_utc(parsed);
         }
     }
 
-    let date = NaiveDate::parse_from_str(value, "%Y-%m-%d")
+    let date = Date::strptime("%Y-%m-%d", value)
         .ok()
-        .or_else(|| NaiveDate::parse_from_str(value, "%d-%b-%Y").ok())
-        .or_else(|| NaiveDate::parse_from_str(value, "%d-%m-%Y").ok())
+        .or_else(|| Date::strptime("%d-%b-%Y", value).ok())
+        .or_else(|| Date::strptime("%d-%m-%Y", value).ok())
         .or_else(|| crm_tool::utils::parse_flexible_date(value));
     if let Some(date) = date {
         let (hour, minute, second, millis) = if is_end_date_filter(label) {
@@ -1293,9 +1302,8 @@ fn normalize_api_date(label: &str, value: &str) -> String {
         } else {
             (0, 0, 0, 0)
         };
-        if let Some(parsed) = date.and_hms_milli_opt(hour, minute, second, millis) {
-            return local_naive_datetime_to_utc(parsed);
-        }
+        let parsed = date.at(hour as i8, minute as i8, second as i8, millis * 1_000_000);
+        return local_naive_datetime_to_utc(parsed);
     }
     value.to_string()
 }
@@ -1389,7 +1397,7 @@ fn apply_filter_values(
 ) -> Result<DiscoveredReportFilters> {
     let mut consumed = HashSet::new();
     let mut discovered = DiscoveredReportFilters::default();
-    let now = Utc::now();
+    let now = Timestamp::now();
 
     for filter in filters.iter_mut() {
         let snapshot = filter.clone();
@@ -1482,13 +1490,15 @@ fn apply_filter_values(
                 let end = is_end_date_filter(&label);
                 let (hour, minute, second, millis) =
                     if end { (23, 59, 59, 999) } else { (0, 0, 0, 0) };
-                Local::now()
-                    .date_naive()
-                    .and_hms_milli_opt(hour, minute, second, millis)
-                    .map(local_naive_datetime_to_utc)
-                    .unwrap_or_else(|| now.to_rfc3339_opts(SecondsFormat::Millis, true))
+                let date = ZonedDateTime::now().date();
+                local_naive_datetime_to_utc(date.at(
+                    hour as i8,
+                    minute as i8,
+                    second as i8,
+                    millis * 1_000_000,
+                ))
             } else {
-                now.to_rfc3339_opts(SecondsFormat::Millis, true)
+                now.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
             };
             stored_value = Value::String(date.clone());
             stored_text = Value::String(date);
@@ -1970,7 +1980,7 @@ pub fn write_report_xlsx_with_options(
             )
             .and_then(|row| row.checked_add(1))
             .context("Yasweb report footer row exceeds Excel limits")?;
-        let timestamp = Local::now().format("%d-%b-%Y %H:%M");
+        let timestamp = ZonedDateTime::now().strftime("%d-%b-%Y %H:%M");
         let footer = format!("{}   {}", timestamp, report.employee_id);
         if last_column == 0 {
             worksheet.write_string_with_format(footer_row, 0, &footer, &footer_format)?;
@@ -2648,25 +2658,19 @@ mod tests {
 
     #[test]
     fn api_date_values_are_normalized_to_iso_utc() {
-        let date = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
-        let start = local_naive_datetime_to_utc(date.and_hms_milli_opt(0, 0, 0, 0).unwrap());
-        let end = local_naive_datetime_to_utc(date.and_hms_milli_opt(23, 59, 59, 999).unwrap());
+        let date = Date::new(2026, 11, 30).unwrap();
+        let start = local_naive_datetime_to_utc(date.at(0, 0, 0, 0));
+        let end = local_naive_datetime_to_utc(date.at(23, 59, 59, 999_000_000));
         assert_eq!(normalize_api_date("FROM_DATE", "30-Nov-2026"), start);
         assert_eq!(normalize_api_date("TO_DATE", "30-Nov-2026"), end);
     }
 
     #[test]
     fn api_end_date_normalizes_legacy_235900_to_inclusive_end_of_day() {
-        let date = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
-        let legacy_local = date.and_hms_opt(23, 59, 0).unwrap();
-        let legacy_utc = Local
-            .from_local_datetime(&legacy_local)
-            .single()
-            .unwrap()
-            .with_timezone(&Utc)
-            .to_rfc3339_opts(SecondsFormat::Millis, true);
-        let expected =
-            local_naive_datetime_to_utc(date.and_hms_milli_opt(23, 59, 59, 999).unwrap());
+        let date = Date::new(2026, 12, 1).unwrap();
+        let legacy_local = date.at(23, 59, 0, 0);
+        let legacy_utc = local_naive_datetime_to_utc(legacy_local);
+        let expected = local_naive_datetime_to_utc(date.at(23, 59, 59, 999_000_000));
 
         assert_eq!(normalize_api_date("To Date", &legacy_utc), expected);
     }

@@ -1848,7 +1848,7 @@ async fn write_csv_atomic<H: AsRef<str>>(
         "{}gui_{}_{}.csv",
         prefix,
         scope,
-        chrono::Local::now().format("%Y%m%d_%H%M%S_%f")
+        jiff::ZonedDateTime::now().strftime("%Y%m%d_%H%M%S_%f")
     );
     let destination = download_dir.join(&filename);
     let nonce = SystemTime::now()

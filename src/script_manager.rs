@@ -226,8 +226,9 @@ impl ScriptManager {
                     Ok(m) => m,
                     Err(e) => {
                         error!("Corrupted metadata JSON at {:?}: {}", metadata_path, e);
-                        let timestamp =
-                            chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
+                        let timestamp = jiff::ZonedDateTime::now()
+                            .strftime("%Y-%m-%d_%H-%M-%S")
+                            .to_string();
                         let backup_path =
                             task_dir.join(format!(".metadata.json.corrupted_{}", timestamp));
                         let _ = rename_with_fallback(&metadata_path, &backup_path);
@@ -266,7 +267,11 @@ impl ScriptManager {
         } else {
             let timestamp = timestamp_override
                 .map(|s| s.to_string())
-                .unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string());
+                .unwrap_or_else(|| {
+                    jiff::ZonedDateTime::now()
+                        .strftime("%Y-%m-%d_%H-%M-%S")
+                        .to_string()
+                });
             let stem = Path::new(logical_name)
                 .file_stem()
                 .and_then(|s| s.to_str())

@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -163,7 +163,7 @@ async fn execute_action(
     logger: &TaskLogger,
     policy: &ExecutionPolicy,
     timeout_seconds: u64,
-    execution_at: DateTime<Utc>,
+    execution_at: Timestamp,
     app_lock_manager: &AppLockManager,
     status: &Arc<Mutex<RunnerStatus>>,
     task_id: &str,
@@ -208,7 +208,7 @@ async fn execute_action(
                     .log(&format!(
                         "Resolved date period for app '{}' at {}: start_expression='{}', end_expression='{}', periods={}",
                         app.name,
-                        execution_at.to_rfc3339(),
+                        execution_at,
                         spec.start_date.as_deref().unwrap_or("today"),
                         spec.end_date.as_deref().unwrap_or("<same as start>"),
                         periods
@@ -315,7 +315,7 @@ async fn execute_step(
     status: &Arc<Mutex<RunnerStatus>>,
     app_lock_manager: &AppLockManager,
     task_id: &str,
-    execution_at: DateTime<Utc>,
+    execution_at: Timestamp,
 ) -> Result<()> {
     let mut required_apps = std::collections::HashSet::new();
     for action in &step.actions {
@@ -476,7 +476,7 @@ async fn execute_pipeline(
     status: &Arc<Mutex<RunnerStatus>>,
     app_lock_manager: &AppLockManager,
     task_id: &str,
-    execution_at: DateTime<Utc>,
+    execution_at: Timestamp,
 ) -> Result<()> {
     for step in steps {
         execute_step(
@@ -502,7 +502,7 @@ pub async fn run_task_inner(
     status: &Arc<Mutex<RunnerStatus>>,
     app_lock_manager: &AppLockManager,
 ) -> TaskExecutionResult {
-    run_task_inner_at(task, policy, status, app_lock_manager, Utc::now()).await
+    run_task_inner_at(task, policy, status, app_lock_manager, Timestamp::now()).await
 }
 
 pub(crate) async fn run_task_inner_at(
@@ -510,20 +510,20 @@ pub(crate) async fn run_task_inner_at(
     policy: &ExecutionPolicy,
     status: &Arc<Mutex<RunnerStatus>>,
     app_lock_manager: &AppLockManager,
-    execution_at: DateTime<Utc>,
+    execution_at: Timestamp,
 ) -> TaskExecutionResult {
     let logger = TaskLogger::new(&task.id, &task.name);
     logger.log("Initializing task execution...").await;
 
-    let start_time = Utc::now();
-    let scheduled_time = execution_at.to_rfc3339();
+    let start_time = Timestamp::now();
+    let start_instant = std::time::Instant::now();
+    let scheduled_time = execution_at.to_string();
 
     // Per-task lifecycle details belong in the task-specific log, not runner.log.
     logger
         .log(&format!(
             "Task execution started; scheduled_time={}, actual_start_time={}",
-            scheduled_time,
-            start_time.to_rfc3339()
+            scheduled_time, start_time
         ))
         .await;
 
@@ -597,10 +597,7 @@ pub(crate) async fn run_task_inner_at(
         }
     }
 
-    let end_time = Utc::now();
-    let duration = end_time
-        .signed_duration_since(start_time)
-        .num_milliseconds();
+    let duration = start_instant.elapsed().as_millis();
     let status_str = task.last_status.clone();
 
     logger
@@ -611,7 +608,7 @@ pub(crate) async fn run_task_inner_at(
         .await;
 
     let mut st = status.lock().await;
-    st.last_run_at = Utc::now().to_rfc3339();
+    st.last_run_at = Timestamp::now().to_string();
 
     let success = task.last_status == "ok";
     let error = if success {
@@ -709,7 +706,7 @@ mod tests {
             &status,
             &app_lock_mgr,
             "test_task",
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap();
@@ -753,7 +750,7 @@ mod tests {
             &status,
             &app_lock_mgr,
             "test_task",
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .is_err());
@@ -797,7 +794,7 @@ mod tests {
             &status,
             &app_lock_mgr,
             "test_task",
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap();
@@ -818,7 +815,7 @@ mod tests {
             &status,
             &app_lock_mgr,
             "test_task",
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .is_err());

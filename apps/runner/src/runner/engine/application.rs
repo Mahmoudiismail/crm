@@ -15,8 +15,8 @@ fn validate_explicit_date_range(args: &HashMap<String, String>) -> Result<()> {
         return Ok(());
     };
     let (Ok(start), Ok(end)) = (
-        chrono::NaiveDate::parse_from_str(start.trim(), "%Y-%m-%d"),
-        chrono::NaiveDate::parse_from_str(end.trim(), "%Y-%m-%d"),
+        jiff::civil::Date::strptime("%Y-%m-%d", start.trim()),
+        jiff::civil::Date::strptime("%Y-%m-%d", end.trim()),
     ) else {
         return Ok(());
     };
@@ -482,8 +482,8 @@ pub async fn run_external_app(
     let mut effective_args = HashMap::new();
     let (start_str, end_str) = if let Some(p) = period {
         (
-            p.start_date.format("%Y-%m-%d").to_string(),
-            p.end_date.format("%Y-%m-%d").to_string(),
+            p.start_date.strftime("%Y-%m-%d").to_string(),
+            p.end_date.strftime("%Y-%m-%d").to_string(),
         )
     } else {
         (String::new(), String::new())

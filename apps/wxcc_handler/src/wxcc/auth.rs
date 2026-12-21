@@ -1,11 +1,12 @@
 use crate::wxcc::config::WxccConfig;
 use anyhow::{Context, Result};
-use chrono::Utc;
+use jiff::Timestamp;
 use rand::distr::{Alphanumeric, SampleString};
 use serde::Deserialize;
 use std::{
     collections::HashMap,
     fs::File,
+    io::BufReader,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -15,13 +16,7 @@ use tokio::{
     net::TcpListener,
     time::timeout,
 };
-use tokio_rustls::{
-    rustls::{
-        self,
-        pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
-    },
-    TlsAcceptor,
-};
+use tokio_rustls::{rustls, TlsAcceptor};
 use url::Url;
 
 const AUTHORIZE_ENDPOINT: &str = "https://webexapis.com/v1/authorize";
@@ -202,18 +197,23 @@ fn create_tls_acceptor(config: &WxccConfig, config_path: &Path) -> Result<TlsAcc
     };
     let cert_path = resolve(cert);
     let key_path = resolve(key);
-    let cert_file = File::open(&cert_path)
-        .with_context(|| format!("Failed to open callback TLS certificate: {cert_path:?}"))?;
-    let certs = CertificateDer::pem_reader_iter(cert_file)
+    let mut cert_reader = BufReader::new(
+        File::open(&cert_path)
+            .with_context(|| format!("Failed to open callback TLS certificate: {cert_path:?}"))?,
+    );
+    let certs = rustls_pemfile::certs(&mut cert_reader)
         .collect::<std::result::Result<Vec<_>, _>>()
         .context("Failed to parse callback TLS certificate PEM")?;
     if certs.is_empty() {
         anyhow::bail!("callback_tls_cert_path does not contain a PEM certificate");
     }
-    let key_file = File::open(&key_path)
-        .with_context(|| format!("Failed to open callback TLS private key: {key_path:?}"))?;
-    let key = PrivateKeyDer::from_pem_reader(key_file)
-        .context("Failed to parse callback TLS private key PEM")?;
+    let mut key_reader = BufReader::new(
+        File::open(&key_path)
+            .with_context(|| format!("Failed to open callback TLS private key: {key_path:?}"))?,
+    );
+    let key = rustls_pemfile::private_key(&mut key_reader)
+        .context("Failed to parse callback TLS private key PEM")?
+        .context("callback_tls_key_path does not contain a supported PEM private key")?;
     let server = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(certs, key)
@@ -394,7 +394,7 @@ fn apply_tokens(config: &mut WxccConfig, tokens: TokenResponse) {
     if let Some(refresh) = tokens.refresh_token {
         config.refresh_token = Some(refresh);
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     config.access_token_expires_at = Some(now + tokens.expires_in);
     if let Some(expires_in) = tokens.refresh_token_expires_in {
         config.refresh_token_expires_at = Some(now + expires_in);
@@ -471,7 +471,7 @@ mod tests {
         );
         assert_eq!(config.access_token.as_deref(), Some("access"));
         assert_eq!(config.refresh_token.as_deref(), Some("refresh"));
-        assert!(config.access_token_expires_at.unwrap() > Utc::now().timestamp());
+        assert!(config.access_token_expires_at.unwrap() > Timestamp::now().as_second());
         assert!(config.refresh_token_expires_at.unwrap() > config.access_token_expires_at.unwrap());
     }
 }

@@ -1,4 +1,4 @@
-use chrono::Utc;
+use jiff::{Timestamp, ToSpan};
 use runner_app::runner::config::models::*;
 use std::fs;
 
@@ -14,7 +14,7 @@ fn test_interval_schedule_persistence() {
         schedules: vec![TaskSchedule::Interval {
             enabled: true,
             every_seconds: 7200,
-            next_run_at: Utc::now().to_rfc3339(),
+            next_run_at: Timestamp::now().to_string(),
             working_hours: None,
             working_hours_profile_id: None,
             start_time: None,
@@ -164,7 +164,7 @@ fn test_mixed_tasks_persistence() {
             schedules: vec![TaskSchedule::Interval {
                 enabled: true,
                 every_seconds: 86400,
-                next_run_at: Utc::now().to_rfc3339(),
+                next_run_at: Timestamp::now().to_string(),
                 working_hours: None,
                 working_hours_profile_id: None,
                 start_time: None,
@@ -184,7 +184,7 @@ fn test_mixed_tasks_persistence() {
             next_run_at: String::new(),
             schedules: vec![TaskSchedule::Once {
                 enabled: true,
-                next_run_at: (Utc::now() + chrono::Duration::hours(1)).to_rfc3339(),
+                next_run_at: (Timestamp::now() + 1.hour()).to_string(),
             }],
             steps: vec![TaskStep {
                 name: None,

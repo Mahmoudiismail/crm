@@ -17,7 +17,7 @@ pub fn export_csv(cus_file_path: &Path, ctx: MergeContext) -> Result<()> {
 
     for r in ctx.final_rows {
         let mut rec = Vec::new();
-        rec.push(r.ksa_time.format("%Y-%m-%d").to_string());
+        rec.push(r.ksa_time.strftime("%Y-%m-%d").to_string());
         for h in &ctx.all_hours {
             rec.push(r.times.get(h).cloned().unwrap_or_default());
         }

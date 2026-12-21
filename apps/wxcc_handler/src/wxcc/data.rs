@@ -1,6 +1,6 @@
 use crate::wxcc::{auth, config::WxccConfig};
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -16,11 +16,11 @@ fn rate_limit_retry_delay(retry_after: Option<&str>, retry_index: usize) -> std:
         if let Ok(seconds) = value.trim().parse::<u64>() {
             return std::time::Duration::from_secs(seconds);
         }
-        if let Ok(retry_at) = DateTime::parse_from_rfc2822(value) {
+        let normalized = value.trim().replace(" GMT", " +0000");
+        if let Ok(retry_at) = Timestamp::strptime("%a, %d %b %Y %T %z", &normalized) {
             let seconds = retry_at
-                .with_timezone(&Utc)
-                .signed_duration_since(Utc::now())
-                .num_seconds()
+                .as_second()
+                .saturating_sub(Timestamp::now().as_second())
                 .max(0) as u64;
             return std::time::Duration::from_secs(seconds);
         }
@@ -346,9 +346,9 @@ fn date_value(value: &Value, keys: &[&str]) -> String {
         } else {
             number
         };
-        return DateTime::<Utc>::from_timestamp_millis(millis)
-            .map(|date| date.to_rfc3339())
-            .unwrap_or_else(|| raw.to_string());
+        return Timestamp::from_millisecond(millis)
+            .map(|date| date.display_with_offset(jiff::tz::Offset::UTC).to_string())
+            .unwrap_or_else(|_| raw.to_string());
     }
     raw.as_str().unwrap_or_default().to_string()
 }
@@ -876,7 +876,7 @@ pub async fn collect_inventory(config_path: &Path, mut config: WxccConfig) -> Re
     if config.api_base_url.trim().is_empty() {
         bail!("api_base_url must be configured before Contact Center inventory");
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     if config
         .access_token
         .as_deref()
@@ -947,7 +947,7 @@ pub async fn get_wxcc_user(
         .as_deref()
         .unwrap_or_default()
         .is_empty()
-        || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+        || config.access_token_expires_at.unwrap_or_default() <= Timestamp::now().as_second() + 300
     {
         auth::refresh_token(config_path, config.clone())
             .await
@@ -1089,7 +1089,7 @@ pub async fn update_wxcc_user(
         .as_deref()
         .unwrap_or_default()
         .is_empty()
-        || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+        || config.access_token_expires_at.unwrap_or_default() <= Timestamp::now().as_second() + 300
     {
         auth::refresh_token(config_path, config.clone())
             .await
@@ -1141,7 +1141,7 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
     if config.org_id.trim().is_empty() {
         bail!("org_id must be configured before Webex organization user inventory");
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     if config
         .access_token
         .as_deref()
@@ -1236,7 +1236,7 @@ async fn prepare_webex_scim(
     if config.org_id.trim().is_empty() {
         bail!("org_id must be configured before Webex SCIM operations");
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     if config
         .access_token
         .as_deref()
@@ -1511,7 +1511,7 @@ pub async fn assign_webex_user_licenses(
         .collect::<Result<Vec<_>>>()?;
     let body = build_webex_license_assignment_payload(email, "", &license_ids)?;
 
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     if config
         .access_token
         .as_deref()
@@ -1625,7 +1625,7 @@ async fn collect_webex_admin_catalog(
         .as_deref()
         .unwrap_or_default()
         .is_empty()
-        || config.access_token_expires_at.unwrap_or_default() <= Utc::now().timestamp() + 300
+        || config.access_token_expires_at.unwrap_or_default() <= Timestamp::now().as_second() + 300
     {
         auth::refresh_token(config_path, config.clone())
             .await
@@ -1714,7 +1714,7 @@ pub async fn collect_webex_licenses(config_path: &Path, mut config: WxccConfig) 
     {
         bail!("Add spark-admin:licenses_read to wxcc_config.json and authorize again");
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     if config
         .access_token
         .as_deref()
@@ -1779,7 +1779,7 @@ pub async fn collect_to_csv(
     if config.api_base_url.trim().is_empty() {
         bail!("Set api_base_url to your Webex Contact Center regional API base URL before collecting data");
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let token_expiry = config.access_token_expires_at.unwrap_or_default();
     if config
         .access_token

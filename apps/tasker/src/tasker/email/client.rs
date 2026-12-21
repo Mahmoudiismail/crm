@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::{Datelike, Local, NaiveDate};
+use jiff::civil::Date;
 use std::collections::{HashSet, VecDeque};
 use std::fs::File;
 use std::path::Path;
@@ -273,11 +273,9 @@ where
         if let Some(idx) = created_at_idx {
             if let Some(val) = record.get(idx) {
                 let trimmed = val.trim();
-                if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(trimmed, "%d/%m/%Y %H:%M:%S")
-                {
+                if let Ok(dt) = jiff::civil::DateTime::strptime("%d/%m/%Y %H:%M:%S", trimmed) {
                     created_at_dt = Some(dt.date());
-                } else if let Ok(dt) =
-                    chrono::NaiveDateTime::parse_from_str(trimmed, "%m/%d/%Y %H:%M:%S")
+                } else if let Ok(dt) = jiff::civil::DateTime::strptime("%m/%d/%Y %H:%M:%S", trimmed)
                 {
                     created_at_dt = Some(dt.date());
                 }
@@ -357,7 +355,7 @@ where
         only_call_center,
         effective_send_exceptions,
     );
-    let today_str = Local::now().format("%d %b %Y").to_string();
+    let today_str = jiff::ZonedDateTime::now().strftime("%d %b %Y").to_string();
 
     let mut send_email_for_bucket = |raw_bucket_name: &str,
                                      rows: &[TicketRow],
@@ -415,13 +413,12 @@ where
         }
         let from_date_str = min_date
             .map(|d| {
-                let limit_date = NaiveDate::from_ymd_opt(2026, 5, 1)
-                    .unwrap_or_else(|| NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+                let limit_date = Date::new(2026, 5, 1).expect("valid constant date");
                 let use_date = if d < limit_date { d } else { limit_date };
-                if use_date.year() == chrono::Local::now().year() {
-                    use_date.format("%d %b").to_string()
+                if use_date.year() == jiff::ZonedDateTime::now().year() {
+                    use_date.strftime("%d %b").to_string()
                 } else {
-                    use_date.format("%d %b %Y").to_string()
+                    use_date.strftime("%d %b %Y").to_string()
                 }
             })
             .unwrap_or_else(|| "1 May 2026".to_string());

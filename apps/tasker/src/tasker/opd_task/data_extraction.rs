@@ -2,7 +2,7 @@ use crate::tasker::config::OpdAnalysisConfig;
 use crate::tasker::opd_task::file_discovery::FileInfo;
 use anyhow::{Context, Result};
 use calamine::{Data, DataType, Reader};
-use chrono::{NaiveDate, Timelike};
+use jiff::civil::Date;
 use std::collections::HashMap;
 use std::path::Path;
 use tracing::warn;
@@ -158,8 +158,8 @@ pub fn extract_slot_totals(path: &Path, filters: &OpdFilters<'_>) -> Result<Slot
 pub fn extract_new_data(
     config: &OpdAnalysisConfig,
     new_files: Vec<FileInfo>,
-) -> HashMap<(NaiveDate, String), i64> {
-    let mut new_data: HashMap<(NaiveDate, String), i64> = HashMap::new();
+) -> HashMap<(Date, String), i64> {
+    let mut new_data: HashMap<(Date, String), i64> = HashMap::new();
     let filters = OpdFilters::from(config);
 
     for fi in new_files {

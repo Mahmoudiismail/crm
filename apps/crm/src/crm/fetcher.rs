@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use chrono::{Datelike, Duration as ChronoDuration, NaiveDate};
+use jiff::{civil::Date, ToSpan};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -1428,10 +1428,9 @@ fn is_signed_url_generation_failure(err: &anyhow::Error) -> bool {
 type DateRange = (String, String);
 
 fn split_range_in_half(from: &str, to: &str) -> Result<Option<(DateRange, DateRange)>> {
-    let start = NaiveDate::parse_from_str(from, "%Y-%m-%d")
-        .with_context(|| format!("Invalid from_date: {}", from))?;
-    let end = NaiveDate::parse_from_str(to, "%Y-%m-%d")
-        .with_context(|| format!("Invalid to_date: {}", to))?;
+    let start =
+        Date::strptime("%Y-%m-%d", from).with_context(|| format!("Invalid from_date: {}", from))?;
+    let end = Date::strptime("%Y-%m-%d", to).with_context(|| format!("Invalid to_date: {}", to))?;
 
     if start > end {
         anyhow::bail!("from_date ({}) is after to_date ({})", from, to);
@@ -1441,19 +1440,13 @@ fn split_range_in_half(from: &str, to: &str) -> Result<Option<(DateRange, DateRa
         return Ok(None);
     }
 
-    let days = (end - start).num_days();
-    let left_end = start + ChronoDuration::days(days / 2);
-    let right_start = left_end + ChronoDuration::days(1);
+    let days = start.until(end)?.get_days();
+    let left_end = start.checked_add((days / 2).days())?;
+    let right_start = left_end.checked_add(1.day())?;
 
     Ok(Some((
-        (
-            start.format("%Y-%m-%d").to_string(),
-            left_end.format("%Y-%m-%d").to_string(),
-        ),
-        (
-            right_start.format("%Y-%m-%d").to_string(),
-            end.format("%Y-%m-%d").to_string(),
-        ),
+        (start.to_string(), left_end.to_string()),
+        (right_start.to_string(), end.to_string()),
     )))
 }
 
@@ -1463,10 +1456,9 @@ fn split_range_in_half(from: &str, to: &str) -> Result<Option<(DateRange, DateRa
 
 /// Split an inclusive date range into consecutive windows of at most max_days.
 fn split_by_days(from: &str, to: &str, max_days: u32) -> Result<Vec<(String, String)>> {
-    let start = NaiveDate::parse_from_str(from, "%Y-%m-%d")
-        .with_context(|| format!("Invalid from_date: {}", from))?;
-    let end = NaiveDate::parse_from_str(to, "%Y-%m-%d")
-        .with_context(|| format!("Invalid to_date: {}", to))?;
+    let start =
+        Date::strptime("%Y-%m-%d", from).with_context(|| format!("Invalid from_date: {}", from))?;
+    let end = Date::strptime("%Y-%m-%d", to).with_context(|| format!("Invalid to_date: {}", to))?;
 
     if start > end {
         anyhow::bail!("from_date ({}) is after to_date ({})", from, to);
@@ -1478,13 +1470,10 @@ fn split_by_days(from: &str, to: &str, max_days: u32) -> Result<Vec<(String, Str
     let mut ranges = Vec::new();
     let mut cursor = start;
     while cursor <= end {
-        let candidate_end = cursor + ChronoDuration::days(i64::from(max_days) - 1);
+        let candidate_end = cursor.checked_add((i64::from(max_days) - 1).days())?;
         let batch_end = candidate_end.min(end);
-        ranges.push((
-            cursor.format("%Y-%m-%d").to_string(),
-            batch_end.format("%Y-%m-%d").to_string(),
-        ));
-        cursor = batch_end + ChronoDuration::days(1);
+        ranges.push((cursor.to_string(), batch_end.to_string()));
+        cursor = batch_end.checked_add(1.day())?;
     }
     Ok(ranges)
 }
@@ -1532,10 +1521,9 @@ mod report_range_limit_tests {
 /// Split [from, to] into monthly slices.
 /// E.g. 2026-01-01 to 2026-03-15 → [(01-01, 01-31), (02-01, 02-28), (03-01, 03-15)]
 pub fn split_monthly(from: &str, to: &str) -> Result<Vec<(String, String)>> {
-    let start = NaiveDate::parse_from_str(from, "%Y-%m-%d")
-        .with_context(|| format!("Invalid from_date: {}", from))?;
-    let end = NaiveDate::parse_from_str(to, "%Y-%m-%d")
-        .with_context(|| format!("Invalid to_date: {}", to))?;
+    let start =
+        Date::strptime("%Y-%m-%d", from).with_context(|| format!("Invalid from_date: {}", from))?;
+    let end = Date::strptime("%Y-%m-%d", to).with_context(|| format!("Invalid to_date: {}", to))?;
 
     if start > end {
         anyhow::bail!("from_date ({}) is after to_date ({})", from, to);
@@ -1550,16 +1538,13 @@ pub fn split_monthly(from: &str, to: &str) -> Result<Vec<(String, String)>> {
             .context("Failed to calculate the last day of the month")?;
 
         let batch_end = if month_end > end { end } else { month_end };
-        batches.push((
-            cursor.format("%Y-%m-%d").to_string(),
-            batch_end.format("%Y-%m-%d").to_string(),
-        ));
+        batches.push((cursor.to_string(), batch_end.to_string()));
 
         // Move to 1st of next month
         if cursor.month() == 12 {
-            cursor = NaiveDate::from_ymd_opt(cursor.year() + 1, 1, 1).unwrap_or(end);
+            cursor = Date::new(cursor.year() + 1, 1, 1).unwrap_or(end);
         } else {
-            cursor = NaiveDate::from_ymd_opt(cursor.year(), cursor.month() + 1, 1).unwrap_or(end);
+            cursor = Date::new(cursor.year(), cursor.month() + 1, 1).unwrap_or(end);
         }
     }
 
@@ -1567,13 +1552,13 @@ pub fn split_monthly(from: &str, to: &str) -> Result<Vec<(String, String)>> {
 }
 
 /// Return the last day of the given month.
-fn last_day_of_month(year: i32, month: u32) -> Option<NaiveDate> {
+fn last_day_of_month(year: i16, month: i8) -> Option<Date> {
     let (y, m) = if month == 12 {
         (year + 1, 1)
     } else {
         (year, month + 1)
     };
-    NaiveDate::from_ymd_opt(y, m, 1)?.pred_opt()
+    Date::new(y, m, 1).ok()?.checked_sub(1.day()).ok()
 }
 
 /// Extract download URLs from report results.
@@ -1988,11 +1973,11 @@ mod tests {
     fn test_last_day_feb() {
         assert_eq!(
             last_day_of_month(2024, 2),
-            NaiveDate::from_ymd_opt(2024, 2, 29)
+            Some(Date::new(2024, 2, 29).unwrap())
         );
         assert_eq!(
             last_day_of_month(2025, 2),
-            NaiveDate::from_ymd_opt(2025, 2, 28)
+            Some(Date::new(2025, 2, 28).unwrap())
         );
     }
 
@@ -2022,7 +2007,7 @@ mod tests {
 
     #[test]
     fn test_recursive_range_splitting_preserves_exact_inclusive_coverage() {
-        use chrono::{Duration, NaiveDate};
+        use jiff::civil::Date;
         fn collect_ranges(from: &str, to: &str, out: &mut Vec<(String, String)>) {
             match split_range_in_half(from, to).unwrap() {
                 Some((left, right)) => {
@@ -2038,26 +2023,26 @@ mod tests {
             ("2024-02-26", "2024-03-02"),
             ("2026-08-08", "2026-10-18"),
         ] {
-            let start = NaiveDate::parse_from_str(from, "%Y-%m-%d").unwrap();
-            let end = NaiveDate::parse_from_str(to, "%Y-%m-%d").unwrap();
+            let start = Date::strptime("%Y-%m-%d", from).unwrap();
+            let end = Date::strptime("%Y-%m-%d", to).unwrap();
             let mut ranges = Vec::new();
             collect_ranges(from, to, &mut ranges);
             let mut actual_dates = Vec::new();
             for (range_start, range_end) in &ranges {
-                let range_start = NaiveDate::parse_from_str(range_start, "%Y-%m-%d").unwrap();
-                let range_end = NaiveDate::parse_from_str(range_end, "%Y-%m-%d").unwrap();
+                let range_start = Date::strptime("%Y-%m-%d", range_start).unwrap();
+                let range_end = Date::strptime("%Y-%m-%d", range_end).unwrap();
                 assert!(range_start <= range_end, "split produced an inverted range");
                 let mut date = range_start;
                 while date <= range_end {
                     actual_dates.push(date);
-                    date += Duration::days(1);
+                    date = date.checked_add(1.day()).expect("date range remains valid");
                 }
             }
             let mut expected_dates = Vec::new();
             let mut date = start;
             while date <= end {
                 expected_dates.push(date);
-                date += Duration::days(1);
+                date = date.checked_add(1.day()).expect("date range remains valid");
             }
             assert_eq!(
                 actual_dates, expected_dates,

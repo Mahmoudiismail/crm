@@ -1,32 +1,34 @@
 use anyhow::Result;
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use csv::{ReaderBuilder, StringRecord};
+use jiff::civil::{Date, DateTime, Time};
 use std::path::Path;
 
 #[derive(Debug)]
 pub struct CusHistory {
     pub records: Vec<StringRecord>,
     pub headers: StringRecord,
-    pub latest_archived_dt: Option<NaiveDateTime>,
+    pub latest_archived_dt: Option<DateTime>,
     pub hour_columns: Vec<String>,
 }
 
-pub fn parse_ksa_date(date_str: &str) -> Option<NaiveDate> {
-    if let Ok(d) = NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
-        return Some(d);
-    }
-    if let Ok(d) = NaiveDate::parse_from_str(date_str, "%m/%d/%Y") {
-        return Some(d);
-    }
-    if let Ok(d) = NaiveDate::parse_from_str(date_str, "%d/%m/%Y") {
-        return Some(d);
+pub fn parse_ksa_date(date_str: &str) -> Option<Date> {
+    for format in ["%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y"] {
+        if let Ok(date) = Date::strptime(format, date_str) {
+            return Some(date);
+        }
     }
     None
 }
 
+fn parse_hour(value: &str) -> Option<Time> {
+    Time::strptime("%H:%M", value)
+        .or_else(|_| Time::strptime("%-H:%M", value))
+        .ok()
+}
+
 pub fn read_history(cus_input_path: &Path) -> Result<CusHistory> {
     let mut cus_records = Vec::new();
-    let mut latest_archived_dt: Option<NaiveDateTime> = None;
+    let mut latest_archived_dt: Option<DateTime> = None;
     let mut hour_columns: Vec<String> = Vec::new();
     let cus_headers;
 
@@ -36,16 +38,11 @@ pub fn read_history(cus_input_path: &Path) -> Result<CusHistory> {
             .from_path(cus_input_path)?;
 
         cus_headers = rdr.headers()?.clone();
-        for h in cus_headers.iter() {
-            if h != "KSA Time"
-                && h != "D"
-                && (NaiveTime::parse_from_str(h, "%H:%M").is_ok()
-                    || NaiveTime::parse_from_str(h, "%-H:%M").is_ok())
-            {
-                let nt = NaiveTime::parse_from_str(h, "%H:%M")
-                    .or_else(|_| NaiveTime::parse_from_str(h, "%-H:%M"))
-                    .unwrap();
-                hour_columns.push(nt.format("%H:00").to_string());
+        for header in cus_headers.iter() {
+            if header != "KSA Time" && header != "D" {
+                if let Some(time) = parse_hour(header) {
+                    hour_columns.push(time.strftime("%H:00").to_string());
+                }
             }
         }
 
@@ -53,27 +50,18 @@ pub fn read_history(cus_input_path: &Path) -> Result<CusHistory> {
             let rec = result?;
             cus_records.push(rec.clone());
 
-            // Find KSA Time
             if let Some(ksa_idx) = cus_headers.iter().position(|h| h == "KSA Time") {
                 if let Some(ksa_str) = rec.get(ksa_idx) {
                     if let Some(ksa_date) = parse_ksa_date(ksa_str) {
-                        for (i, h) in cus_headers.iter().enumerate() {
-                            if h != "KSA Time" && h != "D" {
-                                if let Ok(nt) = NaiveTime::parse_from_str(h, "%H:%M")
-                                    .or_else(|_| NaiveTime::parse_from_str(h, "%-H:%M"))
-                                {
-                                    if let Some(hr_val) = rec.get(i) {
-                                        if !hr_val.is_empty() {
-                                            let dt = ksa_date.and_time(nt);
-                                            match latest_archived_dt {
-                                                None => latest_archived_dt = Some(dt),
-                                                Some(ref mut max_dt) => {
-                                                    if dt > *max_dt {
-                                                        *max_dt = dt;
-                                                    }
-                                                }
-                                            }
-                                        }
+                        for (i, header) in cus_headers.iter().enumerate() {
+                            if header == "KSA Time" || header == "D" {
+                                continue;
+                            }
+                            if let Some(time) = parse_hour(header) {
+                                if rec.get(i).is_some_and(|value| !value.is_empty()) {
+                                    let dt = time.to_datetime(ksa_date);
+                                    if latest_archived_dt.is_none_or(|latest| dt > latest) {
+                                        latest_archived_dt = Some(dt);
                                     }
                                 }
                             }
@@ -83,7 +71,6 @@ pub fn read_history(cus_input_path: &Path) -> Result<CusHistory> {
             }
         }
     } else {
-        // Init default headers if new
         cus_headers = StringRecord::from(vec!["KSA Time", "D"]);
     }
 

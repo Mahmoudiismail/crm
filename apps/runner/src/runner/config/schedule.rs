@@ -1,11 +1,15 @@
 use anyhow::{Context, Result};
-use chrono::{DateTime, Datelike, Local, NaiveTime, TimeZone, Utc};
+use jiff::{
+    civil::{Date, Time, Weekday},
+    tz::TimeZone,
+    Timestamp, ToSpan,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::runner::config::models::*;
 
 impl RunnerTask {
-    pub fn due_now(&self, now: DateTime<Utc>) -> bool {
+    pub fn due_now(&self, now: Timestamp) -> bool {
         if !self.enabled {
             return false;
         }
@@ -18,8 +22,8 @@ impl RunnerTask {
             return false; // Empty schedule = Manual execution only
         }
 
-        DateTime::parse_from_rfc3339(&self.next_run_at)
-            .map(|dt| dt.with_timezone(&Utc) <= now)
+        parse_rfc3339_utc(&self.next_run_at)
+            .map(|dt| dt <= now)
             .unwrap_or(false)
     }
 
@@ -62,13 +66,13 @@ impl RunnerTask {
             .into_iter()
             .filter_map(|value| parse_rfc3339_utc(value).ok())
             .min()
-            .map(|dt| human_datetime(&dt.to_rfc3339()))
+            .map(|dt| human_datetime(&dt.to_string()))
             .unwrap_or_else(|| "Immediate".to_string())
     }
 }
 
 impl TaskSchedule {
-    pub fn due_now(&self, now: DateTime<Utc>) -> bool {
+    pub fn due_now(&self, now: Timestamp) -> bool {
         if !self.enabled() {
             return false;
         }
@@ -106,8 +110,8 @@ impl TaskSchedule {
 
                     if let Some(st) = start_time {
                         if !st.is_empty() {
-                            if let Ok(st_time) = chrono::NaiveTime::parse_from_str(st, "%H:%M") {
-                                let now_local = now.with_timezone(&chrono::Local);
+                            if let Ok(st_time) = Time::strptime("%H:%M", st) {
+                                let now_local = now.to_zoned_datetime(TimeZone::system());
                                 if now_local.time() < st_time {
                                     return false;
                                 }
@@ -254,12 +258,12 @@ impl TaskSchedule {
 
 pub fn human_datetime(value: &str) -> String {
     parse_rfc3339_utc(value)
-        .map(|dt| {
-            let local = dt.with_timezone(&Local);
+        .map(|timestamp| {
+            let local = timestamp.to_zoned_datetime(TimeZone::system());
             format!(
                 "{} ({})",
-                local.format("%b %-d, %Y %-I:%M %p local"),
-                relative_time(dt, Utc::now())
+                local.strftime("%b %-d, %Y %-I:%M %p local"),
+                relative_time(timestamp, Timestamp::now())
             )
         })
         .unwrap_or_else(|_| value.to_string())
@@ -267,11 +271,11 @@ pub fn human_datetime(value: &str) -> String {
 
 pub fn is_within_working_hours(
     working_hours: &std::collections::HashMap<String, WorkingHours>,
-    now: chrono::DateTime<chrono::Utc>,
+    now: Timestamp,
 ) -> bool {
-    let now_local = now.with_timezone(&chrono::Local);
-    let current_day_idx = now_local.weekday().num_days_from_monday();
-    let current_time = now_local.time();
+    let local = now.to_zoned_datetime(TimeZone::system());
+    let current_day_idx = local.date().weekday().to_monday_zero_offset() as u32;
+    let current_time = local.time();
 
     let parse_day = |day: &str| -> Option<u32> {
         match day {
@@ -286,36 +290,30 @@ pub fn is_within_working_hours(
         }
     };
 
-    let weekday_str = match now_local.weekday() {
-        chrono::Weekday::Mon => "Mon",
-        chrono::Weekday::Tue => "Tue",
-        chrono::Weekday::Wed => "Wed",
-        chrono::Weekday::Thu => "Thu",
-        chrono::Weekday::Fri => "Fri",
-        chrono::Weekday::Sat => "Sat",
-        chrono::Weekday::Sun => "Sun",
+    let weekday_str = match local.date().weekday() {
+        Weekday::Monday => "Mon",
+        Weekday::Tuesday => "Tue",
+        Weekday::Wednesday => "Wed",
+        Weekday::Thursday => "Thu",
+        Weekday::Friday => "Fri",
+        Weekday::Saturday => "Sat",
+        Weekday::Sunday => "Sun",
     };
 
     let mut matched_hours = None;
-
     for (days_str, hours) in working_hours {
-        let parts: Vec<&str> = days_str.split('-').map(|s| s.trim()).collect();
+        let parts: Vec<&str> = days_str.split('-').map(str::trim).collect();
         let is_match = if parts.len() == 2 {
-            let start_day = parse_day(parts[0]);
-            let end_day = parse_day(parts[1]);
-            if let (Some(s), Some(e)) = (start_day, end_day) {
-                if s <= e {
-                    current_day_idx >= s && current_day_idx <= e
-                } else {
-                    current_day_idx >= s || current_day_idx <= e
+            match (parse_day(parts[0]), parse_day(parts[1])) {
+                (Some(start), Some(end)) if start <= end => {
+                    current_day_idx >= start && current_day_idx <= end
                 }
-            } else {
-                false
+                (Some(start), Some(end)) => current_day_idx >= start || current_day_idx <= end,
+                _ => false,
             }
         } else {
             days_str == weekday_str || parse_day(days_str) == Some(current_day_idx)
         };
-
         if is_match {
             matched_hours = Some(hours);
             break;
@@ -324,38 +322,33 @@ pub fn is_within_working_hours(
 
     if let Some(hours) = matched_hours {
         if let (Ok(start), Ok(end)) = (
-            chrono::NaiveTime::parse_from_str(&hours.start, "%H:%M"),
-            chrono::NaiveTime::parse_from_str(&hours.end, "%H:%M"),
+            Time::strptime("%H:%M", &hours.start),
+            Time::strptime("%H:%M", &hours.end),
         ) {
             if start <= end {
                 return current_time >= start && current_time <= end;
-            } else {
-                return current_time >= start || current_time <= end;
             }
+            return current_time >= start || current_time <= end;
         }
         return false;
     }
-
     working_hours.is_empty()
 }
 
 pub fn next_working_time(
     working_hours: &std::collections::HashMap<String, WorkingHours>,
-    now: chrono::DateTime<chrono::Utc>,
-) -> chrono::DateTime<chrono::Utc> {
+    now: Timestamp,
+) -> Timestamp {
     if is_within_working_hours(working_hours, now) {
         return now;
     }
-
     let mut candidate = now;
-    // Advance minute by minute up to 14 days
     for _ in 0..(14 * 24 * 60) {
-        candidate += chrono::TimeDelta::minutes(1);
+        candidate += 1.minute();
         if is_within_working_hours(working_hours, candidate) {
             return candidate;
         }
     }
-
     now
 }
 
@@ -392,18 +385,16 @@ pub fn human_duration(seconds: u64) -> String {
     parts.join(" ")
 }
 
-pub fn relative_time(value: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    let seconds = now.signed_duration_since(value).num_seconds();
-    if seconds.abs() < 60 {
+pub fn relative_time(value: Timestamp, now: Timestamp) -> String {
+    let seconds = now.as_second().saturating_sub(value.as_second());
+    if seconds.unsigned_abs() < 60 {
         return if seconds >= 0 {
             "just now".to_string()
         } else {
             "in less than 1 minute".to_string()
         };
     }
-
-    let abs = seconds.unsigned_abs();
-    let label = human_duration(abs);
+    let label = human_duration(seconds.unsigned_abs());
     if seconds >= 0 {
         format!("{} ago", label)
     } else {
@@ -411,56 +402,40 @@ pub fn relative_time(value: DateTime<Utc>, now: DateTime<Utc>) -> String {
     }
 }
 
-pub fn parse_rfc3339_utc(value: &str) -> Result<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(value)
-        .map(|dt| dt.with_timezone(&Utc))
+pub fn parse_rfc3339_utc(value: &str) -> Result<Timestamp> {
+    value
+        .parse::<Timestamp>()
         .with_context(|| format!("Invalid RFC3339 timestamp '{}'", value))
 }
 
 pub fn next_daily_run_after(
     times: &[String],
-    now: DateTime<Utc>,
+    now: Timestamp,
     working_hours: Option<&std::collections::HashMap<String, WorkingHours>>,
 ) -> Result<String> {
-    let now_local = now.with_timezone(&Local);
-    let today = now_local.date_naive();
+    let today = now.to_zoned_datetime(TimeZone::system()).date();
     let mut candidates = Vec::new();
-
     for raw in times {
-        let time = NaiveTime::parse_from_str(raw.trim(), "%H:%M")
+        let time = Time::strptime("%H:%M", raw.trim())
             .with_context(|| format!("Invalid daily time '{}'. Use HH:MM", raw))?;
-
-        // Look ahead up to 14 days to find the next valid working day,
-        // to avoid infinite loops if configuration is somehow completely disjoint,
-        // though typically it would just look ahead a couple days at most.
         for day_offset in 0_i64..14 {
-            let date = today + chrono::TimeDelta::days(day_offset);
-            let local_dt = date.and_time(time);
-            let candidate = Local
-                .from_local_datetime(&local_dt)
-                .earliest()
-                .or_else(|| Local.from_local_datetime(&local_dt).latest())
+            let date = today.checked_add(day_offset.days())?;
+            let candidate = time
+                .to_datetime(date)
+                .to_zoned_datetime(TimeZone::system())
                 .with_context(|| format!("Local time '{}' could not be resolved", raw))?
-                .with_timezone(&Utc);
-
-            if candidate > now {
-                if let Some(wh) = working_hours {
-                    if is_working_day(wh, candidate) {
-                        candidates.push(candidate);
-                        break; // Only need the first valid future candidate for this specific time
-                    }
-                } else {
-                    candidates.push(candidate);
-                    break;
-                }
+                .timestamp();
+            if candidate > now && working_hours.is_none_or(|hours| is_working_day(hours, candidate))
+            {
+                candidates.push(candidate);
+                break;
             }
         }
     }
-
     candidates
         .into_iter()
         .min()
-        .map(|dt| dt.to_rfc3339())
+        .map(|timestamp| timestamp.to_string())
         .ok_or_else(|| {
             anyhow::anyhow!(
                 "daily_times schedule requires at least one HH:MM time that falls on a working day"
@@ -470,11 +445,10 @@ pub fn next_daily_run_after(
 
 pub fn is_working_day(
     working_hours: &std::collections::HashMap<String, WorkingHours>,
-    now: chrono::DateTime<chrono::Utc>,
+    now: Timestamp,
 ) -> bool {
-    let now_local = now.with_timezone(&chrono::Local);
-    let current_day_idx = now_local.weekday().num_days_from_monday();
-
+    let local = now.to_zoned_datetime(TimeZone::system());
+    let current_day_idx = local.date().weekday().to_monday_zero_offset() as u32;
     let parse_day = |day: &str| -> Option<u32> {
         match day {
             "Mon" | "Monday" | "mon" => Some(0),
@@ -487,162 +461,109 @@ pub fn is_working_day(
             _ => None,
         }
     };
-
-    let weekday_str = match now_local.weekday() {
-        chrono::Weekday::Mon => "Mon",
-        chrono::Weekday::Tue => "Tue",
-        chrono::Weekday::Wed => "Wed",
-        chrono::Weekday::Thu => "Thu",
-        chrono::Weekday::Fri => "Fri",
-        chrono::Weekday::Sat => "Sat",
-        chrono::Weekday::Sun => "Sun",
+    let weekday_str = match local.date().weekday() {
+        Weekday::Monday => "Mon",
+        Weekday::Tuesday => "Tue",
+        Weekday::Wednesday => "Wed",
+        Weekday::Thursday => "Thu",
+        Weekday::Friday => "Fri",
+        Weekday::Saturday => "Sat",
+        Weekday::Sunday => "Sun",
     };
-
     for days_str in working_hours.keys() {
-        let parts: Vec<&str> = days_str.split('-').map(|s| s.trim()).collect();
-        let is_match = if parts.len() == 2 {
-            let start_day = parse_day(parts[0]);
-            let end_day = parse_day(parts[1]);
-            if let (Some(s), Some(e)) = (start_day, end_day) {
-                if s <= e {
-                    current_day_idx >= s && current_day_idx <= e
-                } else {
-                    current_day_idx >= s || current_day_idx <= e
+        let parts: Vec<&str> = days_str.split('-').map(str::trim).collect();
+        let matches = if parts.len() == 2 {
+            match (parse_day(parts[0]), parse_day(parts[1])) {
+                (Some(start), Some(end)) if start <= end => {
+                    current_day_idx >= start && current_day_idx <= end
                 }
-            } else {
-                false
+                (Some(start), Some(end)) => current_day_idx >= start || current_day_idx <= end,
+                _ => false,
             }
         } else {
             days_str == weekday_str || parse_day(days_str) == Some(current_day_idx)
         };
-
-        if is_match {
+        if matches {
             return true;
         }
     }
-
     working_hours.is_empty()
 }
 
 pub fn next_weekly_run_after(
     day_of_week: &str,
     at_time: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
     working_hours: Option<&std::collections::HashMap<String, WorkingHours>>,
 ) -> Result<String> {
-    let day_lower = day_of_week.trim().to_lowercase();
-    let target_weekday = match day_lower.as_str() {
-        "sunday" | "sun" | "0" => chrono::Weekday::Sun,
-        "monday" | "mon" | "1" => chrono::Weekday::Mon,
-        "tuesday" | "tue" | "2" => chrono::Weekday::Tue,
-        "wednesday" | "wed" | "3" => chrono::Weekday::Wed,
-        "thursday" | "thu" | "4" => chrono::Weekday::Thu,
-        "friday" | "fri" | "5" => chrono::Weekday::Fri,
-        "saturday" | "sat" | "6" => chrono::Weekday::Sat,
-        _ => {
-            return Err(anyhow::anyhow!(
-                "Invalid day of week '{}'. Use monday-sunday (or mon-sun, 0-6)",
-                day_of_week
-            ))
-        }
+    let target_weekday = match day_of_week.trim().to_lowercase().as_str() {
+        "sunday" | "sun" | "0" => Weekday::Sunday,
+        "monday" | "mon" | "1" => Weekday::Monday,
+        "tuesday" | "tue" | "2" => Weekday::Tuesday,
+        "wednesday" | "wed" | "3" => Weekday::Wednesday,
+        "thursday" | "thu" | "4" => Weekday::Thursday,
+        "friday" | "fri" | "5" => Weekday::Friday,
+        "saturday" | "sat" | "6" => Weekday::Saturday,
+        _ => anyhow::bail!(
+            "Invalid day of week '{}'. Use monday-sunday (or mon-sun, 0-6)",
+            day_of_week
+        ),
     };
-
-    let now_local = now.with_timezone(&Local);
-    let today = now_local.date_naive();
-    let now_weekday = today.weekday();
-
+    let today = now.to_zoned_datetime(TimeZone::system()).date();
+    let current_weekday = today.weekday().to_monday_zero_offset() as i64;
+    let target_offset = target_weekday.to_monday_zero_offset() as i64;
+    let days_until_target = (target_offset - current_weekday + 7) % 7;
     let time = if at_time.is_empty() {
-        NaiveTime::from_hms_opt(0, 0, 0).expect("midnight is mathematically valid")
+        Time::new(0, 0, 0, 0)?
     } else {
-        NaiveTime::parse_from_str(at_time.trim(), "%H:%M")
+        Time::strptime("%H:%M", at_time.trim())
             .with_context(|| format!("Invalid weekly time '{}'. Use HH:MM", at_time))?
     };
-
-    let days_until_target = (target_weekday.num_days_from_monday() as i64
-        - now_weekday.num_days_from_monday() as i64
-        + 7)
-        % 7;
-
-    // We will check up to 52 weeks ahead
     for week_offset in 0_i64..52 {
-        let total_days_offset = days_until_target + (week_offset * 7);
-        let target_date = today + chrono::TimeDelta::days(total_days_offset);
-        let local_dt = target_date.and_time(time);
-        let candidate = match Local.from_local_datetime(&local_dt) {
-            chrono::LocalResult::Single(dt) => dt,
-            chrono::LocalResult::Ambiguous(dt, _) => dt,
-            chrono::LocalResult::None => continue,
-        }
-        .with_timezone(&Utc);
-
-        if candidate > now {
-            if let Some(wh) = working_hours {
-                if is_working_day(wh, candidate) {
-                    return Ok(candidate.to_rfc3339());
-                }
-            } else {
-                return Ok(candidate.to_rfc3339());
-            }
+        let offset = days_until_target + week_offset * 7;
+        let date = today.checked_add(offset.days())?;
+        let candidate = time
+            .to_datetime(date)
+            .to_zoned_datetime(TimeZone::system())?
+            .timestamp();
+        if candidate > now && working_hours.is_none_or(|hours| is_working_day(hours, candidate)) {
+            return Ok(candidate.to_string());
         }
     }
-
-    Err(anyhow::anyhow!(
-        "Could not resolve weekly schedule time on a valid working day"
-    ))
+    anyhow::bail!("Could not resolve weekly schedule time on a valid working day")
 }
 
 pub fn next_monthly_run_after(
     day_of_month: u32,
     at_time: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
     working_hours: Option<&std::collections::HashMap<String, WorkingHours>>,
 ) -> Result<String> {
-    let now_local = now.with_timezone(&Local);
-    let today = now_local.date_naive();
-    let current_year = today.year();
-    let current_month = today.month();
-
+    let today = now.to_zoned_datetime(TimeZone::system()).date();
+    let current_year = today.year() as i32;
+    let current_month = today.month() as u32;
     let time = if at_time.is_empty() {
-        NaiveTime::from_hms_opt(0, 0, 0).expect("midnight is mathematically valid")
+        Time::new(0, 0, 0, 0)?
     } else {
-        NaiveTime::parse_from_str(at_time.trim(), "%H:%M")
+        Time::strptime("%H:%M", at_time.trim())
             .with_context(|| format!("Invalid monthly time '{}'. Use HH:MM", at_time))?
     };
-
-    for month_offset in 0..12 {
-        let target_month = current_month + month_offset;
-        let (year, month) = if target_month > 12 {
-            (current_year + 1, target_month - 12)
-        } else {
-            (current_year, target_month)
-        };
-
+    for month_offset in 0..12_u32 {
+        let absolute_month = current_month - 1 + month_offset;
+        let year = current_year + (absolute_month / 12) as i32;
+        let month = absolute_month % 12 + 1;
         let day = day_of_month.min(days_in_month(year, month));
-        let date = chrono::NaiveDate::from_ymd_opt(year, month, day)
+        let date = Date::new(year as i16, month as i8, day as i8)
             .with_context(|| format!("Invalid date for month {}-{}", year, month))?;
-
-        let local_dt = date.and_time(time);
-        let candidate = match Local.from_local_datetime(&local_dt) {
-            chrono::LocalResult::Single(dt) => dt,
-            chrono::LocalResult::Ambiguous(dt, _) => dt,
-            chrono::LocalResult::None => continue,
-        }
-        .with_timezone(&Utc);
-
-        if candidate > now {
-            if let Some(wh) = working_hours {
-                if is_working_day(wh, candidate) {
-                    return Ok(candidate.to_rfc3339());
-                }
-            } else {
-                return Ok(candidate.to_rfc3339());
-            }
+        let candidate = time
+            .to_datetime(date)
+            .to_zoned_datetime(TimeZone::system())?
+            .timestamp();
+        if candidate > now && working_hours.is_none_or(|hours| is_working_day(hours, candidate)) {
+            return Ok(candidate.to_string());
         }
     }
-
-    Err(anyhow::anyhow!(
-        "Could not find a valid monthly schedule date on a valid working day"
-    ))
+    anyhow::bail!("Could not find a valid monthly schedule date on a valid working day")
 }
 
 pub fn quarter_start_month(month: u32) -> u32 {
@@ -670,150 +591,125 @@ pub fn quarter_end_month(month: u32) -> u32 {
 /// Converts resolved `start_date` and `end_date` into concrete `ExecutionPeriod`s.
 pub fn generate_execution_periods(
     mode: PeriodMode,
-    start_date: chrono::NaiveDate,
-    end_date: chrono::NaiveDate,
+    start_date: Date,
+    end_date: Date,
 ) -> Vec<ExecutionPeriod> {
-    use chrono::{Datelike, NaiveDate};
-
     if start_date > end_date && mode == PeriodMode::Custom {
         return vec![ExecutionPeriod {
             start_date,
             end_date,
         }];
     }
-
     match mode {
-        PeriodMode::Custom => {
-            vec![ExecutionPeriod {
-                start_date,
-                end_date,
-            }]
-        }
+        PeriodMode::Custom => vec![ExecutionPeriod {
+            start_date,
+            end_date,
+        }],
         PeriodMode::Daily => {
             let mut periods = Vec::new();
-            let mut current_date = start_date;
-            while current_date <= end_date {
+            let mut current = start_date;
+            while current <= end_date {
                 periods.push(ExecutionPeriod {
-                    start_date: current_date,
-                    end_date: current_date,
+                    start_date: current,
+                    end_date: current,
                 });
-                let Some(next_date) = current_date.succ_opt() else {
+                let Ok(next) = current.checked_add(1.day()) else {
                     break;
                 };
-                current_date = next_date;
+                current = next;
             }
             periods
         }
         PeriodMode::Monthly => {
             let mut periods = Vec::new();
-            let mut cur_year = start_date.year();
-            let mut cur_month = start_date.month();
-
-            let end_year = end_date.year();
-            let end_month = end_date.month();
-
+            let mut year = start_date.year() as i32;
+            let mut month = start_date.month() as u32;
             loop {
-                let period_start = NaiveDate::from_ymd_opt(cur_year, cur_month, 1)
-                    .expect("first day of month is valid");
-                let last_day = days_in_month(cur_year, cur_month);
-                let period_end = NaiveDate::from_ymd_opt(cur_year, cur_month, last_day)
-                    .expect("last day of month is valid");
-
+                let first = Date::new(year as i16, month as i8, 1).expect("valid month start");
+                let last = Date::new(year as i16, month as i8, days_in_month(year, month) as i8)
+                    .expect("valid month end");
                 periods.push(ExecutionPeriod {
-                    start_date: period_start,
-                    end_date: period_end,
+                    start_date: first,
+                    end_date: last,
                 });
-
-                if cur_year > end_year || (cur_year == end_year && cur_month >= end_month) {
+                if year > end_date.year() as i32
+                    || (year == end_date.year() as i32 && month >= end_date.month() as u32)
+                {
                     break;
                 }
-
-                if cur_month == 12 {
-                    cur_year += 1;
-                    cur_month = 1;
+                if month == 12 {
+                    year += 1;
+                    month = 1;
                 } else {
-                    cur_month += 1;
+                    month += 1;
                 }
             }
-
             periods
         }
         PeriodMode::Quarterly => {
             let mut periods = Vec::new();
-            let mut cur_year = start_date.year();
-            let mut cur_q_start_month = quarter_start_month(start_date.month());
-
-            let end_year = end_date.year();
-            let end_q_end_month = quarter_end_month(end_date.month());
-
+            let mut year = start_date.year() as i32;
+            let mut quarter_month = quarter_start_month(start_date.month() as u32);
+            let end_year = end_date.year() as i32;
+            let end_quarter_month = quarter_end_month(end_date.month() as u32);
             loop {
-                let q_end_month = quarter_end_month(cur_q_start_month);
-                let period_start = NaiveDate::from_ymd_opt(cur_year, cur_q_start_month, 1)
-                    .expect("first day of month is valid");
-                let last_day = days_in_month(cur_year, q_end_month);
-                let period_end = NaiveDate::from_ymd_opt(cur_year, q_end_month, last_day)
-                    .expect("last day of month is valid");
-
+                let quarter_end = quarter_end_month(quarter_month);
+                let first =
+                    Date::new(year as i16, quarter_month as i8, 1).expect("valid quarter start");
+                let last = Date::new(
+                    year as i16,
+                    quarter_end as i8,
+                    days_in_month(year, quarter_end) as i8,
+                )
+                .expect("valid quarter end");
                 periods.push(ExecutionPeriod {
-                    start_date: period_start,
-                    end_date: period_end,
+                    start_date: first,
+                    end_date: last,
                 });
-
-                if cur_year > end_year || (cur_year == end_year && q_end_month >= end_q_end_month) {
+                if year > end_year || (year == end_year && quarter_end >= end_quarter_month) {
                     break;
                 }
-
-                if cur_q_start_month >= 10 {
-                    cur_year += 1;
-                    cur_q_start_month = 1;
+                if quarter_month >= 10 {
+                    year += 1;
+                    quarter_month = 1;
                 } else {
-                    cur_q_start_month += 3;
+                    quarter_month += 3;
                 }
             }
-
             periods
         }
         PeriodMode::AMonth => {
+            let month = start_date.month() as u32;
             let mut periods = Vec::new();
-            let target_month = start_date.month();
-            let start_year = start_date.year();
-            let end_year = end_date.year();
-
-            for yr in start_year..=end_year {
-                let period_start = NaiveDate::from_ymd_opt(yr, target_month, 1)
-                    .expect("first day of month is valid");
-                let last_day = days_in_month(yr, target_month);
-                let period_end = NaiveDate::from_ymd_opt(yr, target_month, last_day)
-                    .expect("last day of month is valid");
-
+            for year in start_date.year() as i32..=end_date.year() as i32 {
+                let first = Date::new(year as i16, month as i8, 1).expect("valid month start");
+                let last = Date::new(year as i16, month as i8, days_in_month(year, month) as i8)
+                    .expect("valid month end");
                 periods.push(ExecutionPeriod {
-                    start_date: period_start,
-                    end_date: period_end,
+                    start_date: first,
+                    end_date: last,
                 });
             }
-
             periods
         }
         PeriodMode::AQuarter => {
+            let quarter_start = quarter_start_month(start_date.month() as u32);
+            let quarter_end = quarter_end_month(start_date.month() as u32);
             let mut periods = Vec::new();
-            let q_start = quarter_start_month(start_date.month());
-            let q_end = quarter_end_month(start_date.month());
-            let start_year = start_date.year();
-            let end_year = end_date.year();
-
-            for yr in start_year..=end_year {
-                let period_start =
-                    NaiveDate::from_ymd_opt(yr, q_start, 1).expect("first day of month is valid");
-                let last_day = days_in_month(yr, q_end);
-                let period_end = NaiveDate::from_ymd_opt(yr, q_end, last_day)
-                    .expect("last day of month is valid");
-
+            for year in start_date.year() as i32..=end_date.year() as i32 {
+                let first =
+                    Date::new(year as i16, quarter_start as i8, 1).expect("valid quarter start");
+                let last = Date::new(
+                    year as i16,
+                    quarter_end as i8,
+                    days_in_month(year, quarter_end) as i8,
+                )
+                .expect("valid quarter end");
                 periods.push(ExecutionPeriod {
-                    start_date: period_start,
-                    end_date: period_end,
+                    start_date: first,
+                    end_date: last,
                 });
             }
-
             periods
         }
     }
@@ -822,75 +718,66 @@ pub fn generate_execution_periods(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExecutionOccurrence {
     pub period: ExecutionPeriod,
-    pub scheduled_at: DateTime<Utc>,
+    pub scheduled_at: Timestamp,
 }
 
 pub fn resolve_and_generate_execution_periods(
     mode: PeriodMode,
     start_date_str: Option<&str>,
     end_date_str: Option<&str>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Vec<ExecutionPeriod>> {
-    let base_now_str = now
-        .with_timezone(&chrono::Local)
-        .format("%Y-%m-%d")
-        .to_string();
-
+    let base_now = now.to_zoned_datetime(TimeZone::system()).date();
+    let base_now_str = base_now.strftime("%Y-%m-%d").to_string();
     let start_str = start_date_str.unwrap_or("today");
     let raw_start_date =
         crate::utils::parse_flexible_date_with_base(start_str, Some(&base_now_str))
             .ok_or_else(|| anyhow::anyhow!("Invalid start date expression '{}'", start_str))?;
-
-    let raw_start_fmt = raw_start_date.format("%Y-%m-%d").to_string();
-    let raw_end_date = if let Some(ed_str) = end_date_str {
-        if ed_str.trim().eq_ignore_ascii_case("next week") {
-            raw_start_date
-                .checked_add_signed(chrono::TimeDelta::days(6))
-                .ok_or_else(|| {
-                    anyhow::anyhow!("End date expression '{}' is out of range", ed_str)
-                })?
+    let raw_start_fmt = raw_start_date.strftime("%Y-%m-%d").to_string();
+    let raw_end_date = if let Some(end_expression) = end_date_str {
+        if end_expression.trim().eq_ignore_ascii_case("next week") {
+            raw_start_date.checked_add(6.days())?
         } else {
-            crate::utils::parse_flexible_date_with_base(ed_str, Some(&raw_start_fmt))
-                .ok_or_else(|| anyhow::anyhow!("Invalid end date expression '{}'", ed_str))?
+            crate::utils::parse_flexible_date_with_base(end_expression, Some(&raw_start_fmt))
+                .ok_or_else(|| {
+                    anyhow::anyhow!("Invalid end date expression '{}'", end_expression)
+                })?
         }
     } else {
         raw_start_date
     };
-
     if raw_start_date > raw_end_date {
-        return Err(anyhow::anyhow!(
+        anyhow::bail!(
             "Invalid date range: start date ({}) is after end date ({})",
             raw_start_date,
             raw_end_date
-        ));
+        );
     }
-
     Ok(generate_execution_periods(
         mode,
         raw_start_date,
         raw_end_date,
     ))
 }
+
 /// Resolve an app's report periods for a specific execution timestamp.
 /// Both live execution and preview use this entry point so relative date
 /// expressions have identical semantics.
 pub fn resolve_app_periods_at(
     app_spec: &ExternalAppSpec,
-    execution_at: DateTime<Utc>,
+    execution_at: Timestamp,
 ) -> Result<Vec<ExecutionPeriod>> {
     let end_expression = app_spec.end_date.as_deref().unwrap_or("");
     let normalized_end = end_expression.trim().to_ascii_lowercase();
     if matches!(normalized_end.as_str(), "today" | "yesterday" | "tomorrow") {
-        let local_date = execution_at.with_timezone(&Local).date_naive();
+        let local_date = execution_at.to_zoned_datetime(TimeZone::system()).date();
         let offset = match normalized_end.as_str() {
             "yesterday" => -1,
             "tomorrow" => 1,
             _ => 0,
         };
-        let resolved_end = local_date
-            .checked_add_signed(chrono::TimeDelta::days(offset))
-            .ok_or_else(|| anyhow::anyhow!("End date expression is out of range"))?;
-        let resolved_end = resolved_end.format("%Y-%m-%d").to_string();
+        let resolved_end = local_date.checked_add((offset as i64).days())?;
+        let resolved_end = resolved_end.strftime("%Y-%m-%d").to_string();
         return resolve_and_generate_execution_periods(
             app_spec.period_mode,
             app_spec.start_date.as_deref(),
@@ -898,9 +785,6 @@ pub fn resolve_app_periods_at(
             execution_at,
         );
     }
-
-    // Preserve the established start-date-relative behavior for expressions
-    // such as eomonth, where the end is based on the resolved start date.
     resolve_and_generate_execution_periods(
         app_spec.period_mode,
         app_spec.start_date.as_deref(),
@@ -911,12 +795,11 @@ pub fn resolve_app_periods_at(
 
 fn period_for_scheduled_execution(
     app_spec: &ExternalAppSpec,
-    scheduled_at: DateTime<Utc>,
+    scheduled_at: Timestamp,
     period_index: usize,
     fallback: &ExecutionPeriod,
 ) -> Result<ExecutionPeriod> {
     let periods = resolve_app_periods_at(app_spec, scheduled_at)?;
-
     Ok(periods
         .get(period_index)
         .or_else(|| periods.last())
@@ -927,65 +810,53 @@ fn period_for_scheduled_execution(
 pub fn generate_upcoming_executions_for_app(
     task: &RunnerTask,
     app_spec: &ExternalAppSpec,
-    now: DateTime<Utc>,
+    now: Timestamp,
     limit: usize,
 ) -> Result<Vec<ExecutionOccurrence>> {
-    use chrono::{NaiveDate, TimeZone};
-
     if limit == 0 {
         return Ok(Vec::new());
     }
-
     let periods = resolve_and_generate_execution_periods(
         app_spec.period_mode,
         app_spec.start_date.as_deref(),
         app_spec.end_date.as_deref(),
         now,
     )?;
-
     let mut results = Vec::new();
-
-    // Keep execution timing independent from the requested data-period end date.
-    // Historical/custom periods can still be used by recurring future executions.
     let period_count = periods.len();
+
     for (period_index, period) in periods.into_iter().enumerate() {
-        let period_start_utc = Local
-            .from_local_datetime(&period.start_date.and_hms_opt(0, 0, 0).unwrap())
-            .earliest()
-            .unwrap_or_else(|| Utc::now().with_timezone(&Local))
-            .with_timezone(&Utc);
+        let period_start = period
+            .start_date
+            .at(0, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::system())?
+            .timestamp();
+        let period_end = period
+            .end_date
+            .at(23, 59, 59, 0)
+            .to_zoned_datetime(TimeZone::system())?
+            .timestamp();
 
-        let period_end_utc = Local
-            .from_local_datetime(&period.end_date.and_hms_opt(23, 59, 59).unwrap())
-            .latest()
-            .unwrap_or_else(|| Utc::now().with_timezone(&Local))
-            .with_timezone(&Utc);
-
-        // A one-shot task with no schedule has no future recurrence to preview.
-        // Do not turn an entirely historical data period into an execution at `now`.
-        if task.schedules.is_empty() && period_end_utc < now {
+        if task.schedules.is_empty() && period_end < now {
             continue;
         }
-
-        let effective_period_end_utc = if period_index + 1 == period_count {
-            period_end_utc.max(now + chrono::Duration::days(365 * 5))
+        let effective_end = if period_index + 1 == period_count {
+            period_end.max(
+                now.to_zoned_datetime(TimeZone::system())
+                    .checked_add((365_i64 * 5).days())?
+                    .timestamp(),
+            )
         } else {
-            period_end_utc
+            period_end
         };
-
-        if effective_period_end_utc < now {
+        if effective_end < now {
             continue;
         }
 
         if task.schedules.is_empty() {
-            let scheduled_at = if period_start_utc > now {
-                period_start_utc
-            } else {
-                now
-            };
             results.push(ExecutionOccurrence {
                 period,
-                scheduled_at,
+                scheduled_at: period_start.max(now),
             });
             if results.len() >= limit {
                 break;
@@ -997,26 +868,22 @@ pub fn generate_upcoming_executions_for_app(
             if !schedule.enabled() {
                 continue;
             }
-
             match schedule {
                 TaskSchedule::Once { next_run_at, .. } => {
-                    let dt = if next_run_at.is_empty() {
-                        period_start_utc
-                    } else if let Ok(parsed) = parse_rfc3339_utc(next_run_at) {
-                        parsed
+                    let scheduled = if next_run_at.is_empty() {
+                        period_start
                     } else {
-                        period_start_utc
+                        parse_rfc3339_utc(next_run_at).unwrap_or(period_start)
                     };
-
-                    if dt >= now && dt >= period_start_utc && dt <= effective_period_end_utc {
+                    if scheduled >= now && scheduled >= period_start && scheduled <= effective_end {
                         results.push(ExecutionOccurrence {
                             period: period_for_scheduled_execution(
                                 app_spec,
-                                dt,
+                                scheduled,
                                 period_index,
                                 &period,
                             )?,
-                            scheduled_at: dt,
+                            scheduled_at: scheduled,
                         });
                         if results.len() >= limit {
                             return Ok(results);
@@ -1029,54 +896,37 @@ pub fn generate_upcoming_executions_for_app(
                     start_time,
                     ..
                 } => {
-                    let interval = (*every_seconds).max(1);
-                    let mut cursor = if period_start_utc > now {
-                        period_start_utc
-                    } else {
-                        now
-                    };
-
-                    if let Some(st) = start_time {
-                        if !st.is_empty() {
-                            if let Ok(st_time) = NaiveTime::parse_from_str(st.trim(), "%H:%M") {
-                                let local_cursor = cursor.with_timezone(&Local);
-                                if let Some(st_dt_local) = local_cursor
-                                    .date_naive()
-                                    .and_time(st_time)
-                                    .and_local_timezone(Local)
-                                    .single()
-                                {
-                                    let st_dt = st_dt_local.with_timezone(&Utc);
-                                    if st_dt > cursor {
-                                        cursor = st_dt;
-                                    } else {
-                                        let elapsed = (cursor - st_dt).num_seconds();
-                                        if elapsed > 0 {
-                                            let remainder = elapsed % (interval as i64);
-                                            if remainder != 0 {
-                                                let add_sec = (interval as i64) - remainder;
-                                                cursor += chrono::TimeDelta::seconds(add_sec);
-                                            }
-                                        }
-                                    }
+                    let interval = (*every_seconds).max(1) as i64;
+                    let mut cursor = period_start.max(now);
+                    if let Some(start) = start_time
+                        .as_deref()
+                        .filter(|value| !value.trim().is_empty())
+                    {
+                        if let Ok(start_time) = Time::strptime("%H:%M", start.trim()) {
+                            let local_date = cursor.to_zoned_datetime(TimeZone::system()).date();
+                            let start_at = start_time
+                                .to_datetime(local_date)
+                                .to_zoned_datetime(TimeZone::system())?
+                                .timestamp();
+                            if start_at > cursor {
+                                cursor = start_at;
+                            } else {
+                                let elapsed =
+                                    cursor.as_second().saturating_sub(start_at.as_second());
+                                let remainder = elapsed % interval;
+                                if remainder != 0 {
+                                    cursor += (interval - remainder).seconds();
                                 }
                             }
                         }
                     }
-
-                    let mut steps_count = 0;
-                    while cursor <= effective_period_end_utc
-                        && results.len() < limit
-                        && steps_count < 1000
-                    {
-                        steps_count += 1;
-                        let is_wh_ok = if let Some(wh) = working_hours {
-                            is_within_working_hours(wh, cursor)
-                        } else {
-                            true
-                        };
-
-                        if is_wh_ok && cursor >= now {
+                    let mut steps = 0;
+                    while cursor <= effective_end && results.len() < limit && steps < 1000 {
+                        steps += 1;
+                        let in_hours = working_hours
+                            .as_ref()
+                            .is_none_or(|hours| is_within_working_hours(hours, cursor));
+                        if in_hours && cursor >= now {
                             results.push(ExecutionOccurrence {
                                 period: period_for_scheduled_execution(
                                     app_spec,
@@ -1087,11 +937,10 @@ pub fn generate_upcoming_executions_for_app(
                                 scheduled_at: cursor,
                             });
                         }
-
-                        cursor += chrono::TimeDelta::seconds(interval as i64);
-                        if let Some(wh) = working_hours {
-                            if !is_within_working_hours(wh, cursor) {
-                                cursor = next_working_time(wh, cursor);
+                        cursor += interval.seconds();
+                        if let Some(hours) = working_hours {
+                            if !is_within_working_hours(hours, cursor) {
+                                cursor = next_working_time(hours, cursor);
                             }
                         }
                     }
@@ -1101,98 +950,31 @@ pub fn generate_upcoming_executions_for_app(
                     working_hours,
                     ..
                 } => {
-                    let mut cur_date = period.start_date;
-                    let effective_end_local = effective_period_end_utc
-                        .with_timezone(&chrono::Local)
-                        .date_naive();
-                    while cur_date <= effective_end_local && results.len() < limit {
+                    let mut date = period.start_date;
+                    let end_date = effective_end.to_zoned_datetime(TimeZone::system()).date();
+                    while date <= end_date && results.len() < limit {
                         for raw_time in times {
-                            if let Ok(time) = NaiveTime::parse_from_str(raw_time.trim(), "%H:%M") {
-                                if let Some(local_dt) =
-                                    cur_date.and_time(time).and_local_timezone(Local).single()
+                            if let Ok(time) = Time::strptime("%H:%M", raw_time.trim()) {
+                                let scheduled = time
+                                    .to_datetime(date)
+                                    .to_zoned_datetime(TimeZone::system())?
+                                    .timestamp();
+                                if scheduled >= now
+                                    && scheduled >= period_start
+                                    && scheduled <= effective_end
                                 {
-                                    let dt = local_dt.with_timezone(&Utc);
-                                    if dt >= now
-                                        && dt >= period_start_utc
-                                        && dt <= effective_period_end_utc
-                                    {
-                                        let is_wh_ok = if let Some(wh) = working_hours {
-                                            is_working_day(wh, dt)
-                                        } else {
-                                            true
-                                        };
-                                        if is_wh_ok {
-                                            results.push(ExecutionOccurrence {
-                                                period: period_for_scheduled_execution(
-                                                    app_spec,
-                                                    dt,
-                                                    period_index,
-                                                    &period,
-                                                )?,
-                                                scheduled_at: dt,
-                                            });
-                                            if results.len() >= limit {
-                                                return Ok(results);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        cur_date += chrono::TimeDelta::days(1);
-                    }
-                }
-                TaskSchedule::Weekly {
-                    day_of_week,
-                    at_time,
-                    working_hours,
-                    ..
-                } => {
-                    let mut cur_date = period.start_date;
-                    let effective_end_local = effective_period_end_utc
-                        .with_timezone(&chrono::Local)
-                        .date_naive();
-                    let target_weekday = match day_of_week.trim().to_lowercase().as_str() {
-                        "sunday" | "sun" | "0" => chrono::Weekday::Sun,
-                        "monday" | "mon" | "1" => chrono::Weekday::Mon,
-                        "tuesday" | "tue" | "2" => chrono::Weekday::Tue,
-                        "wednesday" | "wed" | "3" => chrono::Weekday::Wed,
-                        "thursday" | "thu" | "4" => chrono::Weekday::Thu,
-                        "friday" | "fri" | "5" => chrono::Weekday::Fri,
-                        "saturday" | "sat" | "6" => chrono::Weekday::Sat,
-                        _ => chrono::Weekday::Mon,
-                    };
-                    let time = if at_time.is_empty() {
-                        NaiveTime::from_hms_opt(0, 0, 0).unwrap()
-                    } else {
-                        NaiveTime::parse_from_str(at_time.trim(), "%H:%M")
-                            .unwrap_or_else(|_| NaiveTime::from_hms_opt(0, 0, 0).unwrap())
-                    };
-
-                    while cur_date <= effective_end_local && results.len() < limit {
-                        if cur_date.weekday() == target_weekday {
-                            if let Some(local_dt) =
-                                cur_date.and_time(time).and_local_timezone(Local).single()
-                            {
-                                let dt = local_dt.with_timezone(&Utc);
-                                if dt >= now
-                                    && dt >= period_start_utc
-                                    && dt <= effective_period_end_utc
-                                {
-                                    let is_wh_ok = if let Some(wh) = working_hours {
-                                        is_working_day(wh, dt)
-                                    } else {
-                                        true
-                                    };
-                                    if is_wh_ok {
+                                    let in_day = working_hours
+                                        .as_ref()
+                                        .is_none_or(|hours| is_working_day(hours, scheduled));
+                                    if in_day {
                                         results.push(ExecutionOccurrence {
                                             period: period_for_scheduled_execution(
                                                 app_spec,
-                                                dt,
+                                                scheduled,
                                                 period_index,
                                                 &period,
                                             )?,
-                                            scheduled_at: dt,
+                                            scheduled_at: scheduled,
                                         });
                                         if results.len() >= limit {
                                             return Ok(results);
@@ -1201,7 +983,62 @@ pub fn generate_upcoming_executions_for_app(
                                 }
                             }
                         }
-                        cur_date += chrono::TimeDelta::days(1);
+                        date = date.checked_add(1.day())?;
+                    }
+                }
+                TaskSchedule::Weekly {
+                    day_of_week,
+                    at_time,
+                    working_hours,
+                    ..
+                } => {
+                    let mut date = period.start_date;
+                    let end_date = effective_end.to_zoned_datetime(TimeZone::system()).date();
+                    let target = match day_of_week.trim().to_lowercase().as_str() {
+                        "sunday" | "sun" | "0" => Weekday::Sunday,
+                        "monday" | "mon" | "1" => Weekday::Monday,
+                        "tuesday" | "tue" | "2" => Weekday::Tuesday,
+                        "wednesday" | "wed" | "3" => Weekday::Wednesday,
+                        "thursday" | "thu" | "4" => Weekday::Thursday,
+                        "friday" | "fri" | "5" => Weekday::Friday,
+                        "saturday" | "sat" | "6" => Weekday::Saturday,
+                        _ => Weekday::Monday,
+                    };
+                    let time = if at_time.is_empty() {
+                        Time::new(0, 0, 0, 0)?
+                    } else {
+                        Time::strptime("%H:%M", at_time.trim()).unwrap_or(Time::new(0, 0, 0, 0)?)
+                    };
+                    while date <= end_date && results.len() < limit {
+                        if date.weekday() == target {
+                            let scheduled = time
+                                .to_datetime(date)
+                                .to_zoned_datetime(TimeZone::system())?
+                                .timestamp();
+                            if scheduled >= now
+                                && scheduled >= period_start
+                                && scheduled <= effective_end
+                            {
+                                let in_day = working_hours
+                                    .as_ref()
+                                    .is_none_or(|hours| is_working_day(hours, scheduled));
+                                if in_day {
+                                    results.push(ExecutionOccurrence {
+                                        period: period_for_scheduled_execution(
+                                            app_spec,
+                                            scheduled,
+                                            period_index,
+                                            &period,
+                                        )?,
+                                        scheduled_at: scheduled,
+                                    });
+                                    if results.len() >= limit {
+                                        return Ok(results);
+                                    }
+                                }
+                            }
+                        }
+                        date = date.checked_add(1.day())?;
                     }
                 }
                 TaskSchedule::Monthly {
@@ -1210,77 +1047,64 @@ pub fn generate_upcoming_executions_for_app(
                     working_hours,
                     ..
                 } => {
-                    use chrono::Datelike;
-                    let mut cur_year = period.start_date.year();
-                    let mut cur_month = period.start_date.month();
-                    let effective_end_local =
-                        effective_period_end_utc.with_timezone(&Local).date_naive();
-                    let end_year = effective_end_local.year();
-                    let end_month = effective_end_local.month();
-
+                    let mut year = period.start_date.year() as i32;
+                    let mut month = period.start_date.month() as u32;
+                    let end_date = effective_end.to_zoned_datetime(TimeZone::system()).date();
                     let time = if at_time.is_empty() {
-                        NaiveTime::from_hms_opt(0, 0, 0).unwrap()
+                        Time::new(0, 0, 0, 0)?
                     } else {
-                        NaiveTime::parse_from_str(at_time.trim(), "%H:%M")
-                            .unwrap_or_else(|_| NaiveTime::from_hms_opt(0, 0, 0).unwrap())
+                        Time::strptime("%H:%M", at_time.trim()).unwrap_or(Time::new(0, 0, 0, 0)?)
                     };
-
                     loop {
-                        let day = (*day_of_month).min(days_in_month(cur_year, cur_month));
-                        if let Some(cur_date) = NaiveDate::from_ymd_opt(cur_year, cur_month, day) {
-                            if cur_date >= period.start_date && cur_date <= effective_end_local {
-                                if let Some(local_dt) =
-                                    cur_date.and_time(time).and_local_timezone(Local).single()
-                                {
-                                    let dt = local_dt.with_timezone(&Utc);
-                                    if dt >= now
-                                        && dt >= period_start_utc
-                                        && dt <= effective_period_end_utc
-                                    {
-                                        let is_wh_ok = if let Some(wh) = working_hours {
-                                            is_working_day(wh, dt)
-                                        } else {
-                                            true
-                                        };
-                                        if is_wh_ok {
-                                            results.push(ExecutionOccurrence {
-                                                period: period_for_scheduled_execution(
-                                                    app_spec,
-                                                    dt,
-                                                    period_index,
-                                                    &period,
-                                                )?,
-                                                scheduled_at: dt,
-                                            });
-                                            if results.len() >= limit {
-                                                return Ok(results);
-                                            }
-                                        }
+                        let day = (*day_of_month).min(days_in_month(year, month));
+                        let date = Date::new(year as i16, month as i8, day as i8)?;
+                        if date >= period.start_date && date <= end_date {
+                            let scheduled = time
+                                .to_datetime(date)
+                                .to_zoned_datetime(TimeZone::system())?
+                                .timestamp();
+                            if scheduled >= now
+                                && scheduled >= period_start
+                                && scheduled <= effective_end
+                            {
+                                let in_day = working_hours
+                                    .as_ref()
+                                    .is_none_or(|hours| is_working_day(hours, scheduled));
+                                if in_day {
+                                    results.push(ExecutionOccurrence {
+                                        period: period_for_scheduled_execution(
+                                            app_spec,
+                                            scheduled,
+                                            period_index,
+                                            &period,
+                                        )?,
+                                        scheduled_at: scheduled,
+                                    });
+                                    if results.len() >= limit {
+                                        return Ok(results);
                                     }
                                 }
                             }
                         }
-
-                        if cur_year > end_year || (cur_year == end_year && cur_month >= end_month) {
+                        if year > end_date.year() as i32
+                            || (year == end_date.year() as i32 && month >= end_date.month() as u32)
+                        {
                             break;
                         }
-
-                        if cur_month == 12 {
-                            cur_year += 1;
-                            cur_month = 1;
+                        if month == 12 {
+                            year += 1;
+                            month = 1;
                         } else {
-                            cur_month += 1;
+                            month += 1;
                         }
                     }
                 }
             }
         }
     }
-
-    results.sort_by_key(|occ| occ.scheduled_at);
-    results.dedup_by_key(|occ| (occ.period.clone(), occ.scheduled_at));
+    results.sort_by_key(|occurrence| occurrence.scheduled_at);
+    results.dedup_by_key(|occurrence| (occurrence.period.clone(), occurrence.scheduled_at));
     results.truncate(limit);
-
     Ok(results)
 }
 
@@ -1305,10 +1129,10 @@ mod tests {
 
     #[test]
     fn test_generate_execution_periods() {
-        use chrono::NaiveDate;
+        use jiff::civil::Date;
 
-        let jan15 = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
-        let sep10 = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        let jan15 = Date::new(2026, 1, 15).unwrap();
+        let sep10 = Date::new(2026, 9, 10).unwrap();
 
         // 1. Custom mode
         let custom = generate_execution_periods(PeriodMode::Custom, jan15, sep10);
@@ -1319,121 +1143,64 @@ mod tests {
         // 2. Monthly mode (Jan 15 to Sep 10 => 9 full months)
         let monthly = generate_execution_periods(PeriodMode::Monthly, jan15, sep10);
         assert_eq!(monthly.len(), 9);
-        assert_eq!(
-            monthly[0].start_date,
-            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
-        );
-        assert_eq!(
-            monthly[0].end_date,
-            NaiveDate::from_ymd_opt(2026, 1, 31).unwrap()
-        );
-        assert_eq!(
-            monthly[1].start_date,
-            NaiveDate::from_ymd_opt(2026, 2, 1).unwrap()
-        );
-        assert_eq!(
-            monthly[1].end_date,
-            NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
-        );
-        assert_eq!(
-            monthly[8].start_date,
-            NaiveDate::from_ymd_opt(2026, 9, 1).unwrap()
-        );
-        assert_eq!(
-            monthly[8].end_date,
-            NaiveDate::from_ymd_opt(2026, 9, 30).unwrap()
-        );
+        assert_eq!(monthly[0].start_date, Date::new(2026, 1, 1).unwrap());
+        assert_eq!(monthly[0].end_date, Date::new(2026, 1, 31).unwrap());
+        assert_eq!(monthly[1].start_date, Date::new(2026, 2, 1).unwrap());
+        assert_eq!(monthly[1].end_date, Date::new(2026, 2, 28).unwrap());
+        assert_eq!(monthly[8].start_date, Date::new(2026, 9, 1).unwrap());
+        assert_eq!(monthly[8].end_date, Date::new(2026, 9, 30).unwrap());
 
         // Single day monthly
-        let sep1 = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let sep1 = Date::new(2026, 9, 1).unwrap();
         let single_m = generate_execution_periods(PeriodMode::Monthly, sep1, sep1);
         assert_eq!(single_m.len(), 1);
-        assert_eq!(
-            single_m[0].start_date,
-            NaiveDate::from_ymd_opt(2026, 9, 1).unwrap()
-        );
-        assert_eq!(
-            single_m[0].end_date,
-            NaiveDate::from_ymd_opt(2026, 9, 30).unwrap()
-        );
+        assert_eq!(single_m[0].start_date, Date::new(2026, 9, 1).unwrap());
+        assert_eq!(single_m[0].end_date, Date::new(2026, 9, 30).unwrap());
 
         // 3. Quarterly mode (Feb 15 to Aug 10 => Q1, Q2, Q3)
-        let feb15 = NaiveDate::from_ymd_opt(2026, 2, 15).unwrap();
-        let aug10 = NaiveDate::from_ymd_opt(2026, 8, 10).unwrap();
+        let feb15 = Date::new(2026, 2, 15).unwrap();
+        let aug10 = Date::new(2026, 8, 10).unwrap();
         let quarterly = generate_execution_periods(PeriodMode::Quarterly, feb15, aug10);
         assert_eq!(quarterly.len(), 3);
-        assert_eq!(
-            quarterly[0].start_date,
-            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
-        );
-        assert_eq!(
-            quarterly[0].end_date,
-            NaiveDate::from_ymd_opt(2026, 3, 31).unwrap()
-        );
-        assert_eq!(
-            quarterly[1].start_date,
-            NaiveDate::from_ymd_opt(2026, 4, 1).unwrap()
-        );
-        assert_eq!(
-            quarterly[1].end_date,
-            NaiveDate::from_ymd_opt(2026, 6, 30).unwrap()
-        );
-        assert_eq!(
-            quarterly[2].start_date,
-            NaiveDate::from_ymd_opt(2026, 7, 1).unwrap()
-        );
-        assert_eq!(
-            quarterly[2].end_date,
-            NaiveDate::from_ymd_opt(2026, 9, 30).unwrap()
-        );
+        assert_eq!(quarterly[0].start_date, Date::new(2026, 1, 1).unwrap());
+        assert_eq!(quarterly[0].end_date, Date::new(2026, 3, 31).unwrap());
+        assert_eq!(quarterly[1].start_date, Date::new(2026, 4, 1).unwrap());
+        assert_eq!(quarterly[1].end_date, Date::new(2026, 6, 30).unwrap());
+        assert_eq!(quarterly[2].start_date, Date::new(2026, 7, 1).unwrap());
+        assert_eq!(quarterly[2].end_date, Date::new(2026, 9, 30).unwrap());
 
         // 4. A Month mode (Sep 15, 2022 to Sep 20, 2026)
-        let start_2022 = NaiveDate::from_ymd_opt(2022, 9, 15).unwrap();
-        let end_2026 = NaiveDate::from_ymd_opt(2026, 9, 20).unwrap();
+        let start_2022 = Date::new(2022, 9, 15).unwrap();
+        let end_2026 = Date::new(2026, 9, 20).unwrap();
         let a_month = generate_execution_periods(PeriodMode::AMonth, start_2022, end_2026);
         assert_eq!(a_month.len(), 5);
         for (i, yr) in (2022..=2026).enumerate() {
-            assert_eq!(
-                a_month[i].start_date,
-                NaiveDate::from_ymd_opt(yr, 9, 1).unwrap()
-            );
-            assert_eq!(
-                a_month[i].end_date,
-                NaiveDate::from_ymd_opt(yr, 9, 30).unwrap()
-            );
+            assert_eq!(a_month[i].start_date, Date::new(yr as i16, 9, 1).unwrap());
+            assert_eq!(a_month[i].end_date, Date::new(yr as i16, 9, 30).unwrap());
         }
 
         // 5. A Quarter mode (Aug 15, 2022 to Sep 20, 2026 => Q3 for every year)
-        let start_q3 = NaiveDate::from_ymd_opt(2022, 8, 15).unwrap();
+        let start_q3 = Date::new(2022, 8, 15).unwrap();
         let a_quarter = generate_execution_periods(PeriodMode::AQuarter, start_q3, end_2026);
         assert_eq!(a_quarter.len(), 5);
         for (i, yr) in (2022..=2026).enumerate() {
-            assert_eq!(
-                a_quarter[i].start_date,
-                NaiveDate::from_ymd_opt(yr, 7, 1).unwrap()
-            );
-            assert_eq!(
-                a_quarter[i].end_date,
-                NaiveDate::from_ymd_opt(yr, 9, 30).unwrap()
-            );
+            assert_eq!(a_quarter[i].start_date, Date::new(yr as i16, 7, 1).unwrap());
+            assert_eq!(a_quarter[i].end_date, Date::new(yr as i16, 9, 30).unwrap());
         }
 
         // 6. Leap year February test
-        let feb_leap_start = NaiveDate::from_ymd_opt(2024, 2, 10).unwrap();
-        let feb_leap_end = NaiveDate::from_ymd_opt(2024, 2, 20).unwrap();
+        let feb_leap_start = Date::new(2024, 2, 10).unwrap();
+        let feb_leap_end = Date::new(2024, 2, 20).unwrap();
         let leap_m = generate_execution_periods(PeriodMode::Monthly, feb_leap_start, feb_leap_end);
         assert_eq!(leap_m.len(), 1);
-        assert_eq!(
-            leap_m[0].end_date,
-            NaiveDate::from_ymd_opt(2024, 2, 29).unwrap()
-        );
+        assert_eq!(leap_m[0].end_date, Date::new(2024, 2, 29).unwrap());
     }
 
     #[test]
     fn test_generate_upcoming_executions_limit_and_bounded() {
-        use chrono::TimeZone;
+        use jiff::Timestamp;
 
-        let now = Utc.with_ymd_and_hms(2026, 1, 1, 10, 0, 0).unwrap();
+        let now = "2026-01-01T10:00:00Z".parse::<Timestamp>().unwrap();
         let task = RunnerTask {
             id: "t1".to_string(),
             name: "Interval Task".to_string(),
@@ -1475,10 +1242,7 @@ mod tests {
         let occurrences = generate_upcoming_executions_for_app(&task, &app_spec, now, 10).unwrap();
         assert_eq!(occurrences.len(), 10);
         assert_eq!(occurrences[0].scheduled_at, now);
-        assert_eq!(
-            occurrences[1].scheduled_at,
-            now + chrono::TimeDelta::hours(1)
-        );
+        assert_eq!(occurrences[1].scheduled_at, now + 1.hour());
 
         // Historical date test (0 results)
         let past_task = RunnerTask {
@@ -1525,23 +1289,23 @@ mod tests {
 
     #[test]
     fn test_next_daily_run_after() {
-        use chrono::TimeZone;
+        use jiff::Timestamp;
 
         // Base date: 2024-01-01 12:00:00 UTC
-        let base_now = Utc.with_ymd_and_hms(2024, 1, 1, 12, 0, 0).unwrap();
+        let base_now = "2024-01-01T12:00:00Z".parse::<Timestamp>().unwrap();
 
         // 1. Same day, future time
         let times = vec!["15:00".to_string()];
         let res = next_daily_run_after(&times, base_now, None).unwrap();
-        let dt = DateTime::parse_from_rfc3339(&res).unwrap();
+        let dt = parse_rfc3339_utc(&res).unwrap();
         // It should be strictly after base_now
-        assert!(dt.with_timezone(&Utc) > base_now);
+        assert!(dt > base_now);
 
         // 2. Same day, past time (should wrap to next day)
         let times = vec!["10:00".to_string()];
         let res = next_daily_run_after(&times, base_now, None).unwrap();
-        let dt2 = DateTime::parse_from_rfc3339(&res).unwrap();
-        assert!(dt2.with_timezone(&Utc) > base_now);
+        let dt2 = parse_rfc3339_utc(&res).unwrap();
+        assert!(dt2 > base_now);
 
         // 3. Multiple times, picks the earliest valid one
         let times = vec![
@@ -1550,8 +1314,8 @@ mod tests {
             "18:00".to_string(),
         ];
         let res = next_daily_run_after(&times, base_now, None).unwrap();
-        let dt3 = DateTime::parse_from_rfc3339(&res).unwrap();
-        assert!(dt3.with_timezone(&Utc) > base_now);
+        let dt3 = parse_rfc3339_utc(&res).unwrap();
+        assert!(dt3 > base_now);
         assert!(dt3 <= dt);
 
         // 4. Empty times array
@@ -1568,25 +1332,25 @@ mod tests {
 
     #[test]
     fn test_next_weekly_run_after() {
-        use chrono::TimeZone;
+        use jiff::Timestamp;
 
         // Base date: Monday 2024-01-01 12:00:00 UTC
-        let base_now = Utc.with_ymd_and_hms(2024, 1, 1, 12, 0, 0).unwrap();
+        let base_now = "2024-01-01T12:00:00Z".parse::<Timestamp>().unwrap();
 
         // 1. Same day, future time
         let res = next_weekly_run_after("Monday", "15:00", base_now, None).unwrap();
-        let dt = DateTime::parse_from_rfc3339(&res).unwrap();
-        assert_eq!(dt.with_timezone(&Utc).year(), 2024);
-        assert_eq!(dt.with_timezone(&Utc).month(), 1);
-        assert_eq!(dt.with_timezone(&Utc).day(), 1);
-        assert!(dt.with_timezone(&Utc) > base_now);
+        let dt = parse_rfc3339_utc(&res).unwrap();
+        assert_eq!(dt.to_zoned_datetime(TimeZone::system()).year(), 2024);
+        assert_eq!(dt.to_zoned_datetime(TimeZone::system()).month(), 1);
+        assert_eq!(dt.to_zoned_datetime(TimeZone::system()).day(), 1);
+        assert!(dt > base_now);
 
         // 2. Same day, past time (should wrap to next week)
         let res = next_weekly_run_after("Monday", "10:00", base_now, None).unwrap();
-        let dt = DateTime::parse_from_rfc3339(&res).unwrap();
-        assert!(dt.with_timezone(&Utc) > base_now);
-        let diff = dt.with_timezone(&Utc) - base_now;
-        assert!(diff.num_days() >= 6);
+        let dt = parse_rfc3339_utc(&res).unwrap();
+        assert!(dt > base_now);
+        let diff = dt.as_second() - base_now.as_second();
+        assert!(diff >= 6 * 86_400);
 
         // 3. Different day formats
         assert!(next_weekly_run_after("mon", "10:00", base_now, None).is_ok());
@@ -1595,14 +1359,20 @@ mod tests {
 
         // 4. Later in the week
         let res = next_weekly_run_after("Wednesday", "12:00", base_now, None).unwrap();
-        let dt = DateTime::parse_from_rfc3339(&res).unwrap();
-        assert_eq!(dt.with_timezone(&Utc).weekday(), chrono::Weekday::Wed);
+        let dt = parse_rfc3339_utc(&res).unwrap();
+        assert_eq!(
+            dt.to_zoned_datetime(TimeZone::system()).date().weekday(),
+            Weekday::Wednesday
+        );
 
         // 5. Earlier in the week (should wrap)
         let res = next_weekly_run_after("Sunday", "12:00", base_now, None).unwrap();
-        let dt = DateTime::parse_from_rfc3339(&res).unwrap();
-        assert_eq!(dt.with_timezone(&Utc).weekday(), chrono::Weekday::Sun);
-        assert!(dt.with_timezone(&Utc) > base_now);
+        let dt = parse_rfc3339_utc(&res).unwrap();
+        assert_eq!(
+            dt.to_zoned_datetime(TimeZone::system()).date().weekday(),
+            Weekday::Sunday
+        );
+        assert!(dt > base_now);
 
         // 6. Invalid inputs
         assert!(next_weekly_run_after("InvalidDay", "12:00", base_now, None).is_err());
@@ -1611,106 +1381,70 @@ mod tests {
 
         // 7. Empty time (should default to 00:00)
         let res = next_weekly_run_after("Tuesday", "", base_now, None).unwrap();
-        let dt = DateTime::parse_from_rfc3339(&res).unwrap();
-        assert_eq!(dt.with_timezone(&Utc).weekday(), chrono::Weekday::Tue);
+        let dt = parse_rfc3339_utc(&res).unwrap();
+        assert_eq!(
+            dt.to_zoned_datetime(TimeZone::system()).date().weekday(),
+            Weekday::Tuesday
+        );
     }
 
     #[test]
     fn test_relative_time() {
-        use chrono::TimeZone;
-        let now = Utc.with_ymd_and_hms(2024, 1, 1, 12, 0, 0).unwrap();
+        use jiff::Timestamp;
+        let now = "2024-01-01T12:00:00Z".parse::<Timestamp>().unwrap();
 
         // 1. just now (past, < 60s)
         assert_eq!(relative_time(now, now), "just now");
-        assert_eq!(
-            relative_time(now - chrono::TimeDelta::seconds(59), now),
-            "just now"
-        );
+        assert_eq!(relative_time(now - (59).seconds(), now), "just now");
 
         // 2. in less than 1 minute (future, < 60s)
         assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(1), now),
+            relative_time(now + (1).seconds(), now),
             "in less than 1 minute"
         );
         assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(59), now),
+            relative_time(now + (59).seconds(), now),
             "in less than 1 minute"
         );
 
         // 3. past, >= 60s
+        assert_eq!(relative_time(now - (60).seconds(), now), "1 minute ago");
         assert_eq!(
-            relative_time(now - chrono::TimeDelta::seconds(60), now),
-            "1 minute ago"
-        );
-        assert_eq!(
-            relative_time(now - chrono::TimeDelta::seconds(119), now),
+            relative_time(now - (119).seconds(), now),
             "1 minute 59 seconds ago"
         );
-        assert_eq!(
-            relative_time(now - chrono::TimeDelta::seconds(120), now),
-            "2 minutes ago"
-        );
-        assert_eq!(
-            relative_time(now - chrono::TimeDelta::seconds(3600), now),
-            "1 hour ago"
-        );
-        assert_eq!(
-            relative_time(now - chrono::TimeDelta::seconds(7200), now),
-            "2 hours ago"
-        );
-        assert_eq!(
-            relative_time(now - chrono::TimeDelta::seconds(86400), now),
-            "1 day ago"
-        );
-        assert_eq!(
-            relative_time(now - chrono::TimeDelta::seconds(172800), now),
-            "2 days ago"
-        );
+        assert_eq!(relative_time(now - (120).seconds(), now), "2 minutes ago");
+        assert_eq!(relative_time(now - (3600).seconds(), now), "1 hour ago");
+        assert_eq!(relative_time(now - (7200).seconds(), now), "2 hours ago");
+        assert_eq!(relative_time(now - (86400).seconds(), now), "1 day ago");
+        assert_eq!(relative_time(now - (172800).seconds(), now), "2 days ago");
 
         // 4. future, >= 60s
+        assert_eq!(relative_time(now + (60).seconds(), now), "in 1 minute");
         assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(60), now),
-            "in 1 minute"
-        );
-        assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(119), now),
+            relative_time(now + (119).seconds(), now),
             "in 1 minute 59 seconds"
         );
-        assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(120), now),
-            "in 2 minutes"
-        );
-        assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(3600), now),
-            "in 1 hour"
-        );
-        assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(7200), now),
-            "in 2 hours"
-        );
-        assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(86400), now),
-            "in 1 day"
-        );
-        assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(172800), now),
-            "in 2 days"
-        );
+        assert_eq!(relative_time(now + (120).seconds(), now), "in 2 minutes");
+        assert_eq!(relative_time(now + (3600).seconds(), now), "in 1 hour");
+        assert_eq!(relative_time(now + (7200).seconds(), now), "in 2 hours");
+        assert_eq!(relative_time(now + (86400).seconds(), now), "in 1 day");
+        assert_eq!(relative_time(now + (172800).seconds(), now), "in 2 days");
 
         // 5. compound values (human_duration returns up to two units)
         assert_eq!(
-            relative_time(now - chrono::TimeDelta::seconds(3600 + 120), now),
+            relative_time(now - (3600 + 120).seconds(), now),
             "1 hour 2 minutes ago"
         );
         assert_eq!(
-            relative_time(now + chrono::TimeDelta::seconds(86400 + 7200), now),
+            relative_time(now + (86400 + 7200).seconds(), now),
             "in 1 day 2 hours"
         );
     }
 
     #[test]
     fn test_is_within_working_hours() {
-        use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
+        use jiff::{civil::Date, tz::TimeZone};
         use std::collections::HashMap;
 
         let mut working_hours = HashMap::new();
@@ -1729,53 +1463,53 @@ mod tests {
             },
         );
 
-        let date_mon = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+        let date_mon = Date::new(2026, 6, 15).unwrap();
 
-        let time_10am = NaiveTime::from_hms_opt(10, 0, 0).unwrap();
-        let dt_mon_10am = Local
-            .from_local_datetime(&NaiveDateTime::new(date_mon, time_10am))
-            .single()
+        let time_10am = Time::new(10, 0, 0, 0).unwrap();
+        let dt_mon_10am = time_10am
+            .to_datetime(date_mon)
+            .to_zoned_datetime(TimeZone::system())
             .unwrap()
-            .with_timezone(&Utc);
+            .timestamp();
 
-        let time_8am = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
-        let dt_mon_8am = Local
-            .from_local_datetime(&NaiveDateTime::new(date_mon, time_8am))
-            .single()
+        let time_8am = Time::new(8, 0, 0, 0).unwrap();
+        let dt_mon_8am = time_8am
+            .to_datetime(date_mon)
+            .to_zoned_datetime(TimeZone::system())
             .unwrap()
-            .with_timezone(&Utc);
+            .timestamp();
 
-        let time_6pm = NaiveTime::from_hms_opt(18, 0, 0).unwrap();
-        let dt_mon_6pm = Local
-            .from_local_datetime(&NaiveDateTime::new(date_mon, time_6pm))
-            .single()
+        let time_6pm = Time::new(18, 0, 0, 0).unwrap();
+        let dt_mon_6pm = time_6pm
+            .to_datetime(date_mon)
+            .to_zoned_datetime(TimeZone::system())
             .unwrap()
-            .with_timezone(&Utc);
+            .timestamp();
 
         assert!(is_within_working_hours(&working_hours, dt_mon_10am));
         assert!(!is_within_working_hours(&working_hours, dt_mon_8am));
         assert!(!is_within_working_hours(&working_hours, dt_mon_6pm));
 
-        let date_tue = NaiveDate::from_ymd_opt(2026, 6, 16).unwrap();
-        let dt_tue_10am = Local
-            .from_local_datetime(&NaiveDateTime::new(date_tue, time_10am))
-            .single()
+        let date_tue = Date::new(2026, 6, 16).unwrap();
+        let dt_tue_10am = time_10am
+            .to_datetime(date_tue)
+            .to_zoned_datetime(TimeZone::system())
             .unwrap()
-            .with_timezone(&Utc);
+            .timestamp();
 
         assert!(!is_within_working_hours(&working_hours, dt_tue_10am));
 
-        let date_fri = NaiveDate::from_ymd_opt(2026, 6, 19).unwrap();
-        let dt_fri_10am = Local
-            .from_local_datetime(&NaiveDateTime::new(date_fri, time_10am))
-            .single()
+        let date_fri = Date::new(2026, 6, 19).unwrap();
+        let dt_fri_10am = time_10am
+            .to_datetime(date_fri)
+            .to_zoned_datetime(TimeZone::system())
             .unwrap()
-            .with_timezone(&Utc);
-        let dt_fri_8am = Local
-            .from_local_datetime(&NaiveDateTime::new(date_fri, time_8am))
-            .single()
+            .timestamp();
+        let dt_fri_8am = time_8am
+            .to_datetime(date_fri)
+            .to_zoned_datetime(TimeZone::system())
             .unwrap()
-            .with_timezone(&Utc);
+            .timestamp();
 
         assert!(is_within_working_hours(&working_hours, dt_fri_10am));
         assert!(!is_within_working_hours(&working_hours, dt_fri_8am));
@@ -1783,11 +1517,11 @@ mod tests {
 
     #[test]
     fn test_parse_rfc3339_utc() {
-        use chrono::TimeZone;
+        use jiff::Timestamp;
 
         // 1. Valid RFC3339 with 'Z' suffix
         let parsed = parse_rfc3339_utc("2024-01-15T12:00:00Z").unwrap();
-        let expected = Utc.with_ymd_and_hms(2024, 1, 15, 12, 0, 0).unwrap();
+        let expected = "2024-01-15T12:00:00Z".parse::<Timestamp>().unwrap();
         assert_eq!(parsed, expected);
 
         // 2. Valid RFC3339 with positive offset (+03:00)
@@ -1800,7 +1534,7 @@ mod tests {
 
         // 4. Valid RFC3339 with fractional seconds
         let parsed_frac = parse_rfc3339_utc("2024-01-15T12:00:00.123456Z").unwrap();
-        assert_eq!(parsed_frac.timestamp_subsec_micros(), 123_456);
+        assert_eq!(parsed_frac.subsec_nanosecond(), 123_456_000);
 
         // 5. Invalid string / format errors
         let err1 = parse_rfc3339_utc("not-a-date").unwrap_err();
@@ -1841,12 +1575,12 @@ mod tests_live_preview {
     use crate::runner::config::{
         ExternalAppSpec, PeriodMode, Repetition, RunnerTask, TaskSchedule,
     };
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     use std::collections::HashMap;
 
     #[test]
     fn test_live_preview_monthly_full_year_generation() {
-        let now = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap();
+        let now = "2024-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
         let task = RunnerTask {
             id: "t1".to_string(),
             name: "Monthly Task".to_string(),
@@ -1894,7 +1628,7 @@ mod tests_live_preview {
 #[cfg(test)]
 mod tests_due_now {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
 
     #[test]
     fn test_scheduled_execution_due_now() {
@@ -1907,40 +1641,43 @@ mod tests_due_now {
             next_run_at: String::new(),
         };
 
-        let now = Utc.with_ymd_and_hms(2024, 1, 1, 12, 0, 0).unwrap();
+        let now = "2024-01-01T12:00:00Z".parse::<Timestamp>().unwrap();
         // If next_run_at is empty, it's due immediately.
         assert!(schedule.due_now(now));
 
         // If next_run_at is in the past, it's due.
-        let past = Utc.with_ymd_and_hms(2024, 1, 1, 11, 59, 0).unwrap();
+        let past = "2024-01-01T11:59:00Z".parse::<Timestamp>().unwrap();
         let schedule_past = TaskSchedule::Interval {
             enabled: true,
             every_seconds: 60,
             working_hours: None,
             working_hours_profile_id: None,
             start_time: None,
-            next_run_at: past.to_rfc3339(),
+            next_run_at: past.to_string(),
         };
         assert!(schedule_past.due_now(now));
 
         // If next_run_at is in the future, it's NOT due.
-        let future = Utc.with_ymd_and_hms(2024, 1, 1, 12, 1, 0).unwrap();
+        let future = "2024-01-01T12:01:00Z".parse::<Timestamp>().unwrap();
         let schedule_future = TaskSchedule::Interval {
             enabled: true,
             every_seconds: 60,
             working_hours: None,
             working_hours_profile_id: None,
             start_time: None,
-            next_run_at: future.to_rfc3339(),
+            next_run_at: future.to_string(),
         };
         assert!(!schedule_future.due_now(now));
     }
 
     #[test]
     fn open_ended_custom_preview_keeps_generating_after_initial_period_end() {
-        let now = Utc::now();
-        let start_date = (Local::now().date_naive() - chrono::Duration::days(1))
-            .format("%Y-%m-%d")
+        let now = Timestamp::now();
+        let start_date = jiff::ZonedDateTime::now()
+            .date()
+            .checked_sub(1.day())
+            .unwrap()
+            .strftime("%Y-%m-%d")
             .to_string();
 
         let task = RunnerTask {

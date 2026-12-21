@@ -6,7 +6,6 @@ use super::HttpRequest;
 use crate::runner::config::*;
 use crate::runner::engine::*;
 use anyhow::{Context, Result};
-use chrono::{Local, Utc};
 use std::collections::HashMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -150,7 +149,7 @@ pub(super) async fn write_crm_manager_log(mut event: serde_json::Value) {
     if let Some(object) = event.as_object_mut() {
         object.insert(
             "timestamp_utc".to_string(),
-            serde_json::Value::String(chrono::Utc::now().to_rfc3339()),
+            serde_json::Value::String(jiff::Timestamp::now().to_string()),
         );
         object.insert(
             "app_name".to_string(),

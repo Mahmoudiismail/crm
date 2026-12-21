@@ -3,7 +3,7 @@ pub use models::*;
 pub mod reader;
 use crate::tasker::config::CsvAnalysisConfig;
 use anyhow::{Context, Result};
-use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime};
+
 pub use reader::*;
 
 mod leads;
@@ -14,80 +14,86 @@ use std::collections::{HashMap, VecDeque};
 use tracing::{error, info, warn};
 use walkdir::WalkDir;
 
-pub fn parse_start_date(val: &str) -> Option<NaiveDateTime> {
-    if let Some(dt) = crate::utils::parse_flexible_date(val) {
-        return dt.and_hms_opt(0, 0, 0);
+pub fn parse_start_date(val: &str) -> Option<jiff::civil::DateTime> {
+    use jiff::civil::Date;
+    if let Some(date) = crate::utils::parse_flexible_date(val) {
+        return Some(date.at(0, 0, 0, 0));
     }
 
     let trimmed = val.trim();
     if trimmed.is_empty() {
         return None;
     }
-
-    // e.g. "1-May" -> "1-May-2026" (append current year)
-    let with_year = format!("{}-{}", trimmed, Local::now().year());
-    if let Ok(dt) = NaiveDate::parse_from_str(&with_year, "%d-%b-%Y") {
-        return dt.and_hms_opt(0, 0, 0);
+    let year = jiff::ZonedDateTime::now().year();
+    for format in ["%d-%b-%Y", "%e-%b-%Y"] {
+        let with_year = format!("{}-{}", trimmed, year);
+        if let Ok(date) = Date::strptime(format, &with_year) {
+            return Some(date.at(0, 0, 0, 0));
+        }
     }
-
-    // try d-b format
-    let with_year2 = format!("{}-{}", trimmed, Local::now().year());
-    if let Ok(dt) = NaiveDate::parse_from_str(&with_year2, "%e-%b-%Y") {
-        return dt.and_hms_opt(0, 0, 0);
-    }
-
     None
 }
 
-pub fn parse_created_at(val: &str) -> Option<NaiveDateTime> {
+pub fn parse_created_at(val: &str) -> Option<jiff::civil::DateTime> {
+    use jiff::{
+        civil::{Date, DateTime, Time},
+        ToSpan,
+    };
     let trimmed = val.trim();
     if trimmed.is_empty() {
         return None;
     }
-    // Try flexible date formats
-    if let Some(dt) = crate::utils::parse_flexible_date(trimmed) {
-        return dt.and_hms_opt(0, 0, 0);
+
+    if let Some(date) = crate::utils::parse_flexible_date(trimmed) {
+        return Some(date.at(0, 0, 0, 0));
     }
-    // Try dd/mm/yyyy hh:mm:ss
-    if let Ok(dt) = NaiveDateTime::parse_from_str(trimmed, "%d/%m/%Y %H:%M:%S") {
-        return Some(dt);
-    }
-    // Try mm/dd/yyyy hh:mm:ss
-    if let Ok(dt) = NaiveDateTime::parse_from_str(trimmed, "%m/%d/%Y %H:%M:%S") {
-        return Some(dt);
-    }
-    // CRM exports may include RFC 3339 timestamps (for example, 2026-12-03T10:00:00Z).
-    // Preserve the timestamp's represented wall-clock date for Month derivation.
-    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(trimmed) {
-        return Some(dt.naive_local());
-    }
-    // Try YYYY-MM-DD HH:MM:SS
-    if let Ok(dt) = NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S") {
-        return Some(dt);
-    }
-    // Try DD MMM YY HH:MM AM/PM
-    if let Ok(dt) = NaiveDateTime::parse_from_str(trimmed, "%d %b %y %I:%M %p") {
-        return Some(dt);
-    }
-    // Try DD MMM YYYY HH:MM AM/PM
-    if let Ok(dt) = NaiveDateTime::parse_from_str(trimmed, "%d %b %Y %I:%M %p") {
-        return Some(dt);
-    }
-    // Try float
-    if let Ok(excel_float) = trimmed.parse::<f64>() {
-        let base_date = NaiveDate::from_ymd_opt(1899, 12, 30).unwrap_or_default();
-        let days = excel_float.trunc() as i64;
-        let fraction = excel_float.fract();
-        let seconds_in_day = 86400.0;
-        let total_seconds = (fraction * seconds_in_day).round() as u32;
-        let hours = total_seconds / 3600;
-        let minutes = (total_seconds % 3600) / 60;
-        let seconds = total_seconds % 60;
-        if let Some(date) = base_date.checked_add_signed(Duration::days(days)) {
-            if let Some(time) = NaiveTime::from_hms_opt(hours, minutes, seconds) {
-                return Some(NaiveDateTime::new(date, time));
-            }
+
+    const FORMATS: &[&str] = &[
+        "%d/%m/%Y %H:%M:%S",
+        "%m/%d/%Y %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+        "%d %b %y %I:%M %p",
+        "%d %b %Y %I:%M %p",
+    ];
+    for format in FORMATS {
+        if let Ok(datetime) = DateTime::strptime(format, trimmed) {
+            return Some(datetime);
         }
+    }
+
+    // Parse RFC3339/offset-bearing CRM timestamps as zoned values so the
+    // original wall-clock fields are retained instead of discarding the offset.
+    if let Ok(datetime) = trimmed.parse::<jiff::ZonedDateTime>() {
+        return Some(datetime.datetime());
+    }
+
+    if let Ok(datetime) = trimmed.parse::<DateTime>() {
+        return Some(datetime);
+    }
+
+    // Excel serial dates use 1899-12-30 as day zero.
+    if let Ok(excel_float) = trimmed.parse::<f64>() {
+        if !excel_float.is_finite() {
+            return None;
+        }
+        let base_date = Date::new(1899, 12, 30).ok()?;
+        let days = excel_float.trunc() as i64;
+        let mut total_seconds = (excel_float.fract() * 86_400.0).round() as i64;
+        let date = base_date.checked_add(days.days()).ok()?;
+        let date = if total_seconds >= 86_400 {
+            total_seconds -= 86_400;
+            date.checked_add(1.day()).ok()?
+        } else if total_seconds < 0 {
+            total_seconds += 86_400;
+            date.checked_sub(1.day()).ok()?
+        } else {
+            date
+        };
+        let hours = (total_seconds / 3_600) as i8;
+        let minutes = ((total_seconds % 3_600) / 60) as i8;
+        let seconds = (total_seconds % 60) as i8;
+        let time = Time::new(hours, minutes, seconds, 0).ok()?;
+        return Some(time.to_datetime(date));
     }
     None
 }
@@ -572,62 +578,44 @@ pub fn run(
 #[cfg(test)]
 pub mod tests {
     use super::{parse_created_at, resolve_relative_to_base_dir};
-    use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+    use jiff::civil::Date;
 
     #[test]
     fn test_parse_created_at() {
         // dd/mm/yyyy
         assert_eq!(
             parse_created_at("01/02/2026 12:00:00"),
-            Some(NaiveDateTime::new(
-                NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(),
-                NaiveTime::from_hms_opt(12, 0, 0).unwrap()
-            ))
+            Some(Date::new(2026, 2, 1).unwrap().at(12, 0, 0, 0))
         );
 
         // mm/dd/yyyy
         assert_eq!(
             parse_created_at("02/15/2026 14:30:00"),
-            Some(NaiveDateTime::new(
-                NaiveDate::from_ymd_opt(2026, 2, 15).unwrap(),
-                NaiveTime::from_hms_opt(14, 30, 0).unwrap()
-            ))
+            Some(Date::new(2026, 2, 15).unwrap().at(14, 30, 0, 0))
         );
 
         // CRM ISO/RFC 3339 timestamp
         assert_eq!(
             parse_created_at("2026-12-03T10:15:30Z"),
-            Some(NaiveDateTime::new(
-                NaiveDate::from_ymd_opt(2026, 12, 3).unwrap(),
-                NaiveTime::from_hms_opt(10, 15, 30).unwrap()
-            ))
+            Some(Date::new(2026, 12, 3).unwrap().at(10, 15, 30, 0))
         );
 
         // Excel float
         assert_eq!(
             parse_created_at("44562.5"), // Roughly sometime in 2022
-            Some(NaiveDateTime::new(
-                NaiveDate::from_ymd_opt(2022, 1, 1).unwrap(),
-                NaiveTime::from_hms_opt(12, 0, 0).unwrap()
-            ))
+            Some(Date::new(2022, 1, 1).unwrap().at(12, 0, 0, 0))
         );
 
         // DD MMM YY HH:MM AM/PM
         assert_eq!(
             parse_created_at("21 Feb 26 11:58 PM"),
-            Some(NaiveDateTime::new(
-                NaiveDate::from_ymd_opt(2026, 2, 21).unwrap(),
-                NaiveTime::from_hms_opt(23, 58, 0).unwrap()
-            ))
+            Some(Date::new(2026, 2, 21).unwrap().at(23, 58, 0, 0))
         );
 
         // DD MMM YYYY HH:MM AM/PM
         assert_eq!(
             parse_created_at("01 Jan 2026 12:00 AM"),
-            Some(NaiveDateTime::new(
-                NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
-                NaiveTime::from_hms_opt(0, 0, 0).unwrap()
-            ))
+            Some(Date::new(2026, 1, 1).unwrap().at(0, 0, 0, 0))
         );
 
         // Invalid
