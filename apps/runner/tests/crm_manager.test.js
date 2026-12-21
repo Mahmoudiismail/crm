@@ -27,7 +27,7 @@ function createManager() {
         "/api/wxcc/inventory": { success: true, data: { users: [{ id: "agent-1", email: "agent@example.com", contactCenterEnabled: true, siteName: "Cairo" }], sites: [], teams: [] } },
     };
     const context = {
-        window: { confirm: () => true },
+        window: { confirm: () => true, prompt: () => "master-menus" },
         fetch: async (url) => {
             calls.push(url);
             const parsedUrl = new URL(url, "http://runner.local");
@@ -755,4 +755,15 @@ test("CRM cache clear calls the backend and invalidates loaded lookup state", as
     assert.ok(calls.includes("/api/crm/users"), "active CRM tab reloads after clearing cache");
     assert.equal(manager.masterMenusLoaded, false);
     assert.equal(manager.callEventOptionsCache, null);
+});
+
+
+test("CRM Manager selected cache clear forwards only selected groups", async () => {
+    const { manager } = createManager();
+    let selectedGroups = null;
+    manager.clearCrmCache = async (groups) => { selectedGroups = groups; };
+
+    await manager.clearSelectedCrmCache();
+
+    assert.deepEqual(selectedGroups, ["master-menus"]);
 });

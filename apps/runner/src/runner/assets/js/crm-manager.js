@@ -925,7 +925,7 @@ window.crmManager = function () {
         async clearSelectedCrmCache() {
             const available = ["master-menus", "assignment-rules", "call-event-options"];
             const selection = window.prompt(
-                "Enter cache groups to clear, separated by commas:\\n" + available.join(", "),
+                "Enter cache groups to clear, separated by commas:\n" + available.join(", "),
                 available.join(", "),
             );
             if (selection === null) return;
