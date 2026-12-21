@@ -348,7 +348,9 @@ impl ApiClient {
             request_builder = request_builder.bearer_auth(access_token);
         }
 
+        let mut request_payload_for_log = None;
         if let Some(payload) = payload {
+            request_payload_for_log = Some(payload.clone());
             let safe_payload =
                 serde_json::to_string_pretty(&crate::yasweb::diagnostics::redact_json(&payload))
                     .unwrap_or_else(|_| "[REQUEST PAYLOAD COULD NOT BE FORMATTED]".to_string());
@@ -379,7 +381,6 @@ impl ApiClient {
         let request_started = Instant::now();
         let request_method = request.method().to_string();
         let request_endpoint = request.url().path().to_string();
-        let request_payload_for_log = serde_json::from_str::<Value>(&request_body).ok();
         let request_headers = serde_json::to_string(&redact_headers(request.headers()))
             .unwrap_or_else(|_| "{}".to_string());
         let request_body = request
