@@ -250,3 +250,66 @@ test("Tickets, Leads and Calls use V6-normalized table columns", async () => {
     assert.equal(manager.callRecords[0].callId, "C-1");
     assert.equal(manager.callRecords[0].queueStatus, "open");
 });
+
+
+test("CRM Manager defaults Calls to the first day of the current month", async () => {
+    const { manager } = createManager();
+    await manager.init();
+    const now = new Date();
+    const expected = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
+    assert.equal(manager.recordFilters.calls.from_date, expected);
+});
+
+test("Closed tickets remain available but are not selected by default", () => {
+    const { manager } = createManager();
+    const closed = manager.ticketStatusOptions.find((status) => status.label === "Closed");
+    assert.ok(closed, "Closed must remain an on-demand status option");
+    assert.ok(!manager.recordFilters.tickets.status_ids.includes(closed.id));
+});
+
+test("CRM user helpers read the nested user and agent-profile response", () => {
+    const { manager } = createManager();
+    manager.activeTab = "crm";
+    const row = {
+        user: {
+            id: "crm-user-1",
+            first_name: "Example",
+            last_name: "Agent",
+            email: "agent@example.invalid",
+        },
+        agent_profile: {
+            user: {
+                teams: [{ team: { name: "Operations" } }],
+                branch_mappings: [{ branch: { name: "Cairo" } }],
+            },
+        },
+    };
+    assert.equal(manager.userName(row), "Example Agent");
+    assert.equal(manager.userEmail(row), "agent@example.invalid");
+    assert.equal(manager.crmBranchTeam(row), "Cairo, Operations");
+});
+
+test("WxCC disabled state takes precedence over an open status and catalog IDs resolve", () => {
+    const { manager } = createManager();
+    manager.activeTab = "webex";
+    manager.wxccSites = [{ id: "site-1", name: "Cairo Site" }];
+    manager.wxccTeams = [{ id: "team-1", name: "Support Team" }];
+    const user = {
+        active: false,
+        status: "OPEN",
+        siteId: "site-1",
+        teamIds: ["team-1"],
+    };
+    assert.equal(manager.wxccAgentStatus(user), "Disabled");
+    assert.equal(manager.wxccSiteTeam(user), "Cairo Site / Support Team");
+});
+
+test("record-only filter controls are conditionally rendered and CRM Manager uses full width", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    assert.match(template, /<template x-if="mainTab==='tickets' \|\| mainTab==='leads' \|\| mainTab==='calls'">/);
+    assert.match(template, /layout_full_width\("CRM Manager", content\)/);
+    assert.match(template, /sticky right-0 whitespace-nowrap bg-white/);
+});
