@@ -1527,13 +1527,18 @@ pub(crate) async fn handle_api_crm_cache_clear(
         })
         .unwrap_or_default();
     let clear_all = requested.is_empty();
-    let lock_groups = if clear_all {
-        vec!["master-menus", "assignment-rules", "call-event-options"]
+    let mut lock_groups = if clear_all {
+        vec![
+            "master-menus".to_string(),
+            "assignment-rules".to_string(),
+            "call-event-options".to_string(),
+        ]
     } else {
-        requested.iter().map(String::as_str).collect()
+        requested.iter().cloned().collect::<Vec<_>>()
     };
+    lock_groups.sort();
     let mut group_guards = Vec::new();
-    for group in lock_groups {
+    for group in &lock_groups {
         let group_lock = crm_manager_cache_group_lock(group).await;
         group_guards.push(group_lock.lock_owned().await);
     }
