@@ -9,6 +9,37 @@ use tracing::{debug, info};
 
 use crate::crm::config::AppConfig;
 
+async fn log_crm_auth_exchange(
+    endpoint: &str,
+    started: std::time::Instant,
+    request_body: serde_json::Value,
+    status: Option<u16>,
+    response_body: Option<serde_json::Value>,
+    outcome: &str,
+    error: Option<String>,
+) {
+    let event = serde_json::json!({
+        "event": "http_exchange",
+        "method": "POST",
+        "endpoint": endpoint,
+        "status": status,
+        "duration_ms": started.elapsed().as_millis(),
+        "request_body": request_body,
+        "response_body": response_body,
+        "outcome": outcome,
+        "error": error
+    });
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("crm", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "CRM authentication diagnostics task failed"))
+    .and_then(|result| {
+        result
+            .map_err(|error| tracing::error!(%error, "CRM authentication diagnostics write failed"))
+    });
+}
+
 type HmacSha256 = Hmac<Sha256>;
 
 // ──────────────────────────────────────────────────────────────
@@ -226,6 +257,7 @@ async fn initiate_auth(
         serde_json::to_string_pretty(&masked_initiate_body)?
     );
 
+    let request_started = std::time::Instant::now();
     let resp = client
         .post(&initiate_url)
         .header("Content-Type", "application/x-amz-json-1.1")
@@ -240,6 +272,20 @@ async fn initiate_auth(
 
     let status = resp.status();
     let resp_text = resp.text().await?;
+    log_crm_auth_exchange(
+        &initiate_url,
+        request_started,
+        initiate_body.clone(),
+        Some(status.as_u16()),
+        serde_json::from_str::<serde_json::Value>(&resp_text).ok(),
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
     debug!("InitiateAuth response status: {}", status);
     debug!("InitiateAuth response size: {} bytes", resp_text.len());
 
@@ -318,6 +364,7 @@ async fn respond_to_auth_challenge(
         serde_json::to_string_pretty(&masked_challenge_body)?
     );
 
+    let request_started = std::time::Instant::now();
     let resp = client
         .post(&challenge_url)
         .header("Content-Type", "application/x-amz-json-1.1")
@@ -332,6 +379,20 @@ async fn respond_to_auth_challenge(
 
     let status = resp.status();
     let resp_text = resp.text().await?;
+    log_crm_auth_exchange(
+        &challenge_url,
+        request_started,
+        challenge_body.clone(),
+        Some(status.as_u16()),
+        serde_json::from_str::<serde_json::Value>(&resp_text).ok(),
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
     debug!("RespondToAuthChallenge response status: {}", status);
     debug!(
         "RespondToAuthChallenge response size: {} bytes",
@@ -405,6 +466,7 @@ async fn refresh_cognito_tokens(
         }
     });
 
+    let request_started = std::time::Instant::now();
     let response = client
         .post(&refresh_url)
         .header("Content-Type", "application/x-amz-json-1.1")
@@ -419,6 +481,20 @@ async fn refresh_cognito_tokens(
 
     let status = response.status();
     let response_text = response.text().await?;
+    log_crm_auth_exchange(
+        &refresh_url,
+        request_started,
+        body.clone(),
+        Some(status.as_u16()),
+        serde_json::from_str::<serde_json::Value>(&response_text).ok(),
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
     if !status.is_success() {
         let safe_message = serde_json::from_str::<serde_json::Value>(&response_text)
             .ok()

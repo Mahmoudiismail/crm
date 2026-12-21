@@ -163,3 +163,44 @@ The CRM Manager navigation restores the seven stable-v6 sections in their origin
 
 
 The **Users & Agents** main section contains two independent subtabs: **CRM Users & Agents** (CRM user inventory) and **WxCC Users & Agents** (WxCC inventory). These inventories are not merged by email or ID. Opening the CRM subtab requests only `/api/crm/users`; opening the WxCC subtab requests only `/api/wxcc/inventory`. Webex organization directory users are not silently mixed into the WxCC agent list. WxCC agent settings and Contact Center status actions operate on the WxCC inventory identities.
+
+## CRM Manager inventory and filter behavior
+
+- CRM Manager renders its content at full available width; wide tables retain horizontal scrolling and keep the Webex/WxCC Actions column visible while scrolling.
+- Record-only date, branch, status and local filters are instantiated only for Tickets, Leads and Calls. They are not rendered on Assignment Rules, Facebook Forms, Users or API Log tabs, avoiding Alpine expression evaluation against missing per-tab filter state.
+- Calls inventory defaults its start date to the first day of the current local month when CRM Manager initializes. The user can change the date range.
+- Ticket status defaults exclude Closed. Closed remains selectable when the user explicitly requests it.
+- CRM Users API rows are wrapper objects containing `user` and optional `agent_profile`; CRM Manager reads identity fields from the nested user and branch/team mappings from the associated agent-profile user.
+- The Webex Users view loads the SCIM organization directory and WxCC inventory independently, then enriches matching Webex identities with WxCC site/team and Contact Center assignment data by email. SCIM `active=false` takes precedence over an API status string such as `OPEN`, so a disabled identity is not displayed as active.
+- CRM user Create/Edit/Bulk Update are routed through the authenticated CRM process using the saved stable V6 contract: POST `/medi-crm/vault/v1/users`, PUT `/medi-crm/vault/v1/users/{id}`, and POST `/medi-crm/vault/v1/task/ticket/agent-profile/{id}`. Browser code calls Runner's local API only; it never receives CRM credentials. Bulk operations reuse the same endpoints per selected user and report per-user outcomes.
+
+## HTTP diagnostics and API Log
+
+- Runner writes sanitized HTTP exchange events to `logs/runner_api.log`; CRM writes source/API events to `logs/crm_api.log`; WxCC Handler writes to `logs/wxcc_handler_api.log`; YASWEB writes to `logs/yasweb_api.log`.
+- CRM Manager's API Log tab aggregates the Runner, CRM, WxCC Handler, and YASWEB API event files when those applications are registered.
+- Events include method, endpoint path (not signed query strings), HTTP status when available, elapsed time, outcome, request/response payloads where JSON parsing is safe, response byte counts, and error classification for transport failures.
+- Payloads are recursively redacted before persistence. Credentials, tokens, cookies, OAuth codes, passwords, email/phone/contact identifiers, user identity fields, patient identifiers, and signed/download URLs are not written in clear text.
+- JSON payloads are retained up to 8 MiB per request/response body. Larger payloads are marked as truncated with original size and a redacted preview. Non-JSON and binary response bodies are represented by size/outcome metadata; downloaded reports remain in their normal report output files and are not duplicated into logs.
+- Tasker and CRM Updater currently use local files/Outlook COM/PowerShell rather than a source HTTP client; their operational and fatal errors are written to their application logs. Application entry points log fatal errors before returning.
+
+## CRM user management
+
+- Create a CRM user with the Vault users endpoint and the stable V6 payload fields: first/last name, email, phone, country code, CRM access group, branch/team memberships, Cognito username/password when explicitly supplied, and optional nested agent-profile data.
+- Edit uses PUT on the selected user ID. Existing agent profiles are updated separately with POST on the agent-profile ID. IDs are validated by the CRM process before constructing source paths.
+- Bulk update iterates selected CRM user IDs and applies only the chosen changes. A failure for one user must not prevent the remaining selected users from being attempted; the UI reports updated and failed counts.
+- CRM user write actions must remain behind Runner and the CRM process's existing authenticated API client.
+
+## CRM Manager tab filter coverage
+
+The saved stable V6 filter model is the compatibility reference. The current UI restores the following filter dimensions without changing the server's record ordering:
+
+- Assignment Rules: free-text search, branch, category, type, subtype.
+- Facebook Forms: free-text search, branch, status, enabled/disabled.
+- Tickets: date range, branches, status, priority, team, agent, creator, assignment type, free-text search. Closed is available but not selected by default.
+- Leads: date range, branches, status, priority, team, agent, form, assignment type, free-text search.
+- Calls: date range, branches, call status, call type, event type, agent, contact/queue status, duration range, free-text search. The default start date is the first day of the current local month.
+- CRM Users: name/email search, user status, agent-profile presence/status, user type, CRM access group, branch, team, updated-date range.
+- Webex Users & Agents: name/email search, SCIM identity status, WxCC site, WxCC team.
+- API Log: free-text search, HTTP method, errors-only.
+
+Local record filters are applied after the complete paginated inventory has loaded; server-side date, branch and status filters continue to drive source pagination.

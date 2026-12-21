@@ -12,6 +12,41 @@ use tracing::{debug, error, info, trace};
 
 use crate::crm::config::AppConfig;
 
+// Keep source request/response fields explicit for diagnostic traceability.
+#[allow(clippy::too_many_arguments)]
+async fn log_crm_source_exchange(
+    method: &str,
+    endpoint: &str,
+    status: Option<u16>,
+    started: Instant,
+    request_body: Option<Value>,
+    response_body: Option<Value>,
+    response_bytes: Option<usize>,
+    outcome: &str,
+    error: Option<String>,
+) {
+    let event = serde_json::json!({
+        "event": "http_exchange",
+        "method": method,
+        "endpoint": endpoint,
+        "status": status,
+        "duration_ms": started.elapsed().as_millis(),
+        "request_body": request_body,
+        "response_body": response_body,
+        "response_bytes": response_bytes,
+        "outcome": outcome,
+        "error": error
+    });
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("crm", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "CRM source diagnostics task failed"))
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "CRM source diagnostics write failed"))
+    });
+}
+
 #[derive(Debug, Deserialize)]
 struct IncompleteReservationItem {
     id: String,
@@ -716,7 +751,7 @@ async fn fetch_users_report(
     let start_time = std::time::Instant::now();
 
     let mut current_token = token.to_string();
-    let mut resp = client
+    let mut resp = match client
         .get(&url)
         .header("account_id", params.account_id)
         .header("app-timezone-plus-minutes", params.tz)
@@ -727,7 +762,24 @@ async fn fetch_users_report(
         .header("accept", "*/*")
         .send()
         .await
-        .with_context(|| format!("HTTP request to {} failed", endpoint))?;
+    {
+        Ok(response) => response,
+        Err(error) => {
+            log_crm_source_exchange(
+                "GET",
+                endpoint,
+                None,
+                start_time,
+                None,
+                None,
+                None,
+                "transport_error",
+                Some(error.to_string()),
+            )
+            .await;
+            return Err(error).with_context(|| format!("HTTP request to {} failed", endpoint));
+        }
+    };
 
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
         if let Some(ctx) = context_opt.as_ref() {
@@ -735,7 +787,7 @@ async fn fetch_users_report(
                 .get_valid_token_or_refresh(client, &current_token)
                 .await?;
             current_token = new_token;
-            resp = client
+            resp = match client
                 .get(&url)
                 .header("account_id", params.account_id)
                 .header("app-timezone-plus-minutes", params.tz)
@@ -746,7 +798,25 @@ async fn fetch_users_report(
                 .header("accept", "*/*")
                 .send()
                 .await
-                .with_context(|| format!("Retry HTTP request to {} failed", endpoint))?;
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    log_crm_source_exchange(
+                        "GET",
+                        endpoint,
+                        None,
+                        start_time,
+                        None,
+                        None,
+                        None,
+                        "transport_error_after_auth_retry",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error)
+                        .with_context(|| format!("Retry HTTP request to {} failed", endpoint));
+                }
+            };
         }
     }
     let status = resp.status();
@@ -754,6 +824,22 @@ async fn fetch_users_report(
         .text()
         .await
         .with_context(|| format!("Failed to read response body from {}", endpoint))?;
+    log_crm_source_exchange(
+        "GET",
+        endpoint,
+        Some(status.as_u16()),
+        start_time,
+        None,
+        Some(Value::String(body.clone())),
+        Some(body.len()),
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
 
     if !status.is_success() {
         anyhow::bail!("{} returned HTTP {}", endpoint, status);
@@ -842,6 +928,7 @@ async fn fetch_and_update_incomplete_reservations(
             format_redacted_headers(&headers)
         );
 
+        let request_started = Instant::now();
         let mut current_token = token.to_string();
         let mut res = client.get(&url).headers(headers.clone()).send().await?;
 
@@ -860,12 +947,28 @@ async fn fetch_and_update_incomplete_reservations(
             }
         }
 
-        if !res.status().is_success() {
-            let status = res.status();
+        let status = res.status();
+        let text: String = res.text().await?;
+        let response_payload = serde_json::from_str::<Value>(&text).ok();
+        log_crm_source_exchange(
+            "GET",
+            &url,
+            Some(status.as_u16()),
+            request_started,
+            None,
+            response_payload,
+            Some(text.len()),
+            if status.is_success() {
+                "success"
+            } else {
+                "http_error"
+            },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        )
+        .await;
+        if !status.is_success() {
             anyhow::bail!("GET {} failed with status {}", url, status);
         }
-
-        let text: String = res.text().await?;
         let parsed: IncompleteReservationResponse =
             serde_json::from_str(&text).with_context(|| {
                 format!(
@@ -935,6 +1038,7 @@ async fn fetch_and_update_incomplete_reservations(
         ticket_count
     );
 
+    let patch_started = Instant::now();
     let mut res = client
         .patch(&patch_url)
         .headers(headers.clone())
@@ -954,24 +1058,39 @@ async fn fetch_and_update_incomplete_reservations(
             res = client
                 .patch(&patch_url)
                 .headers(retry_headers)
-                .body(payload_str)
+                .body(payload_str.clone())
                 .send()
                 .await?;
         }
     }
 
-    if !res.status().is_success() {
-        let status = res.status();
-        anyhow::bail!("PATCH {} failed with status {}", patch_endpoint, status);
-    }
-
+    let patch_status = res.status();
     let text = res.text().await?;
-    let parsed: Value = serde_json::from_str(&text).with_context(|| {
-        format!(
-            "Failed to parse bulk-update response from {}",
-            patch_endpoint
-        )
-    })?;
+    let response_payload = serde_json::from_str::<Value>(&text).ok();
+    log_crm_source_exchange(
+        "PATCH",
+        patch_endpoint,
+        Some(patch_status.as_u16()),
+        patch_started,
+        serde_json::from_str::<Value>(&payload_str).ok(),
+        response_payload.clone(),
+        Some(text.len()),
+        if patch_status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!patch_status.is_success()).then(|| format!("HTTP {}", patch_status)),
+    )
+    .await;
+    if !patch_status.is_success() {
+        anyhow::bail!(
+            "PATCH {} failed with status {}",
+            patch_endpoint,
+            patch_status
+        );
+    }
+    let parsed: Value = response_payload.context("Bulk-update response was not valid JSON")?;
 
     Ok(parsed)
 }
@@ -1320,7 +1439,7 @@ async fn fetch_single(
 
     let request_started = Instant::now();
     let mut current_token = token.to_string();
-    let mut resp = client
+    let mut resp = match client
         .get(&url)
         .query(&query)
         .header("account_id", params.account_id)
@@ -1332,7 +1451,24 @@ async fn fetch_single(
         .header("accept", "*/*")
         .send()
         .await
-        .with_context(|| format!("HTTP request to {} failed", endpoint))?;
+    {
+        Ok(response) => response,
+        Err(error) => {
+            log_crm_source_exchange(
+                "GET",
+                endpoint,
+                None,
+                request_started,
+                Some(serde_json::json!({"query": query})),
+                None,
+                None,
+                "transport_error",
+                Some(error.to_string()),
+            )
+            .await;
+            return Err(error).with_context(|| format!("HTTP request to {} failed", endpoint));
+        }
+    };
 
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
         if let Some(ctx) = context_opt.as_ref() {
@@ -1340,7 +1476,7 @@ async fn fetch_single(
                 .get_valid_token_or_refresh(client, &current_token)
                 .await?;
             current_token = new_token;
-            resp = client
+            resp = match client
                 .get(&url)
                 .query(&query)
                 .header("account_id", params.account_id)
@@ -1352,7 +1488,25 @@ async fn fetch_single(
                 .header("accept", "*/*")
                 .send()
                 .await
-                .with_context(|| format!("Retry HTTP request to {} failed", endpoint))?;
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    log_crm_source_exchange(
+                        "GET",
+                        endpoint,
+                        None,
+                        request_started,
+                        Some(serde_json::json!({"query": query})),
+                        None,
+                        None,
+                        "transport_error_after_auth_retry",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error)
+                        .with_context(|| format!("Retry HTTP request to {} failed", endpoint));
+                }
+            };
         }
     }
     let status = resp.status();
@@ -1361,6 +1515,23 @@ async fn fetch_single(
         .text()
         .await
         .with_context(|| format!("Failed to read response body from {}", endpoint))?;
+    let response_payload = serde_json::from_str::<Value>(&body).ok();
+    log_crm_source_exchange(
+        "GET",
+        endpoint,
+        Some(status.as_u16()),
+        request_started,
+        Some(serde_json::json!({"query": query})),
+        response_payload,
+        Some(body.len()),
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
 
     debug!(
         "Response from {} [{} to {}] — status: {}, elapsed_ms: {}, headers: {}, body_bytes: {}",

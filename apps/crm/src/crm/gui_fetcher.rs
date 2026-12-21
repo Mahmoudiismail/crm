@@ -57,6 +57,42 @@ async fn write_crm_api_log(
 
 const TICKET_PAGE_SIZE: usize = 1000;
 const LEAD_PAGE_SIZE: usize = 1000;
+// Keep request and response payloads explicit in the shared CRM API log event.
+#[allow(clippy::too_many_arguments)]
+async fn write_crm_api_payload_log(
+    method: &str,
+    url: &str,
+    status: Option<u16>,
+    duration_ms: u128,
+    request_body: Option<Value>,
+    response_body: Option<Value>,
+    outcome: &str,
+    error: Option<String>,
+) {
+    let endpoint = reqwest::Url::parse(url)
+        .map(|parsed| parsed.path().to_string())
+        .unwrap_or_else(|_| "/".to_string());
+    let event = serde_json::json!({
+        "event": "http_exchange",
+        "method": method,
+        "endpoint": endpoint,
+        "status": status,
+        "duration_ms": duration_ms,
+        "outcome": outcome,
+        "request_body": request_body,
+        "response_body": response_body,
+        "error": error
+    });
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("crm", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "CRM API diagnostics task failed"))
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "CRM API diagnostics write failed"))
+    });
+}
+
 const USER_PAGE_SIZE: usize = 500;
 const MAX_PAGES: usize = 10_000;
 const FOLLOW_UP_STATUS_ID: &str = "f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0";
@@ -242,6 +278,91 @@ pub async fn list_crm_users(
     Ok(merge_users_and_profiles(users, profiles))
 }
 
+/// Create a CRM user using the documented Vault users endpoint.
+pub async fn create_crm_user(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    payload: &Value,
+) -> Result<Value> {
+    let object = payload
+        .as_object()
+        .context("CRM user create payload must be an object")?;
+    for field in ["first_name", "last_name", "email", "phone"] {
+        anyhow::ensure!(
+            object
+                .get(field)
+                .and_then(Value::as_str)
+                .is_some_and(|value| !value.trim().is_empty()),
+            "CRM user create requires a non-empty {field}"
+        );
+    }
+    anyhow::ensure!(
+        object
+            .get("crm_access_group_id")
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.trim().is_empty()),
+        "CRM user create requires a CRM access group"
+    );
+    let context = GuiFetchContext { config };
+    send_gui_json(
+        client,
+        &context,
+        "/medi-crm/vault/v1/users",
+        reqwest::Method::POST,
+        Some(payload),
+        false,
+    )
+    .await
+}
+
+/// Update an existing CRM user. The API accepts partial updates (for example, active status).
+pub async fn update_crm_user(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    id: &str,
+    payload: &Value,
+) -> Result<Value> {
+    validate_crm_api_id(id)?;
+    anyhow::ensure!(
+        payload.is_object(),
+        "CRM user update payload must be an object"
+    );
+    let context = GuiFetchContext { config };
+    send_gui_json(
+        client,
+        &context,
+        &format!("/medi-crm/vault/v1/users/{id}"),
+        reqwest::Method::PUT,
+        Some(payload),
+        false,
+    )
+    .await
+}
+
+/// Create or update a CRM agent profile using the Vault agent-profile endpoint.
+pub async fn update_crm_agent_profile(
+    config: Arc<Mutex<AppConfig>>,
+    client: &reqwest::Client,
+    id: &str,
+    payload: &Value,
+) -> Result<Value> {
+    validate_crm_api_id(id)?;
+    anyhow::ensure!(
+        payload.is_object(),
+        "CRM agent profile payload must be an object"
+    );
+    let context = GuiFetchContext { config };
+    send_gui_json(
+        client,
+        &context,
+        &format!("/medi-crm/vault/v1/task/ticket/agent-profile/{id}"),
+        reqwest::Method::POST,
+        Some(payload),
+        false,
+    )
+    .await
+}
+
 pub async fn load_status_options(
     config: Arc<Mutex<AppConfig>>,
     client: &reqwest::Client,
@@ -272,6 +393,7 @@ async fn load_branch_options_with_context(
         )
     };
     let url = format!("{}/branches", base_url.trim_end_matches('/'));
+    let request_started = Instant::now();
     let mut token = context.token().await;
     let mut response = send_get(
         client,
@@ -303,6 +425,22 @@ async fn load_branch_options_with_context(
         .text()
         .await
         .context("Failed to read CRM branches response")?;
+    let response_payload = serde_json::from_str::<Value>(&body).ok();
+    write_crm_api_payload_log(
+        "GET",
+        &url,
+        Some(status.as_u16()),
+        request_started.elapsed().as_millis(),
+        None,
+        response_payload.clone(),
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
     if !status.is_success() {
         anyhow::bail!("CRM branches endpoint returned HTTP {}", status);
     }
@@ -406,6 +544,7 @@ async fn load_status_options_with_context(
         )
     };
     let url = format!("{}/master/task-drop-down", base_url.trim_end_matches('/'));
+    let request_started = Instant::now();
     let mut token = context.token().await;
     let mut response = send_get(
         client,
@@ -437,6 +576,22 @@ async fn load_status_options_with_context(
         .text()
         .await
         .context("Failed to read CRM task dropdown response")?;
+    let response_payload = serde_json::from_str::<Value>(&body).ok();
+    write_crm_api_payload_log(
+        "GET",
+        &url,
+        Some(status.as_u16()),
+        request_started.elapsed().as_millis(),
+        None,
+        response_payload.clone(),
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
     if !status.is_success() {
         anyhow::bail!("CRM task dropdown returned HTTP {}", status);
     }
@@ -735,18 +890,62 @@ async fn send_gui_json(
             request = request.json(body);
         }
         let started = Instant::now();
-        let response = request.send().await.context("CRM GUI API request failed")?;
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(error) => {
+                write_crm_api_payload_log(
+                    method.as_str(),
+                    &url,
+                    None,
+                    started.elapsed().as_millis(),
+                    payload.cloned(),
+                    None,
+                    "transport_error",
+                    Some(error.to_string()),
+                )
+                .await;
+                return Err(error).context("CRM GUI API request failed");
+            }
+        };
         if response.status() == reqwest::StatusCode::UNAUTHORIZED && attempt == 0 {
             token = context.refresh_token(client, &token).await?;
             continue;
         }
         let status = response.status();
-        let body = response
-            .text()
-            .await
-            .context("Failed to read CRM GUI API response")?;
-        let parsed =
-            serde_json::from_str::<Value>(&body).context("CRM GUI API returned invalid JSON")?;
+        let body = match response.text().await {
+            Ok(body) => body,
+            Err(error) => {
+                write_crm_api_payload_log(
+                    method.as_str(),
+                    &url,
+                    Some(status.as_u16()),
+                    started.elapsed().as_millis(),
+                    payload.cloned(),
+                    None,
+                    "response_read_error",
+                    Some(error.to_string()),
+                )
+                .await;
+                return Err(error).context("Failed to read CRM GUI API response");
+            }
+        };
+        let response_payload = serde_json::from_str::<Value>(&body).ok();
+        write_crm_api_payload_log(
+            method.as_str(),
+            &url,
+            Some(status.as_u16()),
+            started.elapsed().as_millis(),
+            payload.cloned(),
+            response_payload.clone(),
+            if status.is_success() {
+                "success"
+            } else {
+                "http_error"
+            },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        )
+        .await;
+        let parsed = response_payload.context("CRM GUI API returned invalid JSON")?;
         write_crm_api_log(
             method.as_str(),
             &url,
@@ -1476,9 +1675,26 @@ async fn fetch_all_pages(
         }
 
         let status = response.status();
+        let request_started = Instant::now();
         let body = response.text().await.with_context(|| {
             format!("Failed to read {} response at offset {}", endpoint, offset)
         })?;
+        let response_payload = serde_json::from_str::<Value>(&body).ok();
+        write_crm_api_payload_log(
+            "GET",
+            &url,
+            Some(status.as_u16()),
+            request_started.elapsed().as_millis(),
+            Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
+            response_payload.clone(),
+            if status.is_success() {
+                "success"
+            } else {
+                "http_error"
+            },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        )
+        .await;
         debug!(
             "GUI API {} offset={} limit={} status={} response_bytes={}",
             endpoint,
@@ -1562,7 +1778,7 @@ async fn send_get(
     token: &str,
 ) -> Result<reqwest::Response> {
     let started = Instant::now();
-    let response = client
+    let response = match client
         .get(url)
         .query(query)
         .header("account_id", account_id)
@@ -1574,7 +1790,23 @@ async fn send_get(
         .header("accept", "*/*")
         .send()
         .await
-        .context("GUI API HTTP request failed")?;
+    {
+        Ok(response) => response,
+        Err(error) => {
+            write_crm_api_payload_log(
+                "GET",
+                url,
+                None,
+                started.elapsed().as_millis(),
+                Some(serde_json::json!({"query": query})),
+                None,
+                "transport_error",
+                Some(error.to_string()),
+            )
+            .await;
+            return Err(error).context("GUI API HTTP request failed");
+        }
+    };
     write_crm_api_log(
         "GET",
         url,

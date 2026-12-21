@@ -1096,6 +1096,17 @@ pub(crate) async fn handle_apps_delete(
     }
 }
 
+fn is_yasweb_backend_app(app: &RegisteredApp) -> bool {
+    let executable_name = std::path::Path::new(&app.executable_path)
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or_default();
+    app.id.eq_ignore_ascii_case("yasweb")
+        || app.name.to_ascii_lowercase().contains("yasweb")
+        || executable_name.eq_ignore_ascii_case("yasweb")
+        || executable_name.eq_ignore_ascii_case("yasweb.exe")
+}
+
 fn is_crm_backend_app(app: &RegisteredApp) -> bool {
     let executable_name = std::path::Path::new(&app.executable_path)
         .file_name()
@@ -1261,6 +1272,7 @@ pub(crate) async fn handle_api_crm_logs(
     let mut paths = Vec::new();
     if let Ok(directory) = crm_tool::utils::executable_dir() {
         paths.push(("runner", directory.join("logs").join("crm_manager.log")));
+        paths.push(("runner", directory.join("logs").join("runner_api.log")));
     }
     if let Ok(config) = load_runner_config(handle).await {
         if let Some(app) = config
@@ -1274,6 +1286,31 @@ pub(crate) async fn handle_api_crm_logs(
                 paths.push(("crm", directory.join("logs").join("crm_api.log")));
             }
         }
+        if let Some(app) = config
+            .registered_apps
+            .iter()
+            .find(|app| is_wxcc_backend_app(app))
+        {
+            let executable =
+                crate::runner::engine::validation::resolve_executable(&app.executable_path);
+            if let Some(directory) = executable.parent() {
+                paths.push((
+                    "wxcc_handler",
+                    directory.join("logs").join("wxcc_handler_api.log"),
+                ));
+            }
+        }
+        if let Some(app) = config
+            .registered_apps
+            .iter()
+            .find(|app| is_yasweb_backend_app(app))
+        {
+            let executable =
+                crate::runner::engine::validation::resolve_executable(&app.executable_path);
+            if let Some(directory) = executable.parent() {
+                paths.push(("yasweb", directory.join("logs").join("yasweb_api.log")));
+            }
+        }
     }
     let mut events = Vec::new();
     for (source, path) in paths {
@@ -1285,8 +1322,6 @@ pub(crate) async fn handle_api_crm_logs(
                 continue;
             };
             if let Some(object) = event.as_object_mut() {
-                object.remove("request_body");
-                object.remove("response_body");
                 object.insert(
                     "source".to_string(),
                     serde_json::Value::String(source.to_string()),

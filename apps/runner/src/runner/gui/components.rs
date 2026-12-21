@@ -3,6 +3,14 @@ use super::icons::*;
 
 /// Base page layout wrapper. Supports the Sidebar + Top Nav + Main Content layout.
 pub(crate) fn layout(title: &str, main_content: &str) -> String {
+    layout_with_container_class(title, main_content, "mx-auto max-w-7xl")
+}
+
+pub(crate) fn layout_full_width(title: &str, main_content: &str) -> String {
+    layout_with_container_class(title, main_content, "w-full max-w-none")
+}
+
+fn layout_with_container_class(title: &str, main_content: &str, container_class: &str) -> String {
     format!(
         r#"<!DOCTYPE html>
 <html lang="en" class="h-full bg-gray-50">
@@ -26,7 +34,7 @@ pub(crate) fn layout(title: &str, main_content: &str) -> String {
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden md:pl-64">
         {top_nav}
         <main class="flex-1 overflow-y-auto p-4 md:p-8">
-            <div class="mx-auto max-w-7xl">
+            <div class="{container_class}">
                 {main_content}
             </div>
         </main>
@@ -45,6 +53,7 @@ pub(crate) fn layout(title: &str, main_content: &str) -> String {
         sidebar = sidebar(),
         top_nav = top_nav(),
         main_content = main_content,
+        container_class = container_class,
         v = env!("BUILD_TIME"),
     )
 }

@@ -1291,7 +1291,7 @@ mod run_all_button_tests {
 
 pub(crate) fn render_crm_manager_page() -> String {
     let content = r#"
-<section x-data="crmManager()" class="space-y-6">
+<section x-data="crmManager()" class="w-full min-w-0 space-y-6">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <h2 class="text-2xl font-bold text-gray-900">CRM Manager</h2>
@@ -1323,7 +1323,13 @@ pub(crate) fn render_crm_manager_page() -> String {
   </div>
 
   <section x-show="mainTab==='rules'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
-    <div class="flex items-center justify-between gap-3"><div><h3 class="text-lg font-semibold text-gray-900">Assignment Rules</h3><p class="mt-1 text-sm text-gray-500">V6 assignment-rule-groups API with paginated inventory and route details.</p></div><button type="button" @click="loadTab('rules', true)" class="rounded bg-slate-100 px-3 py-2 text-sm">Refresh</button></div>
+    <div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="text-lg font-semibold text-gray-900">Assignment Rules</h3><p class="mt-1 text-sm text-gray-500">V6 assignment-rule-groups API with paginated inventory and route details.</p></div><div class="flex gap-2"><input type="search" x-model="ruleSearch" placeholder="Filter rules" class="w-56 rounded border border-gray-300 px-3 py-2 text-sm"><button type="button" @click="loadTab('rules', true)" class="rounded bg-slate-100 px-3 py-2 text-sm">Refresh</button></div></div>
+    <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <label class="text-xs text-gray-600">Branch<select multiple x-model="ruleFilters.branchIds" class="mt-1 min-h-20 w-full rounded border px-2 py-2"><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></label>
+      <label class="text-xs text-gray-600">Category<select x-model="ruleFilters.categoryId" class="mt-1 w-full rounded border px-2 py-2"><option value="">All categories</option><template x-for="item in masterMenus.categories" :key="item.id"><option :value="item.id" x-text="item.name"></option></template></select></label>
+      <label class="text-xs text-gray-600">Type<select x-model="ruleFilters.typeId" class="mt-1 w-full rounded border px-2 py-2"><option value="">All types</option><template x-for="item in masterMenus.types" :key="item.id"><option :value="item.id" x-text="item.name"></option></template></select></label>
+      <label class="text-xs text-gray-600">Subtype<select x-model="ruleFilters.subtypeId" class="mt-1 w-full rounded border px-2 py-2"><option value="">All subtypes</option><template x-for="item in masterMenus.subtypes" :key="item.id"><option :value="item.id" x-text="item.name"></option></template></select></label>
+    </div>
     <div x-show="error" x-text="error" class="mt-3 text-sm text-red-700"></div>
     <div class="mt-4 rounded-md border border-gray-200 p-4">
       <h4 class="text-sm font-semibold text-gray-800">Create Assignment Rule</h4>
@@ -1341,7 +1347,7 @@ pub(crate) fn render_crm_manager_page() -> String {
       </div></template></div>
       <div class="mt-3 flex gap-2"><button type="button" @click="addRuleRoute()" class="rounded bg-slate-100 px-3 py-2 text-xs">Add route</button><button type="button" @click="createAssignmentRule()" class="rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Create rule</button></div>
     </div>
-    <div class="mt-4 overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 text-xs"><thead><tr class="text-left text-gray-500"><th class="p-2">Order</th><th class="p-2">Branch</th><th class="p-2">Category</th><th class="p-2">Type</th><th class="p-2">Sub Type</th><th class="p-2">Routes</th><th class="p-2"></th></tr></thead><tbody><template x-for="rule in assignmentRules" :key="rule.id"><tr class="border-t"><td class="p-2" x-text="rule.group_order"></td><td class="p-2" x-text="rule.branch"></td><td class="p-2" x-text="rule.category?.name || rule.category"></td><td class="p-2" x-text="rule.type?.name || rule.type"></td><td class="p-2" x-text="rule.subtype?.name || rule.subtype"></td><td class="p-2" x-text="rule.route_count"></td><td class="p-2"><button type="button" @click="openRuleDetails(rule)" class="text-emerald-700 underline">Routes</button></td></tr></template></tbody></table></div>
+    <div class="mt-4 overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 text-xs"><thead><tr class="text-left text-gray-500"><th class="p-2">Order</th><th class="p-2">Branch</th><th class="p-2">Category</th><th class="p-2">Type</th><th class="p-2">Sub Type</th><th class="p-2">Routes</th><th class="p-2"></th></tr></thead><tbody><template x-for="rule in visibleAssignmentRules" :key="rule.id"><tr class="border-t"><td class="p-2" x-text="rule.group_order"></td><td class="p-2" x-text="rule.branch"></td><td class="p-2" x-text="rule.category?.name || rule.category"></td><td class="p-2" x-text="rule.type?.name || rule.type"></td><td class="p-2" x-text="rule.subtype?.name || rule.subtype"></td><td class="p-2" x-text="rule.route_count"></td><td class="p-2"><button type="button" @click="openRuleDetails(rule)" class="text-emerald-700 underline">Routes</button></td></tr></template></tbody></table></div>
     <div x-show="ruleDetail" class="mt-4 rounded-md border border-gray-200 p-3">
       <h4 class="text-sm font-semibold">Assignment Rule Routes</h4>
       <textarea x-model="ruleRoutesJson" rows="8" class="mt-2 w-full rounded border border-gray-300 p-2 font-mono text-xs"></textarea>
@@ -1349,11 +1355,17 @@ pub(crate) fn render_crm_manager_page() -> String {
     </div>
   </section>
   <section x-show="mainTab==='forms'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
-    <div class="flex items-center justify-between gap-3"><div><h3 class="text-lg font-semibold text-gray-900">Facebook Forms</h3><p class="mt-1 text-sm text-gray-500">V6 profile-page/forms endpoint with enable/disable and branch PATCH operations.</p></div><button type="button" @click="loadTab('forms', true)" class="rounded bg-slate-100 px-3 py-2 text-sm">Refresh</button></div>
+    <div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="text-lg font-semibold text-gray-900">Facebook Forms</h3><p class="mt-1 text-sm text-gray-500">V6 profile-page/forms endpoint with enable/disable and branch PATCH operations.</p></div><div class="flex gap-2"><input type="search" x-model="formSearch" placeholder="Filter forms" class="w-56 rounded border border-gray-300 px-3 py-2 text-sm"><button type="button" @click="loadTab('forms', true)" class="rounded bg-slate-100 px-3 py-2 text-sm">Refresh</button></div></div>
+    <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <label class="text-xs text-gray-600">Branch<select x-model="formFilters.branchId" class="mt-1 w-full rounded border px-2 py-2"><option value="">All branches</option><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></label>
+      <label class="text-xs text-gray-600">Status<select x-model="formFilters.status" class="mt-1 w-full rounded border px-2 py-2"><option value="">All statuses</option><option value="active">Active</option><option value="archived">Archived</option></select></label>
+      <label class="text-xs text-gray-600">Enabled<select x-model="formFilters.enabled" class="mt-1 w-full rounded border px-2 py-2"><option value="">All</option><option value="true">Enabled</option><option value="false">Disabled</option></select></label>
+    </div>
     <div x-show="error" x-text="error" class="mt-3 text-sm text-red-700"></div>
-    <div class="mt-4 overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 text-xs"><thead><tr class="text-left text-gray-500"><th class="p-2">Form</th><th class="p-2">Form ID</th><th class="p-2">Status</th><th class="p-2">Enabled</th><th class="p-2">Leads</th><th class="p-2">Branch ID</th><th class="p-2">Actions</th></tr></thead><tbody><template x-for="form in facebookForms" :key="form.form_id"><tr class="border-t"><td class="p-2" x-text="form.form_name"></td><td class="p-2" x-text="form.form_id"></td><td class="p-2" x-text="form.status"></td><td class="p-2" x-text="form.is_enabled ? 'Yes' : 'No'"></td><td class="p-2" x-text="form.total_leads"></td><td class="p-2"><select x-model="form._branchDraft" class="w-40 rounded border px-2 py-1"><option value="">No branch</option><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></td><td class="p-2"><button type="button" @click="toggleFacebookForm(form)" class="mr-2 text-emerald-700 underline" x-text="form.is_enabled ? 'Disable' : 'Enable'"></button><button type="button" @click="saveFacebookFormBranch(form)" class="text-emerald-700 underline">Save branch</button></td></tr></template></tbody></table></div>
+    <div class="mt-4 overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 text-xs"><thead><tr class="text-left text-gray-500"><th class="p-2">Form</th><th class="p-2">Form ID</th><th class="p-2">Status</th><th class="p-2">Enabled</th><th class="p-2">Leads</th><th class="p-2">Branch ID</th><th class="p-2">Actions</th></tr></thead><tbody><template x-for="form in visibleFacebookForms" :key="form.form_id"><tr class="border-t"><td class="p-2" x-text="form.form_name"></td><td class="p-2" x-text="form.form_id"></td><td class="p-2" x-text="form.status"></td><td class="p-2" x-text="form.is_enabled ? 'Yes' : 'No'"></td><td class="p-2" x-text="form.total_leads"></td><td class="p-2"><select x-model="form._branchDraft" class="w-40 rounded border px-2 py-1"><option value="">No branch</option><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></td><td class="p-2"><button type="button" @click="toggleFacebookForm(form)" class="mr-2 text-emerald-700 underline" x-text="form.is_enabled ? 'Disable' : 'Enable'"></button><button type="button" @click="saveFacebookFormBranch(form)" class="text-emerald-700 underline">Save branch</button></td></tr></template></tbody></table></div>
   </section>
-  <section x-show="mainTab==='tickets' || mainTab==='leads' || mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
+  <template x-if="mainTab==='tickets' || mainTab==='leads' || mainTab==='calls'">
+  <section x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div><h3 class="text-lg font-semibold text-gray-900" x-text="mainTab==='tickets' ? 'Tickets' : (mainTab==='leads' ? 'Leads' : 'Calls')"></h3><p class="mt-1 text-sm text-gray-500">Complete V6-style inventory: status-based internal pagination with date and branch filters.</p></div>
       <div class="flex items-center gap-3"><span class="text-xs text-gray-500" x-text="visibleRecords.length + ' records'"></span><input type="search" x-model="recordFilter" placeholder="Filter loaded records" class="w-56 rounded-md border border-gray-300 px-3 py-2 text-sm"></div>
@@ -1373,6 +1385,11 @@ pub(crate) fn render_crm_manager_page() -> String {
       <label x-show="mainTab==='leads'" class="text-xs text-gray-600">Form<select x-model="localFilters.leads.formName" class="mt-1 block w-full rounded border px-2 py-2 text-xs"><option value="">All forms</option><template x-for="value in recordFilterOptions('formName')" :key="value"><option :value="value" x-text="value"></option></template></select></label>
       <label x-show="mainTab==='calls'" class="text-xs text-gray-600">Call type<select x-model="localFilters.calls.callType" class="mt-1 block w-full rounded border px-2 py-2 text-xs"><option value="">All call types</option><template x-for="value in recordFilterOptions('callType')" :key="value"><option :value="value" x-text="value"></option></template></select></label>
       <label x-show="mainTab==='calls'" class="text-xs text-gray-600">Event type<select x-model="localFilters.calls.eventType" class="mt-1 block w-full rounded border px-2 py-2 text-xs"><option value="">All event types</option><template x-for="value in recordFilterOptions('eventType')" :key="value"><option :value="value" x-text="value"></option></template></select></label>
+      <label x-show="mainTab==='tickets'" class="text-xs text-gray-600">Created by<select x-model="localFilters.tickets.createdByName" class="mt-1 block w-full rounded border px-2 py-2 text-xs"><option value="">All creators</option><template x-for="value in recordFilterOptions('createdByName')" :key="value"><option :value="value" x-text="value"></option></template></select></label>
+      <label x-show="mainTab==='tickets' || mainTab==='leads'" class="text-xs text-gray-600">Assignment type<select x-model="localFilters[mainTab].assignmentType" class="mt-1 block w-full rounded border px-2 py-2 text-xs"><option value="">All assignment types</option><template x-for="value in recordFilterOptions('assignmentType')" :key="value"><option :value="value" x-text="value"></option></template></select></label>
+      <label x-show="mainTab==='calls'" class="text-xs text-gray-600">Contact / queue status<select x-model="localFilters.calls.contactStatus" class="mt-1 block w-full rounded border px-2 py-2 text-xs"><option value="">All contact statuses</option><template x-for="value in recordFilterOptions('contactStatus')" :key="value"><option :value="value" x-text="value"></option></template></select></label>
+      <label x-show="mainTab==='calls'" class="text-xs text-gray-600">Minimum duration (seconds)<input type="number" min="0" x-model="localFilters.calls.minDuration" class="mt-1 block w-full rounded border px-2 py-2 text-xs"></label>
+      <label x-show="mainTab==='calls'" class="text-xs text-gray-600">Maximum duration (seconds)<input type="number" min="0" x-model="localFilters.calls.maxDuration" class="mt-1 block w-full rounded border px-2 py-2 text-xs"></label>
     </div>
     <div x-show="recordLoading[mainTab]" class="mt-4 text-sm text-gray-500">Loading CRM records…</div>
     <div x-show="error" x-text="error" role="alert" class="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
@@ -1384,6 +1401,7 @@ pub(crate) fn render_crm_manager_page() -> String {
     </div>
     <div x-show="!recordLoading[mainTab] && visibleRecords.length===0" class="mt-4 rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">No records returned. Check CRM.exe registration, GUI mode, authentication, and configured date range.</div>
   </section>
+  </template>
   <section x-show="mainTab==='calls'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div><h3 class="text-lg font-semibold text-gray-900">Calls</h3><p class="mt-1 text-sm text-gray-500">Live call-log inventory follows V6 status × branch pagination. CSV export remains available below.</p></div>
@@ -1399,8 +1417,8 @@ pub(crate) fn render_crm_manager_page() -> String {
   <section x-show="mainTab==='apilog'" x-cloak class="rounded-lg border border-gray-200 bg-white p-5">
     <h3 class="text-lg font-semibold text-gray-900">API Log</h3>
     <p class="mt-1 text-sm text-gray-500">Request and response diagnostics for CRM Manager, CRM, Webex, and WxCC.</p>
-    <div class="mt-4 flex items-center justify-between"><p class="text-sm text-gray-500">Recent Runner and CRM transport events. Personal request/response bodies are intentionally omitted.</p><button type="button" @click="loadTab('apilog', true)" class="rounded bg-slate-100 px-3 py-2 text-sm">Refresh</button></div>
-    <pre class="mt-3 max-h-96 overflow-auto rounded bg-gray-950 p-3 text-xs text-gray-100" x-text="apiLogText || 'No API events captured in this session.'"></pre>
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-2"><p class="text-sm text-gray-500">Recent Runner and application HTTP exchanges. Sensitive fields are redacted in diagnostic files.</p><div class="flex flex-wrap items-center gap-2"><input type="search" x-model="apiLogFilter" placeholder="Filter API log" class="w-48 rounded border border-gray-300 px-3 py-2 text-sm"><select x-model="apiLogMethodFilter" class="rounded border border-gray-300 px-3 py-2 text-sm"><option value="">All methods</option><option value="GET">GET</option><option value="POST">POST</option><option value="PUT">PUT</option><option value="PATCH">PATCH</option><option value="DELETE">DELETE</option></select><label class="flex items-center gap-1 text-xs"><input type="checkbox" x-model="apiLogOnlyErrors"> Errors only</label><button type="button" @click="loadTab('apilog', true)" class="rounded bg-slate-100 px-3 py-2 text-sm">Refresh</button></div></div>
+    <pre class="mt-3 max-h-96 overflow-auto rounded bg-gray-950 p-3 text-xs text-gray-100" x-text="filteredApiLogText || 'No matching API events.'"></pre>
   </section>
 
   <div x-show="mainTab==='users'" x-cloak>
@@ -1414,13 +1432,27 @@ pub(crate) fn render_crm_manager_page() -> String {
         <h3 class="font-semibold text-gray-900" x-text="tabTitle"></h3>
         <p class="mt-1 text-xs text-amber-700" x-show="activeTab==='crm'">CRM user management is currently read-only. Create, edit, bulk update, activate and deactivate are hidden until a supported CRM API contract is verified; CRM reporting and user inventory remain available.</p>
       </div>
-      <input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="w-full max-w-sm rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+      <div class="flex w-full max-w-xl flex-wrap gap-2"><input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"><button type="button" x-show="activeTab==='crm'" @click="openCrmCreateUser()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Create CRM User</button></div>
+    </div>
+    <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <label class="text-xs text-gray-600">User status<select x-model="userStatusFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All statuses</option><option value="active">Active</option><option value="disabled">Disabled</option></select></label>
+      <label x-show="activeTab==='webex'" class="text-xs text-gray-600">Site<select x-model="userSiteFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All sites</option><template x-for="site in wxccSites" :key="site.id"><option :value="site.id" x-text="site.name || site.siteName || site.id"></option></template></select></label>
+      <label x-show="activeTab==='webex'" class="text-xs text-gray-600">Team<select x-model="userTeamFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All teams</option><template x-for="team in wxccTeams" :key="team.id"><option :value="team.id" x-text="team.name || team.teamName || team.id"></option></template></select></label>
+    </div>
+    <div x-show="activeTab==='crm'" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+      <label class="text-xs text-gray-600">Agent profile / status<select x-model="userAgentStatusFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All agent profiles</option><option value="has_profile">Has profile</option><option value="no_profile">No profile</option><option value="agent_active">Agent active</option><option value="agent_inactive">Agent inactive</option></select></label>
+      <label class="text-xs text-gray-600">User type / role<select x-model="userTypeFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All types</option><template x-for="type in crmUserTypes" :key="type"><option :value="type" x-text="type"></option></template></select></label>
+      <label class="text-xs text-gray-600">CRM access group<select x-model="userAccessGroupFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All access groups</option><template x-for="group in crmAccessGroups" :key="group.id"><option :value="group.id" x-text="group.name"></option></template></select></label>
+      <label class="text-xs text-gray-600">Branch<select x-model="userBranchFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All branches</option><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></label>
+      <label class="text-xs text-gray-600">Team<select x-model="userTeamFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All teams</option><template x-for="team in masterMenus.teams" :key="team.id"><option :value="team.id" x-text="team.name"></option></template></select></label>
+      <label class="text-xs text-gray-600">Updated from<input type="date" x-model="userUpdatedFrom" class="mt-1 block w-full rounded border px-2 py-2 text-sm"></label>
+      <label class="text-xs text-gray-600">Updated to<input type="date" x-model="userUpdatedTo" class="mt-1 block w-full rounded border px-2 py-2 text-sm"></label>
     </div>
 
-    <div x-show="selectedUserIds.length > 0 && activeTab !== 'crm'" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+    <div x-show="selectedUserIds.length > 0" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
       <span class="text-sm font-medium text-emerald-900" x-text="selectedUserIds.length + ' users selected'"></span>
       <div class="flex flex-wrap gap-2">
-        <button type="button" @click="openBulkEdit()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update</button>
+        <button type="button" x-show="activeTab==='webex'" @click="openBulkEdit()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update</button><button type="button" x-show="activeTab==='crm'" @click="openCrmBulkUpdate()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Bulk Update CRM</button>
         <button type="button" x-show="activeTab==='webex'" @click="bulkSetWebexStatus(true)" class="rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">Bulk Activate</button>
         <button type="button" x-show="activeTab==='webex'" @click="bulkSetWebexStatus(false)" class="rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">Bulk Deactivate</button>
         <button type="button" @click="selectedUserIds=[]" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-xs">Clear Selection</button>
@@ -1430,27 +1462,30 @@ pub(crate) fn render_crm_manager_page() -> String {
       <table class="min-w-full divide-y divide-gray-200 text-sm">
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
-            <th class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(user.id || user.userId))" aria-label="Select all visible users"></th>
-            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="px-3 py-3" x-show="activeTab==='webex'">Actions</th>
+            <th class="px-3 py-3"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(activeTab==='crm' ? crmUserId(user) : (user.id || user.userId)))" aria-label="Select all visible users"></th>
+            <th class="px-3 py-3">Name</th><th class="px-3 py-3">Email</th><th class="px-3 py-3" x-show="activeTab==='crm'">User Status</th><th class="px-3 py-3" x-show="activeTab==='crm'">Agent Profile</th><th class="px-3 py-3" x-show="activeTab==='crm'">Branch / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          <template x-for="(user,index) in visibleUsers" :key="user.id || user.userId || user.email || index">
+          <template x-for="(user,index) in visibleUsers" :key="activeTab==='crm' ? crmUserId(user) : (user.id || user.userId || user.email || index)">
             <tr class="hover:bg-gray-50">
-              <td class="px-3 py-3" x-show="activeTab!=='crm'"><input type="checkbox" :value="user.id || user.userId" x-model="selectedUserIds" :aria-label="'Select ' + userName(user)"></td>
+              <td class="px-3 py-3"><input type="checkbox" :value="activeTab==='crm' ? crmUserId(user) : (user.id || user.userId)" x-model="selectedUserIds" :aria-label="'Select ' + userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 font-medium text-gray-900" x-text="userName(user)"></td>
               <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-text="userEmail(user)"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="user.branch?.name || user.branchName || user.team?.name || user.teamName || '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.status || user.agentStatus || '—'"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.siteName || user.site?.name || user.teamName || user.team?.name || '—'"></td>
+              <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmUserStatus(user)"></td>
+              <td class="whitespace-nowrap px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmAgentStatus(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="crmBranchTeam(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccAgentStatus(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccSiteTeam(user)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : '—')"></td>
-              <td class="whitespace-nowrap px-3 py-3" x-show="activeTab==='webex'">
-                <button type="button" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
-                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button>
+              <td class="sticky right-0 whitespace-nowrap bg-white px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">
+                <template x-if="activeTab==='crm'"><button type="button" @click="openCrmEditUser(user)" class="text-emerald-700 hover:underline">Edit</button></template>
+                <template x-if="activeTab==='webex'"><span><button type="button" @click="openWxccEdit(user)" class="mr-2 text-purple-700 hover:underline">Agent Settings</button>
+                <button type="button" @click="setWxccUserStatus(user, user.contactCenterEnabled !== true)" :disabled="operationBusy || operationUnknown" class="text-blue-700 hover:underline disabled:opacity-50" x-text="user.contactCenterEnabled === true ? 'Disable CC' : 'Enable CC'"></button></span></template>
               </td>
             </tr>
           </template>
-          <tr x-show="!loading && visibleUsers.length===0"><td colspan="8" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
+          <tr x-show="!loading && visibleUsers.length===0"><td colspan="10" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
         </tbody>
       </table>
     </div>
@@ -1461,6 +1496,67 @@ pub(crate) fn render_crm_manager_page() -> String {
 
 
 
+  </div>
+
+  <div x-cloak x-show="crmUserModal.open" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/60 p-4" @click.self="if(!crmUserModal.saving) crmUserModal.open=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="crm-user-modal-title" class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h3 id="crm-user-modal-title" class="text-lg font-semibold" x-text="crmUserModal.mode==='create' ? 'Create CRM User' : 'Edit CRM User'"></h3>
+        <button type="button" @click="crmUserModal.open=false" :disabled="crmUserModal.saving" class="text-sm text-gray-500">Close</button>
+      </div>
+      <div x-show="crmUserModal.error" x-text="crmUserModal.error" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <label class="text-xs text-gray-600">First name *<input x-model="crmUserModal.form.first_name" class="mt-1 w-full rounded border px-3 py-2 text-sm" required></label>
+        <label class="text-xs text-gray-600">Last name *<input x-model="crmUserModal.form.last_name" class="mt-1 w-full rounded border px-3 py-2 text-sm" required></label>
+        <label class="text-xs text-gray-600">Email *<input type="email" x-model="crmUserModal.form.email" class="mt-1 w-full rounded border px-3 py-2 text-sm" required></label>
+        <label class="text-xs text-gray-600">Phone *<input x-model="crmUserModal.form.phone" class="mt-1 w-full rounded border px-3 py-2 text-sm" required></label>
+        <label class="text-xs text-gray-600">Country code<input x-model="crmUserModal.form.country_code" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600">User type<input x-model="crmUserModal.form.type" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600">CRM access group *<select x-model="crmUserModal.form.accessGroupId" class="mt-1 w-full rounded border px-3 py-2 text-sm"><option value="">Select access group</option><template x-for="group in crmAccessGroups" :key="group.id"><option :value="group.id" x-text="group.name"></option></template></select></label>
+        <label class="text-xs text-gray-600">Cognito username<input x-model="crmUserModal.form.cognito_username" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600">Cognito password <span x-show="crmUserModal.mode==='edit'">(leave blank to keep)</span><input type="password" x-model="crmUserModal.form.cognito_password" autocomplete="new-password" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600">Agent Priline<input x-model="crmUserModal.form.priline" class="mt-1 w-full rounded border px-3 py-2 text-sm"></label>
+        <label class="text-xs text-gray-600 md:col-span-1">Branches<select multiple x-model="crmUserModal.form.branchIds" class="mt-1 min-h-24 w-full rounded border px-2 py-2"><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></label>
+        <label class="text-xs text-gray-600 md:col-span-1">Teams<select multiple x-model="crmUserModal.form.teamIds" class="mt-1 min-h-24 w-full rounded border px-2 py-2"><template x-for="team in masterMenus.teams" :key="team.id"><option :value="team.id" x-text="team.name"></option></template></select></label>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-5 text-sm">
+        <label class="flex items-center gap-2"><input type="checkbox" x-model="crmUserModal.form.also_create_agent"> Create / maintain Agent Profile</label>
+        <label class="flex items-center gap-2" x-show="crmUserModal.mode==='edit'"><input type="checkbox" x-model="crmUserModal.form.agentActive"> Agent active</label>
+      </div>
+      <div class="mt-5 flex justify-end gap-2 border-t pt-4">
+        <button type="button" @click="crmUserModal.open=false" :disabled="crmUserModal.saving" class="rounded border px-4 py-2 text-sm">Cancel</button>
+        <button type="button" @click="saveCrmUser()" :disabled="crmUserModal.saving" class="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="crmUserModal.saving ? 'Saving…' : (crmUserModal.mode==='create' ? 'Create User' : 'Save Changes')"></button>
+      </div>
+    </section>
+  </div>
+
+  <div x-cloak x-show="crmBulkModal.open" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/60 p-4" @click.self="if(!crmBulkModal.running) crmBulkModal.open=false">
+    <section role="dialog" aria-modal="true" aria-labelledby="crm-bulk-title" class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between border-b pb-3"><h3 id="crm-bulk-title" class="text-lg font-semibold">Bulk Update CRM Users</h3><button type="button" @click="crmBulkModal.open=false" :disabled="crmBulkModal.running" class="text-sm text-gray-500">Close</button></div>
+      <p class="mt-2 text-xs text-gray-500" x-text="crmBulkModal.summary"></p>
+      <div x-show="crmBulkModal.error" x-text="crmBulkModal.error" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
+      <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="space-y-2 rounded border p-3">
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyUserStatus"> Update user status</label>
+          <select x-model="crmBulkModal.userStatus" :disabled="!crmBulkModal.applyUserStatus" class="w-full rounded border px-2 py-2 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyAgentStatus"> Update agent profile status</label>
+          <select x-model="crmBulkModal.agentStatus" :disabled="!crmBulkModal.applyAgentStatus" class="w-full rounded border px-2 py-2 text-sm"><option :value="true">Active / Online</option><option :value="false">Inactive / Offline</option></select>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.removeCognito"> Remove Cognito username/password</label>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.syncEmailIdentity"> Sync agent identity with CRM email</label>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyAccessGroup"> Change CRM access group</label>
+          <select x-model="crmBulkModal.accessGroupId" :disabled="!crmBulkModal.applyAccessGroup" class="w-full rounded border px-2 py-2 text-sm"><option value="">Select access group</option><template x-for="group in crmAccessGroups" :key="group.id"><option :value="group.id" x-text="group.name"></option></template></select>
+        </div>
+        <div class="space-y-3 rounded border p-3">
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyBranches"> Update branches</label>
+          <select x-model="crmBulkModal.branchMode" :disabled="!crmBulkModal.applyBranches" class="w-full rounded border px-2 py-2 text-sm"><option value="replace">Replace existing</option><option value="append">Append to existing</option></select>
+          <select multiple x-model="crmBulkModal.branchIds" :disabled="!crmBulkModal.applyBranches" class="min-h-24 w-full rounded border px-2 py-2 text-sm"><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="crmBulkModal.applyTeams"> Update teams</label>
+          <select x-model="crmBulkModal.teamMode" :disabled="!crmBulkModal.applyTeams" class="w-full rounded border px-2 py-2 text-sm"><option value="replace">Replace existing</option><option value="append">Append to existing</option></select>
+          <select multiple x-model="crmBulkModal.teamIds" :disabled="!crmBulkModal.applyTeams" class="min-h-24 w-full rounded border px-2 py-2 text-sm"><template x-for="team in masterMenus.teams" :key="team.id"><option :value="team.id" x-text="team.name"></option></template></select>
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2 border-t pt-4"><button type="button" @click="crmBulkModal.open=false" :disabled="crmBulkModal.running" class="rounded border px-4 py-2 text-sm">Cancel</button><button type="button" @click="applyCrmBulkUpdate()" :disabled="crmBulkModal.running" class="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="crmBulkModal.running ? 'Updating…' : 'Apply to Selected Users'"></button></div>
+    </section>
   </div>
 
   <div x-cloak x-show="bulkEditOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" @click.self="bulkEditOpen=false">
@@ -1705,5 +1801,5 @@ pub(crate) fn render_crm_manager_page() -> String {
   </div>
 </section>
 "#;
-    layout("CRM Manager", content)
+    layout_full_width("CRM Manager", content)
 }

@@ -22,7 +22,7 @@ function createManager() {
         "/api/crm/logs": { success: true, data: [{ event: "crm_api_request", method: "GET", endpoint: "/medi-crm/vault/v1/task/ticket" }] },
         "/api/crm/records/cancel": { success: true, data: { cancelled: true } },
         "/api/crm/calls/report": { success: true, data: { count: 2, files: ["call_logs_2026-12-18.csv", "call_logs_2026-12-19.csv"] } },
-        "/api/webex/users": { success: true, data: { users: [{ id: "webex-1", email: "agent@example.com" }, { id: "webex-2", email: "person@example.com" }] } },
+        "/api/webex/users": { success: true, data: { users: [{ id: "webex-1", userName: "agent@example.com", emails: [{ value: "agent@example.com", primary: true }], active: false }, { id: "webex-2", userName: "person@example.com", emails: [{ value: "person@example.com", primary: true }], active: true }] } },
         "/api/wxcc/inventory": { success: true, data: { users: [{ id: "agent-1", email: "agent@example.com", contactCenterEnabled: true, siteName: "Cairo" }], sites: [], teams: [] } },
     };
     const context = {
@@ -67,17 +67,23 @@ test("CRM Manager initialization is invoked only once by Alpine", () => {
     assert.doesNotMatch(componentTag[0], /\bx-init=/);
 });
 
-test("WxCC subtab loads only WxCC inventory and keeps it separate from CRM users", async () => {
+test("Webex users view loads the organization directory and WxCC agent inventory separately", async () => {
     const { manager, calls } = createManager();
     await manager.init();
     await manager.selectTab("webex");
     assert.deepEqual(calls, [
         "/api/crm/users",
+        "/api/webex/users",
         "/api/wxcc/inventory",
     ]);
     assert.equal(manager.crmUsers.length, 1);
     assert.equal(manager.wxccUsers.length, 1);
-    assert.equal(manager.webexUsers.length, 0);
+    assert.equal(manager.webexUsers.length, 2);
+    assert.equal(manager.visibleUsers.length, 2);
+    const disabledIdentity = manager.visibleUsers.find((user) => user.id === "webex-1");
+    assert.equal(manager.wxccAgentStatus(disabledIdentity), "Disabled");
+    assert.equal(manager.wxccSiteTeam(disabledIdentity), "Cairo");
+    assert.equal(disabledIdentity.wxccUserId, "agent-1");
     assert.equal(manager.wxccUsers[0].id, "agent-1");
 });
 
@@ -87,9 +93,9 @@ test("returning to a loaded tab reuses cached data until explicit refresh", asyn
     await manager.selectTab("webex");
     await manager.selectTab("crm");
     await manager.selectTab("webex");
-    assert.equal(calls.length, 2);
-    await manager.refresh();
     assert.equal(calls.length, 3);
+    await manager.refresh();
+    assert.equal(calls.length, 5);
 });
 
 test("CRM Manager template removes the unused resources panel and duplicate WxCC tab", () => {
@@ -249,4 +255,175 @@ test("Tickets, Leads and Calls use V6-normalized table columns", async () => {
     await manager.selectManagerTab("calls");
     assert.equal(manager.callRecords[0].callId, "C-1");
     assert.equal(manager.callRecords[0].queueStatus, "open");
+});
+
+
+test("CRM Manager defaults Calls to the first day of the current month", async () => {
+    const { manager } = createManager();
+    await manager.init();
+    const now = new Date();
+    const expected = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
+    assert.equal(manager.recordFilters.calls.from_date, expected);
+});
+
+test("Closed tickets remain available but are not selected by default", () => {
+    const { manager } = createManager();
+    const closed = manager.ticketStatusOptions.find((status) => status.label === "Closed");
+    assert.ok(closed, "Closed must remain an on-demand status option");
+    assert.ok(!manager.recordFilters.tickets.status_ids.includes(closed.id));
+});
+
+test("CRM user helpers read the nested user and agent-profile response", () => {
+    const { manager } = createManager();
+    manager.activeTab = "crm";
+    const row = {
+        user: {
+            id: "crm-user-1",
+            first_name: "Example",
+            last_name: "Agent",
+            email: "agent@example.invalid",
+        },
+        agent_profile: {
+            user: {
+                teams: [{ team: { name: "Operations" } }],
+                branch_mappings: [{ branch: { name: "Cairo" } }],
+            },
+        },
+    };
+    assert.equal(manager.userName(row), "Example Agent");
+    assert.equal(manager.userEmail(row), "agent@example.invalid");
+    assert.equal(manager.crmBranchTeam(row), "Cairo, Operations");
+});
+
+test("WxCC disabled state takes precedence over an open status and catalog IDs resolve", () => {
+    const { manager } = createManager();
+    manager.activeTab = "webex";
+    manager.wxccSites = [{ id: "site-1", name: "Cairo Site" }];
+    manager.wxccTeams = [{ id: "team-1", name: "Support Team" }];
+    const user = {
+        active: false,
+        status: "OPEN",
+        siteId: "site-1",
+        teamIds: ["team-1"],
+    };
+    assert.equal(manager.wxccAgentStatus(user), "Disabled");
+    assert.equal(manager.wxccSiteTeam(user), "Cairo Site / Support Team");
+});
+
+test("record-only filter controls are conditionally rendered and CRM Manager uses full width", () => {
+    const template = fs.readFileSync(
+        path.join(__dirname, "../src/runner/gui/templates.rs"),
+        "utf8",
+    );
+    assert.match(template, /<template x-if="mainTab==='tickets' \|\| mainTab==='leads' \|\| mainTab==='calls'">/);
+    assert.match(template, /layout_full_width\("CRM Manager", content\)/);
+    assert.match(template, /sticky right-0 whitespace-nowrap bg-white/);
+});
+
+
+test("CRM user edit form keeps the nested user ID and membership selections", () => {
+    const { manager } = createManager();
+    const entry = {
+        user: {
+            id: "crm-user-42",
+            first_name: "Example",
+            last_name: "Agent",
+            email: "agent@example.invalid",
+            phone: "123",
+            user_accesses: [{ access_group_id: "access-1", access_group: { id: "access-1", name: "Support" } }],
+        },
+        agent_profile: {
+            id: "profile-42",
+            active: true,
+            role: "agent",
+            branch_id: "branch-1",
+            user: {
+                branch_mappings: [{ branch_id: "branch-1", branch: { id: "branch-1", name: "Cairo" } }],
+                teams: [{ team_id: "team-1", team: { id: "team-1", name: "Support" } }],
+            },
+        },
+    };
+    manager.crmUsers = [entry];
+    manager.openCrmEditUser(entry);
+    assert.equal(manager.crmUserModal.form.id, "crm-user-42");
+    assert.equal(manager.crmUserModal.form.accessGroupId, "access-1");
+    assert.equal(manager.crmUserModal.form.branchIds.length, 1);
+    assert.equal(manager.crmUserModal.form.branchIds[0], "branch-1");
+    assert.equal(manager.crmUserModal.form.teamIds.length, 1);
+    assert.equal(manager.crmUserModal.form.teamIds[0], "team-1");
+});
+
+test("CRM user payload matches the stable V6 create contract", () => {
+    const { manager } = createManager();
+    const payload = manager.buildCrmUserPayload({
+        first_name: "Example",
+        last_name: "Agent",
+        email: "agent@example.invalid",
+        phone: "123",
+        country_code: "+966",
+        type: "user",
+        accessGroupId: "access-1",
+        branchIds: ["branch-1"],
+        teamIds: ["team-1"],
+        cognito_username: "agent-login",
+        cognito_password: "test-password",
+        also_create_agent: true,
+        priline: "1001",
+    });
+    assert.equal(payload.crm_access_group_id, "access-1");
+    assert.deepEqual(payload.branch_id, ["branch-1"]);
+    assert.deepEqual(payload.team_id, ["team-1"]);
+    assert.equal(payload.also_create_agent, true);
+    assert.equal(payload.agent_profile.agent_id, "agent@example.invalid");
+    assert.equal(payload.agent_profile.priline_number, "1001");
+    assert.equal(payload.cognito_password, "test-password");
+});
+
+
+test("CRM user and agent profile statuses are visible and filterable", () => {
+    const { manager } = createManager();
+    manager.activeTab = "crm";
+    manager.crmUsers = [{
+        user: { id: "crm-user-9", first_name: "Disabled", last_name: "Agent", active: false, type: "user" },
+        agent_profile: { id: "agent-profile-9", active: true, user: { teams: [], branch_mappings: [] } },
+    }];
+    assert.equal(manager.crmUserStatus(manager.crmUsers[0]), "Disabled");
+    assert.equal(manager.crmAgentStatus(manager.crmUsers[0]), "Active");
+    manager.userStatusFilter = "disabled";
+    manager.userAgentStatusFilter = "agent_active";
+    assert.equal(manager.visibleUsers.length, 1);
+    manager.userAgentStatusFilter = "agent_inactive";
+    assert.equal(manager.visibleUsers.length, 0);
+});
+
+
+test("CRM bulk updates are sent as one authenticated batch with per-user changes", async () => {
+    const { manager } = createManager();
+    manager.crmUsers = [
+        { user: { id: "crm-user-1", email: "one@example.invalid", active: true }, agent_profile: { id: "profile-1", active: true, user: {} } },
+        { user: { id: "crm-user-2", email: "two@example.invalid", active: true }, agent_profile: { id: "profile-2", active: true, user: {} } },
+    ];
+    manager.selectedUserIds = ["crm-user-1", "crm-user-2"];
+    manager.crmBulkModal = {
+        open: true, running: false, error: "", summary: "",
+        applyUserStatus: true, userStatus: "inactive",
+        applyAgentStatus: false, agentStatus: true,
+        removeCognito: false, syncEmailIdentity: false,
+        applyAccessGroup: false, accessGroupId: "",
+        applyBranches: false, branchMode: "replace", branchIds: [],
+        applyTeams: false, teamMode: "replace", teamIds: [],
+    };
+    let captured;
+    manager.crmMutation = async (path, method, payload) => {
+        captured = { path, method, payload };
+        return { updated: 2, failed: 0, results: [{ user_id: "crm-user-1", success: true }, { user_id: "crm-user-2", success: true }] };
+    };
+    manager.loadTab = async () => {};
+    await manager.applyCrmBulkUpdate();
+    assert.equal(captured.path, "/api/crm/users/bulk");
+    assert.equal(captured.method, "POST");
+    assert.equal(captured.payload.updates.length, 2);
+    assert.equal(captured.payload.updates[0].user_update.active, "inactive");
+    assert.equal(captured.payload.updates[1].user_update.active, "inactive");
+    assert.match(manager.crmBulkModal.summary, /Updated: 2, Failed: 0/);
 });

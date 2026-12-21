@@ -9,6 +9,7 @@
 //! Shared contracts and runtime utilities used by the independent CRM Tool processes.
 //! Application implementations live in their owning packages under apps/.
 
+pub mod http_diagnostics;
 pub mod manifest;
 pub mod process_contract;
 pub mod script_manager;

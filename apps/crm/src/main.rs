@@ -35,6 +35,15 @@ use anyhow::Context;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let result = main_inner().await;
+    if let Err(error) = &result {
+        tracing::error!(error = %format!("{error:#}"), "CRM application terminated with an error");
+        eprintln!("CRM application terminated with an error: {error:#}");
+    }
+    result
+}
+
+async fn main_inner() -> Result<()> {
     if crm_tool::utils::print_build_info_if_requested("crm") {
         return Ok(());
     }
@@ -140,7 +149,11 @@ async fn run_process_request(config_arg: Option<&str>) -> Result<()> {
         | "crm-assignment-rule-update"
         | "crm-facebook-forms-list"
         | "crm-facebook-form-toggle"
-        | "crm-facebook-form-branch" => {
+        | "crm-facebook-form-branch"
+        | "crm-user-create"
+        | "crm-user-update"
+        | "crm-agent-profile-update"
+        | "crm-users-bulk-update" => {
             match fetch_crm_auxiliary_operation(
                 config_arg,
                 request.operation.as_str(),
@@ -403,6 +416,87 @@ async fn fetch_crm_auxiliary_operation(
                 branch,
             )
             .await?
+        }
+        "crm-user-create" => {
+            crm_app::crm::gui_fetcher::create_crm_user(shared.clone(), &client, payload).await?
+        }
+        "crm-user-update" => {
+            let id = payload
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .context("CRM user ID is required")?;
+            let body = payload
+                .get("body")
+                .context("CRM user update body is required")?;
+            crm_app::crm::gui_fetcher::update_crm_user(shared.clone(), &client, id, body).await?
+        }
+        "crm-agent-profile-update" => {
+            let id = payload
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .context("CRM agent profile ID is required")?;
+            let body = payload
+                .get("body")
+                .context("CRM agent profile body is required")?;
+            crm_app::crm::gui_fetcher::update_crm_agent_profile(shared.clone(), &client, id, body)
+                .await?
+        }
+        "crm-users-bulk-update" => {
+            let updates = payload
+                .get("updates")
+                .and_then(serde_json::Value::as_array)
+                .context("CRM bulk update requires an updates array")?;
+            let mut results = Vec::with_capacity(updates.len());
+            let mut updated = 0usize;
+            let mut failed = 0usize;
+            for item in updates {
+                let id = item
+                    .get("user_id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default();
+                let mut errors = Vec::new();
+                if let Some(body) = item.get("user_update").filter(|body| body.is_object()) {
+                    if let Err(error) = crm_app::crm::gui_fetcher::update_crm_user(
+                        shared.clone(),
+                        &client,
+                        id,
+                        body,
+                    )
+                    .await
+                    {
+                        errors.push(format!("user: {error:#}"));
+                    }
+                }
+                if let (Some(profile_id), Some(body)) = (
+                    item.get("agent_profile_id")
+                        .and_then(serde_json::Value::as_str),
+                    item.get("agent_profile_update")
+                        .filter(|body| body.is_object()),
+                ) {
+                    if let Err(error) = crm_app::crm::gui_fetcher::update_crm_agent_profile(
+                        shared.clone(),
+                        &client,
+                        profile_id,
+                        body,
+                    )
+                    .await
+                    {
+                        errors.push(format!("agent_profile: {error:#}"));
+                    }
+                }
+                let success = errors.is_empty();
+                if success {
+                    updated += 1;
+                } else {
+                    failed += 1;
+                }
+                results.push(serde_json::json!({
+                    "user_id": id,
+                    "success": success,
+                    "errors": errors
+                }));
+            }
+            serde_json::json!({"updated": updated, "failed": failed, "results": results})
         }
         _ => anyhow::bail!("Unsupported CRM Manager operation"),
     };

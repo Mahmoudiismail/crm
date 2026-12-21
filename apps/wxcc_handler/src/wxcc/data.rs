@@ -11,6 +11,39 @@ const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 10_000;
 const MAX_RATE_LIMIT_RETRIES: usize = 5;
 
+// Keep the exchange fields explicit so request and response diagnostics remain auditable.
+#[allow(clippy::too_many_arguments)]
+async fn log_webex_http_exchange(
+    method: &str,
+    endpoint: &str,
+    status: Option<u16>,
+    started: std::time::Instant,
+    request_body: Option<Value>,
+    response_body: Option<Value>,
+    outcome: &str,
+    error: Option<String>,
+) {
+    let event = serde_json::json!({
+        "event": "http_exchange",
+        "method": method,
+        "endpoint": endpoint,
+        "status": status,
+        "duration_ms": started.elapsed().as_millis(),
+        "request_body": request_body,
+        "response_body": response_body,
+        "outcome": outcome,
+        "error": error
+    });
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("wxcc_handler", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "Webex API diagnostics task failed"))
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "Webex API diagnostics write failed"))
+    });
+}
+
 fn rate_limit_retry_delay(retry_after: Option<&str>, retry_index: usize) -> std::time::Duration {
     if let Some(value) = retry_after {
         if let Ok(seconds) = value.trim().parse::<u64>() {
@@ -92,27 +125,118 @@ impl ApiClient {
         ))
     }
 
+    // This wrapper mirrors the HTTP exchange fields passed to the shared diagnostics writer.
+    #[allow(clippy::too_many_arguments)]
+    async fn log_exchange(
+        &self,
+        method: &str,
+        path: &str,
+        status: Option<u16>,
+        started: std::time::Instant,
+        request_body: Option<Value>,
+        response_body: Option<Value>,
+        outcome: &str,
+        error: Option<String>,
+    ) {
+        let event = serde_json::json!({
+            "event": "http_exchange",
+            "method": method,
+            "endpoint": path,
+            "status": status,
+            "duration_ms": started.elapsed().as_millis(),
+            "request_body": request_body,
+            "response_body": response_body,
+            "outcome": outcome,
+            "error": error
+        });
+        let _ = tokio::task::spawn_blocking(move || {
+            crm_tool::http_diagnostics::write_http_exchange_log("wxcc_handler", event)
+        })
+        .await
+        .map_err(|error| tracing::error!(%error, "WxCC API diagnostics task failed"))
+        .and_then(|result| {
+            result.map_err(|error| tracing::error!(%error, "WxCC API diagnostics write failed"))
+        });
+    }
+
     async fn get_optional(&self, path: &str) -> Result<Option<Value>> {
         let mut retries = 0usize;
         loop {
-            let response = self
+            let url = self.endpoint(path)?;
+            let started = std::time::Instant::now();
+            let response = match self
                 .client
-                .get(self.endpoint(path)?)
+                .get(&url)
                 .bearer_auth(&self.access_token)
                 .header(reqwest::header::ACCEPT, "application/json")
                 .send()
                 .await
-                .with_context(|| format!("Request failed for Webex API resource {path}"))?;
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    self.log_exchange(
+                        "GET",
+                        path,
+                        None,
+                        started,
+                        None,
+                        None,
+                        "transport_error",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error)
+                        .with_context(|| format!("Request failed for Webex API resource {path}"));
+                }
+            };
+            let status = response.status();
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string);
+            let body = match response.text().await {
+                Ok(body) => body,
+                Err(error) => {
+                    self.log_exchange(
+                        "GET",
+                        path,
+                        Some(status.as_u16()),
+                        started,
+                        None,
+                        None,
+                        "response_read_error",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error)
+                        .with_context(|| format!("Failed to read Webex API resource {path}"));
+                }
+            };
+            let response_value = serde_json::from_str::<Value>(&body).ok();
+            self.log_exchange(
+                "GET",
+                path,
+                Some(status.as_u16()),
+                started,
+                None,
+                response_value.clone(),
+                if status.is_success() {
+                    "success"
+                } else if status.as_u16() == 429 {
+                    "rate_limited"
+                } else {
+                    "http_error"
+                },
+                (!status.is_success()).then(|| format!("HTTP {}", status)),
+            )
+            .await;
 
-            if response.status().as_u16() == 404 {
+            if status.as_u16() == 404 {
                 return Ok(None);
             }
-            if response.status().as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
-                let retry_after = response
-                    .headers()
-                    .get(reqwest::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok());
-                let delay = rate_limit_retry_delay(retry_after, retries);
+            if status.as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
+                let delay = rate_limit_retry_delay(retry_after.as_deref(), retries);
                 tracing::warn!(
                     resource = path,
                     retry = retries + 1,
@@ -124,14 +248,11 @@ impl ApiClient {
                 retries += 1;
                 continue;
             }
-
-            let response = response
-                .error_for_status()
-                .with_context(|| format!("Webex API rejected request for {path}"))?;
-            let value: Value = response
-                .json()
-                .await
-                .with_context(|| format!("Webex API returned invalid JSON for {path}"))?;
+            if !status.is_success() {
+                bail!("Webex API rejected request for {path} (HTTP {})", status);
+            }
+            let value =
+                response_value.context(format!("Webex API returned invalid JSON for {path}"))?;
             return Ok(Some(response_resource(value)));
         }
     }
@@ -145,34 +266,89 @@ impl ApiClient {
     async fn put(&self, path: &str, body: &Value) -> Result<Value> {
         let mut retries = 0usize;
         loop {
-            let response = self
+            let url = self.endpoint(path)?;
+            let started = std::time::Instant::now();
+            let response = match self
                 .client
-                .put(self.endpoint(path)?)
+                .put(&url)
                 .bearer_auth(&self.access_token)
                 .header(reqwest::header::ACCEPT, "application/json")
                 .json(body)
                 .send()
                 .await
-                .with_context(|| {
-                    format!("outcome_unknown: Webex update request failed for {path}")
-                })?;
-            if response.status().as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
-                let retry_after = response
-                    .headers()
-                    .get(reqwest::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok());
-                let delay = rate_limit_retry_delay(retry_after, retries);
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    self.log_exchange(
+                        "PUT",
+                        path,
+                        None,
+                        started,
+                        Some(body.clone()),
+                        None,
+                        "transport_error",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error).context(format!(
+                        "outcome_unknown: Webex update request failed for {path}"
+                    ));
+                }
+            };
+            let status = response.status();
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string);
+            let response_body = match response.text().await {
+                Ok(body) => body,
+                Err(error) => {
+                    self.log_exchange(
+                        "PUT",
+                        path,
+                        Some(status.as_u16()),
+                        started,
+                        Some(body.clone()),
+                        None,
+                        "response_read_error",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error).with_context(|| {
+                        format!("Webex update response could not be read for {path}")
+                    });
+                }
+            };
+            let response_value = serde_json::from_str::<Value>(&response_body).ok();
+            self.log_exchange(
+                "PUT",
+                path,
+                Some(status.as_u16()),
+                started,
+                Some(body.clone()),
+                response_value.clone(),
+                if status.is_success() {
+                    "success"
+                } else if status.as_u16() == 429 {
+                    "rate_limited"
+                } else {
+                    "http_error"
+                },
+                (!status.is_success()).then(|| format!("HTTP {}", status)),
+            )
+            .await;
+            if status.as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
+                let delay = rate_limit_retry_delay(retry_after.as_deref(), retries);
                 tokio::time::sleep(delay).await;
                 retries += 1;
                 continue;
             }
-            let response = response
-                .error_for_status()
-                .with_context(|| format!("Webex API rejected update for {path}"))?;
-            let value: Value = response
-                .json()
-                .await
-                .with_context(|| format!("Webex API returned invalid update JSON for {path}"))?;
+            if !status.is_success() {
+                bail!("Webex API rejected update for {path} (HTTP {})", status);
+            }
+            let value = response_value
+                .context(format!("Webex API returned invalid update JSON for {path}"))?;
             return Ok(response_resource(value));
         }
     }
@@ -185,22 +361,81 @@ impl ApiClient {
         for page in 0..MAX_PAGES {
             let mut retries = 0usize;
             let items = loop {
-                let response = self
+                let url = self.endpoint(path)?;
+                let started = std::time::Instant::now();
+                let response = match self
                     .client
-                    .get(self.endpoint(path)?)
+                    .get(&url)
                     .query(&[("page", page), ("pageSize", PAGE_SIZE)])
                     .bearer_auth(&self.access_token)
                     .header(reqwest::header::ACCEPT, "application/json")
                     .send()
                     .await
-                    .with_context(|| format!("Request failed while listing {path}, page {page}"))?;
+                {
+                    Ok(response) => response,
+                    Err(error) => {
+                        self.log_exchange(
+                            "GET",
+                            path,
+                            None,
+                            started,
+                            Some(serde_json::json!({"page": page, "pageSize": PAGE_SIZE})),
+                            None,
+                            "transport_error",
+                            Some(error.to_string()),
+                        )
+                        .await;
+                        return Err(error).with_context(|| {
+                            format!("Request failed while listing {path}, page {page}")
+                        });
+                    }
+                };
+                let status = response.status();
+                let retry_after = response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_string);
+                let body = match response.text().await {
+                    Ok(body) => body,
+                    Err(error) => {
+                        self.log_exchange(
+                            "GET",
+                            path,
+                            Some(status.as_u16()),
+                            started,
+                            Some(serde_json::json!({"page": page, "pageSize": PAGE_SIZE})),
+                            None,
+                            "response_read_error",
+                            Some(error.to_string()),
+                        )
+                        .await;
+                        return Err(error).with_context(|| {
+                            format!("Failed to read Webex list response for {path}, page {page}")
+                        });
+                    }
+                };
+                let response_value = serde_json::from_str::<Value>(&body).ok();
+                self.log_exchange(
+                    "GET",
+                    path,
+                    Some(status.as_u16()),
+                    started,
+                    Some(serde_json::json!({"page": page, "pageSize": PAGE_SIZE})),
+                    response_value.clone(),
+                    if status.is_success() {
+                        "success"
+                    } else if status.as_u16() == 429 {
+                        "rate_limited"
+                    } else {
+                        "http_error"
+                    },
+                    (!status.is_success()).then(|| format!("HTTP {}", status)),
+                )
+                .await;
 
-                if response.status().as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
-                    let retry_after = response
-                        .headers()
-                        .get(reqwest::header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok());
-                    let delay = rate_limit_retry_delay(retry_after, retries);
+                if status.as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
+                    let delay = rate_limit_retry_delay(retry_after.as_deref(), retries);
                     tracing::warn!(
                         resource = path,
                         page,
@@ -213,13 +448,12 @@ impl ApiClient {
                     retries += 1;
                     continue;
                 }
-
-                let response = response
-                    .error_for_status()
-                    .with_context(|| format!("Webex API rejected {path}, page {page}"))?;
-                let value: Value = response.json().await.with_context(|| {
-                    format!("Webex API returned invalid JSON for {path}, page {page}")
-                })?;
+                if !status.is_success() {
+                    bail!("Webex API rejected {path}, page {page} (HTTP {})", status);
+                }
+                let value = response_value.context(format!(
+                    "Webex API returned invalid JSON for {path}, page {page}"
+                ))?;
                 break response_items(value).with_context(|| {
                     format!("Unexpected list response shape for {path}, page {page}")
                 })?;
@@ -1170,20 +1404,59 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
     const PAGE_SIZE: usize = 100;
     const MAX_PAGES: usize = 10_000;
     for _ in 0..MAX_PAGES {
-        let response = client
+        let started = std::time::Instant::now();
+        let response = match client
             .get(&base)
             .query(&[("startIndex", start_index), ("count", PAGE_SIZE)])
             .bearer_auth(token)
             .header(reqwest::header::ACCEPT, "application/scim+json")
             .send()
             .await
-            .context("Webex SCIM user list request failed")?
-            .error_for_status()
-            .context("Webex SCIM user list request was rejected")?;
-        let page: Value = response
-            .json()
+        {
+            Ok(response) => response,
+            Err(error) => {
+                log_webex_http_exchange(
+                    "GET",
+                    "/identity/scim/v2/Users",
+                    None,
+                    started,
+                    Some(serde_json::json!({"startIndex": start_index, "count": PAGE_SIZE})),
+                    None,
+                    "transport_error",
+                    Some(error.to_string()),
+                )
+                .await;
+                return Err(error).context("Webex SCIM user list request failed");
+            }
+        };
+        let status = response.status();
+        let response_text = response
+            .text()
             .await
-            .context("Webex SCIM returned invalid JSON")?;
+            .context("Could not read Webex SCIM user list response")?;
+        let page = serde_json::from_str::<Value>(&response_text).ok();
+        log_webex_http_exchange(
+            "GET",
+            "/identity/scim/v2/Users",
+            Some(status.as_u16()),
+            started,
+            Some(serde_json::json!({"startIndex": start_index, "count": PAGE_SIZE})),
+            page.clone(),
+            if status.is_success() {
+                "success"
+            } else {
+                "http_error"
+            },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        )
+        .await;
+        if !status.is_success() {
+            bail!(
+                "Webex SCIM user list request was rejected with HTTP {}",
+                status
+            );
+        }
+        let page = page.context("Webex SCIM returned invalid JSON")?;
         let resources = page
             .get("Resources")
             .and_then(Value::as_array)
@@ -1294,6 +1567,7 @@ pub async fn create_webex_org_user(
     let (client, base, token) = prepare_webex_scim(config_path, config, true).await?;
 
     let filter_email = email.replace('\\', "\\\\").replace('"', "\\\"");
+    let duplicate_started = std::time::Instant::now();
     let existing_response = client
         .get(&base)
         .query(&[("filter", format!("userName eq \"{}\"", filter_email))])
@@ -1301,13 +1575,35 @@ pub async fn create_webex_org_user(
         .header(reqwest::header::ACCEPT, "application/scim+json")
         .send()
         .await
-        .context("Webex SCIM duplicate check failed")?
-        .error_for_status()
-        .context("Webex SCIM duplicate check was rejected")?;
-    let existing: Value = existing_response
-        .json()
+        .context("Webex SCIM duplicate check failed")?;
+    let duplicate_status = existing_response.status();
+    let duplicate_text = existing_response
+        .text()
         .await
-        .context("Webex SCIM duplicate check returned invalid JSON")?;
+        .context("Webex SCIM duplicate check response could not be read")?;
+    let existing = serde_json::from_str::<Value>(&duplicate_text).ok();
+    log_webex_http_exchange(
+        "GET",
+        "/identity/scim/v2/Users",
+        Some(duplicate_status.as_u16()),
+        duplicate_started,
+        Some(serde_json::json!({"filter": "userName eq [REDACTED]"})),
+        existing.clone(),
+        if duplicate_status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!duplicate_status.is_success()).then(|| format!("HTTP {}", duplicate_status)),
+    )
+    .await;
+    if !duplicate_status.is_success() {
+        bail!(
+            "Webex SCIM duplicate check was rejected with HTTP {}",
+            duplicate_status
+        );
+    }
+    let existing = existing.context("Webex SCIM duplicate check returned invalid JSON")?;
     if let Some(user) = existing
         .get("Resources")
         .and_then(Value::as_array)
@@ -1330,6 +1626,7 @@ pub async fn create_webex_org_user(
         "emails": [{"value": email, "type": "work", "primary": true}],
         "active": true,
     });
+    let create_started = std::time::Instant::now();
     let response = client
         .post(&base)
         .bearer_auth(&token)
@@ -1338,13 +1635,35 @@ pub async fn create_webex_org_user(
         .json(&body)
         .send()
         .await
-        .context("outcome_unknown: Webex SCIM user creation request failed")?
-        .error_for_status()
-        .context("Webex SCIM rejected user creation")?;
-    let user: Value = response
-        .json()
+        .context("outcome_unknown: Webex SCIM user creation request failed")?;
+    let create_status = response.status();
+    let create_text = response
+        .text()
         .await
-        .context("Webex SCIM create response was invalid JSON")?;
+        .context("Webex SCIM create response could not be read")?;
+    let user = serde_json::from_str::<Value>(&create_text).ok();
+    log_webex_http_exchange(
+        "POST",
+        "/identity/scim/v2/Users",
+        Some(create_status.as_u16()),
+        create_started,
+        Some(body.clone()),
+        user.clone(),
+        if create_status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!create_status.is_success()).then(|| format!("HTTP {}", create_status)),
+    )
+    .await;
+    if !create_status.is_success() {
+        bail!(
+            "Webex SCIM rejected user creation with HTTP {}",
+            create_status
+        );
+    }
+    let user = user.context("Webex SCIM create response was invalid JSON")?;
     Ok(serde_json::json!({"created": true, "already_exists": false, "user": user}))
 }
 
@@ -1388,6 +1707,7 @@ pub async fn update_webex_org_user(
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
         "Operations": operations,
     });
+    let update_started = std::time::Instant::now();
     let response = client
         .patch(&endpoint)
         .bearer_auth(&token)
@@ -1396,13 +1716,35 @@ pub async fn update_webex_org_user(
         .json(&body)
         .send()
         .await
-        .context("outcome_unknown: Webex SCIM user update request failed")?
-        .error_for_status()
-        .context("Webex SCIM rejected user update")?;
-    let user: Value = response
-        .json()
+        .context("outcome_unknown: Webex SCIM user update request failed")?;
+    let update_status = response.status();
+    let update_text = response
+        .text()
         .await
-        .context("Webex SCIM update response was invalid JSON")?;
+        .context("Webex SCIM update response could not be read")?;
+    let user = serde_json::from_str::<Value>(&update_text).ok();
+    log_webex_http_exchange(
+        "PATCH",
+        "/identity/scim/v2/Users/{user_id}",
+        Some(update_status.as_u16()),
+        update_started,
+        Some(body.clone()),
+        user.clone(),
+        if update_status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!update_status.is_success()).then(|| format!("HTTP {}", update_status)),
+    )
+    .await;
+    if !update_status.is_success() {
+        bail!(
+            "Webex SCIM rejected user update with HTTP {}",
+            update_status
+        );
+    }
+    let user = user.context("Webex SCIM update response was invalid JSON")?;
     Ok(serde_json::json!({"updated": true, "user": user}))
 }
 
@@ -1429,6 +1771,7 @@ pub async fn set_webex_org_user_status(
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
         "Operations": [{"op": "replace", "path": "active", "value": active}],
     });
+    let status_started = std::time::Instant::now();
     let response = client
         .patch(&endpoint)
         .bearer_auth(&token)
@@ -1437,13 +1780,35 @@ pub async fn set_webex_org_user_status(
         .json(&body)
         .send()
         .await
-        .context("outcome_unknown: Webex SCIM status request failed")?
-        .error_for_status()
-        .context("Webex SCIM rejected status change")?;
-    let user: Value = response
-        .json()
+        .context("outcome_unknown: Webex SCIM status request failed")?;
+    let status_code = response.status();
+    let status_text = response
+        .text()
         .await
-        .context("Webex SCIM status response was invalid JSON")?;
+        .context("Webex SCIM status response could not be read")?;
+    let user = serde_json::from_str::<Value>(&status_text).ok();
+    log_webex_http_exchange(
+        "PATCH",
+        "/identity/scim/v2/Users/{user_id}",
+        Some(status_code.as_u16()),
+        status_started,
+        Some(body.clone()),
+        user.clone(),
+        if status_code.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status_code.is_success()).then(|| format!("HTTP {}", status_code)),
+    )
+    .await;
+    if !status_code.is_success() {
+        bail!(
+            "Webex SCIM rejected status change with HTTP {}",
+            status_code
+        );
+    }
+    let user = user.context("Webex SCIM status response was invalid JSON")?;
     Ok(serde_json::json!({"updated": true, "active": active, "user": user}))
 }
 
@@ -1537,19 +1902,42 @@ pub async fn assign_webex_user_licenses(
     // The configured org_id is the Contact Center/Common Identity UUID, not the
     // base64 Webex Organization ID accepted by Admin API orgId query parameters.
     // Let the authorized admin token determine its organization here.
+    let catalog_started = std::time::Instant::now();
     let catalog_response = client
         .get("https://webexapis.com/v1/licenses")
         .bearer_auth(token)
         .header(reqwest::header::ACCEPT, "application/json")
         .send()
         .await
-        .context("Webex license catalog request failed")?
-        .error_for_status()
-        .context("Webex license catalog request was rejected")?;
-    let catalog: Value = catalog_response
-        .json()
+        .context("Webex license catalog request failed")?;
+    let catalog_status = catalog_response.status();
+    let catalog_text = catalog_response
+        .text()
         .await
-        .context("Webex license catalog returned invalid JSON")?;
+        .context("Could not read Webex license catalog response")?;
+    let catalog_value = serde_json::from_str::<Value>(&catalog_text).ok();
+    log_webex_http_exchange(
+        "GET",
+        "/v1/licenses",
+        Some(catalog_status.as_u16()),
+        catalog_started,
+        None,
+        catalog_value.clone(),
+        if catalog_status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!catalog_status.is_success()).then(|| format!("HTTP {}", catalog_status)),
+    )
+    .await;
+    if !catalog_status.is_success() {
+        bail!(
+            "Webex license catalog request was rejected with HTTP {}",
+            catalog_status
+        );
+    }
+    let catalog = catalog_value.context("Webex license catalog returned invalid JSON")?;
     let available = catalog
         .get("items")
         .and_then(Value::as_array)
@@ -1563,6 +1951,7 @@ pub async fn assign_webex_user_licenses(
         }
     }
 
+    let assignment_started = std::time::Instant::now();
     let response = client
         .patch("https://webexapis.com/v1/licenses/users")
         .bearer_auth(token)
@@ -1573,17 +1962,33 @@ pub async fn assign_webex_user_licenses(
         .await
         .context("outcome_unknown: Webex license assignment request failed")?;
     let status = response.status();
+    let response_text = response
+        .text()
+        .await
+        .context("Could not read Webex license assignment response")?;
+    let response_value = serde_json::from_str::<Value>(&response_text).ok();
+    log_webex_http_exchange(
+        "PATCH",
+        "/v1/licenses/users",
+        Some(status.as_u16()),
+        assignment_started,
+        Some(body.clone()),
+        response_value.clone(),
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
     if !status.is_success() {
-        let _ = response.bytes().await;
         bail!(
             "Webex rejected the license assignment request with HTTP {}",
             status.as_u16()
         );
     }
-    let result: Value = response
-        .json()
-        .await
-        .context("Webex license assignment response was invalid JSON")?;
+    let result = response_value.context("Webex license assignment response was invalid JSON")?;
     Ok(serde_json::json!({
         "http_status": status.as_u16(),
         "partial_success": status.as_u16() == 206,
@@ -1648,24 +2053,47 @@ async fn collect_webex_admin_catalog(
         if pages >= MAX_PAGES {
             bail!("Webex {resource} catalog exceeded the page limit");
         }
+        let started = std::time::Instant::now();
         let response = client
             .get(&url)
             .bearer_auth(token)
             .header(reqwest::header::ACCEPT, "application/json")
             .send()
             .await
-            .context("Webex Admin catalog request failed")?
-            .error_for_status()
-            .context("Webex Admin catalog request was rejected")?;
+            .context("Webex Admin catalog request failed")?;
+        let status = response.status();
         let link = response
             .headers()
             .get(reqwest::header::LINK)
             .and_then(|value| value.to_str().ok())
             .map(str::to_string);
-        let body: Value = response
-            .json()
+        let response_text = response
+            .text()
             .await
-            .context("Webex Admin catalog returned invalid JSON")?;
+            .context("Could not read Webex Admin catalog response")?;
+        let response_value = serde_json::from_str::<Value>(&response_text).ok();
+        log_webex_http_exchange(
+            "GET",
+            format!("/v1/{resource}").as_str(),
+            Some(status.as_u16()),
+            started,
+            None,
+            response_value.clone(),
+            if status.is_success() {
+                "success"
+            } else {
+                "http_error"
+            },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        )
+        .await;
+        if !status.is_success() {
+            bail!(
+                "Webex Admin catalog request was rejected with HTTP {}",
+                status
+            );
+        }
+        let body = response_value.context("Webex Admin catalog returned invalid JSON")?;
         let page_items = body
             .get("items")
             .and_then(Value::as_array)
@@ -1737,19 +2165,42 @@ pub async fn collect_webex_licenses(config_path: &Path, mut config: WxccConfig) 
         .build()
         .context("Failed to create Webex Admin HTTP client")?;
     // The Admin API infers the organization from the authorized admin token.
+    let started = std::time::Instant::now();
     let response = client
         .get("https://webexapis.com/v1/licenses")
         .bearer_auth(token)
         .header(reqwest::header::ACCEPT, "application/json")
         .send()
         .await
-        .context("Webex license inventory request failed")?
-        .error_for_status()
-        .context("Webex license inventory request was rejected")?;
-    let value: Value = response
-        .json()
+        .context("Webex license inventory request failed")?;
+    let status = response.status();
+    let response_text = response
+        .text()
         .await
-        .context("Webex Licenses API returned invalid JSON")?;
+        .context("Could not read Webex license inventory response")?;
+    let response_value = serde_json::from_str::<Value>(&response_text).ok();
+    log_webex_http_exchange(
+        "GET",
+        "/v1/licenses",
+        Some(status.as_u16()),
+        started,
+        None,
+        response_value.clone(),
+        if status.is_success() {
+            "success"
+        } else {
+            "http_error"
+        },
+        (!status.is_success()).then(|| format!("HTTP {}", status)),
+    )
+    .await;
+    if !status.is_success() {
+        bail!(
+            "Webex license inventory request was rejected with HTTP {}",
+            status
+        );
+    }
+    let value = response_value.context("Webex Licenses API returned invalid JSON")?;
     let items = value
         .get("items")
         .and_then(Value::as_array)
