@@ -2,9 +2,40 @@ use anyhow::{Context, Result};
 use base64::{engine::general_purpose::STANDARD as Base64Standard, Engine as _};
 use futures_util::StreamExt;
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncWriteExt, BufWriter};
 use tracing::{debug, error, info};
+
+async fn log_crm_download_exchange(
+    url: &str,
+    status: Option<u16>,
+    started: Instant,
+    response_bytes: u64,
+    outcome: &str,
+    error: Option<String>,
+) {
+    let endpoint = reqwest::Url::parse(url)
+        .map(|parsed| parsed.path().to_string())
+        .unwrap_or_else(|_| "/download".to_string());
+    let event = serde_json::json!({
+        "event": "http_exchange",
+        "method": "GET",
+        "endpoint": endpoint,
+        "status": status,
+        "duration_ms": started.elapsed().as_millis(),
+        "request_body": null,
+        "response_body": null,
+        "response_bytes": response_bytes,
+        "outcome": outcome,
+        "error": error
+    });
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("crm", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "CRM download diagnostics task failed"))
+    .and_then(|result| result.map_err(|error| tracing::error!(%error, "CRM download diagnostics write failed")));
+}
 
 /// Download a CSV file from a signed URL.
 /// - Extracts filename from the URL path (URL-decoded).
@@ -28,6 +59,7 @@ pub async fn download_csv(
 
     info!("[{}] Downloading CSV to {:?}", report_key, dest_path);
 
+    let request_started = Instant::now();
     let resp = match client
         .get(url)
         .header("accept-encoding", "identity")
@@ -37,6 +69,9 @@ pub async fn download_csv(
     {
         Ok(r) => r,
         Err(e) => {
+            log_crm_download_exchange(
+                url, None, request_started, 0, "transport_error", Some(e.without_url().to_string())
+            ).await;
             let _ = tokio::fs::remove_file(&temp_dest_path).await;
             anyhow::bail!(
                 "Failed to GET CSV for report {}: {}",
@@ -47,12 +82,15 @@ pub async fn download_csv(
     };
 
     let status = resp.status();
+    let content_length = resp.content_length();
     if !status.is_success() {
+        log_crm_download_exchange(
+            url, Some(status.as_u16()), request_started, content_length.unwrap_or_default(),
+            "http_error", Some(format!("HTTP {}", status))
+        ).await;
         let _ = tokio::fs::remove_file(&temp_dest_path).await;
         anyhow::bail!("[{}] Download failed with HTTP {}", report_key, status);
     }
-
-    let content_length = resp.content_length();
     debug!("[{}] Content-Length: {:?}", report_key, content_length);
 
     let mut writer = BufWriter::with_capacity(128 * 1024, file);
@@ -64,6 +102,10 @@ pub async fn download_csv(
         let chunk = match chunk {
             Ok(c) => c,
             Err(e) => {
+                log_crm_download_exchange(
+                    url, Some(status.as_u16()), request_started, downloaded,
+                    "response_stream_error", Some(e.to_string())
+                ).await;
                 let _ = tokio::fs::remove_file(&temp_dest_path).await;
                 anyhow::bail!("[{}] Error reading stream: {}", report_key, e);
             }
@@ -85,6 +127,9 @@ pub async fn download_csv(
         let _ = tokio::fs::remove_file(&temp_dest_path).await;
         anyhow::bail!("[{}] Error renaming temp file to final: {}", report_key, e);
     }
+    log_crm_download_exchange(
+        url, Some(status.as_u16()), request_started, downloaded, "success", None
+    ).await;
     info!(
         "[{}] Download complete: {} ({} bytes)",
         report_key, filename, downloaded
