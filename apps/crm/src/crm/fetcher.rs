@@ -12,6 +12,8 @@ use tracing::{debug, error, info, trace};
 
 use crate::crm::config::AppConfig;
 
+// Keep source request/response fields explicit for diagnostic traceability.
+#[allow(clippy::too_many_arguments)]
 async fn log_crm_source_exchange(
     method: &str,
     endpoint: &str,
