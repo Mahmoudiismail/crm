@@ -180,25 +180,33 @@ window.crmManager = function () {
         get webexUsersWithAgentData() {
             const byEmail = new Map();
             for (const agent of this.wxccUsers || []) {
-                const email = String(agent.email || agent.emailAddress || agent.mail || "").trim().toLowerCase();
+                const detail = agent?.user && typeof agent.user === "object" ? agent.user : agent;
+                const email = String(agent.email || agent.emailAddress || agent.mail || agent.userName || agent.username || detail.email || detail.emailAddress || detail.userName || "").trim().toLowerCase();
                 if (email) byEmail.set(email, agent);
             }
             return (this.webexUsers || []).map((identity) => {
-                const email = (Array.isArray(identity.emails)
+                const identityEmail = Array.isArray(identity.emails)
                     ? (identity.emails.find((entry) => entry && entry.primary) || identity.emails[0])?.value
-                    : (identity.email || identity.userName || "")).trim().toLowerCase();
+                    : (identity.email || identity.userName || "");
+                const email = String(identityEmail || "").trim().toLowerCase();
                 const agent = byEmail.get(email);
-                return agent ? {
+                if (!agent) return identity;
+                const detail = agent?.user && typeof agent.user === "object" ? agent.user : agent;
+                const site = agent.site || detail.site || {};
+                const teams = agent.teamIds || agent.team_ids || agent.teams || detail.teamIds || detail.team_ids || detail.teams || [];
+                return {
                     ...identity,
-                    wxccUserId: agent.id || agent.userId || agent.wxccUserId,
-                    siteId: agent.siteId || agent.siteID || "",
-                    siteName: agent.siteName || "",
-                    teamIds: Array.isArray(agent.teamIds) ? agent.teamIds : (Array.isArray(agent.teams) ? agent.teams : []),
-                    contactCenterEnabled: agent.contactCenterEnabled,
-                    agentCapabilitiesEnabled: agent.agentCapabilitiesEnabled,
-                    supervisorCapabilitiesEnabled: agent.supervisorCapabilitiesEnabled,
+                    wxccUserId: agent.id || agent.userId || agent.wxccUserId || detail.id || detail.userId,
+                    siteId: agent.siteId || agent.siteID || agent.site_id || site.id || detail.siteId || detail.site_id || "",
+                    siteName: agent.siteName || agent.site_name || site.name || detail.siteName || "",
+                    site,
+                    teamIds: Array.isArray(teams) ? teams : (agent.team ? [agent.team] : (detail.team ? [detail.team] : [])),
+                    teamName: agent.teamName || agent.team_name || agent.team?.name || detail.teamName || detail.team?.name || "",
+                    contactCenterEnabled: agent.contactCenterEnabled ?? detail.contactCenterEnabled,
+                    agentCapabilitiesEnabled: agent.agentCapabilitiesEnabled ?? detail.agentCapabilitiesEnabled,
+                    supervisorCapabilitiesEnabled: agent.supervisorCapabilitiesEnabled ?? detail.supervisorCapabilitiesEnabled,
                     wxccAgent: agent,
-                } : identity;
+                };
             });
         },
 
