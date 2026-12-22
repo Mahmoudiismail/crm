@@ -228,7 +228,6 @@ fn sanitize_endpoint(endpoint: &str) -> String {
             "call",
             "organization",
             "organizations",
-            "scim",
         ]
         .contains(&previous.as_str())
             && ![
