@@ -400,7 +400,10 @@ fn execute_detached_powershell(script_path: &Path, args: &[(String, String)]) ->
         .context("Detached updater launch is missing its -LogPath argument")?;
     if let Some(parent) = log_path.parent() {
         fs::create_dir_all(parent).with_context(|| {
-            format!("Failed to create detached updater log directory {}", parent.display())
+            format!(
+                "Failed to create detached updater log directory {}",
+                parent.display()
+            )
         })?;
     }
 
@@ -408,7 +411,12 @@ fn execute_detached_powershell(script_path: &Path, args: &[(String, String)]) ->
         .create(true)
         .append(true)
         .open(&log_path)
-        .with_context(|| format!("Failed to create detached updater log {}", log_path.display()))?;
+        .with_context(|| {
+            format!(
+                "Failed to create detached updater log {}",
+                log_path.display()
+            )
+        })?;
     writeln!(
         log,
         "[{}] RUST LAUNCH REQUEST: script={}; parent_pid={}; argument_names={:?}",
