@@ -40,7 +40,12 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
             .as_object_mut()
             .context("HTTP diagnostic event must be a JSON object")?;
         let method = object.get("method").and_then(Value::as_str).unwrap_or("UNKNOWN");
-        let endpoint = object.get("endpoint").and_then(Value::as_str).unwrap_or("/");
+        let endpoint = object
+            .get("endpoint")
+            .and_then(Value::as_str)
+            .map(sanitize_endpoint)
+            .unwrap_or_else(|| "/".to_string());
+        object.insert("endpoint".to_string(), Value::String(endpoint.clone()));
         let key = format!("{safe_name}|{}|{}", method.to_ascii_uppercase(), endpoint);
         let schema_path = log_directory.join("http-response-schemas.json");
         let mut schemas: BTreeMap<String, String> = std::fs::read_to_string(&schema_path)
@@ -109,8 +114,10 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
 fn response_schema_fingerprint(body: &Value) -> Option<String> {
     fn fingerprint(value: &Value) -> Option<String> {
         if value.is_null()
-            || value.get("omitted").and_then(Value::as_bool) == Some(true)
-            || value.get("truncated").and_then(Value::as_bool) == Some(true)
+            || (value.get("omitted").and_then(Value::as_bool) == Some(true)
+                && value.get("reason").is_some())
+            || (value.get("truncated").and_then(Value::as_bool) == Some(true)
+                && value.get("original_bytes").is_some())
         {
             return None;
         }
