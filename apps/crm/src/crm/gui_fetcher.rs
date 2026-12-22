@@ -2336,35 +2336,25 @@ async fn fetch_gui_page(
     let parse_started = Instant::now();
     let parsed_payload = serde_json::from_str::<Value>(&body);
     let parse_elapsed_ms = parse_started.elapsed().as_millis();
-    // Reuse the parsed value below instead of parsing the same multi-megabyte
-    // response a second time after writing diagnostics.
-    let response_payload = parsed_payload.as_ref().ok().cloned();
-    let diagnostics_started = Instant::now();
-    write_crm_api_payload_log(
-        "GET",
-        url,
-        Some(status.as_u16()),
-        request_started.elapsed().as_millis(),
-        Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
-        response_payload.clone(),
-        if status.is_success() {
-            "success"
-        } else {
-            "http_error"
-        },
-        (!status.is_success()).then(|| format!("HTTP {}", status)),
-    )
-    .await;
-    let diagnostics_elapsed_ms = diagnostics_started.elapsed().as_millis();
-    debug!(
-        "GUI API {} offset={} limit={} status={} response_bytes={}",
-        endpoint,
-        offset,
-        page_size,
-        status,
-        body.len()
-    );
+
     if !status.is_success() {
+        let diagnostics_started = Instant::now();
+        write_crm_api_payload_log(
+            "GET",
+            url,
+            Some(status.as_u16()),
+            request_started.elapsed().as_millis(),
+            Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
+            parsed_payload.ok(),
+            "http_error",
+            Some(format!("HTTP {}", status)),
+        )
+        .await;
+        let diagnostics_elapsed_ms = diagnostics_started.elapsed().as_millis();
+        debug!(
+            "GUI API {} offset={} limit={} status={} response_bytes={} diagnostics_ms={}",
+            endpoint, offset, page_size, status, body.len(), diagnostics_elapsed_ms
+        );
         anyhow::bail!(
             "GUI API {} returned HTTP {} at offset {}",
             endpoint,
@@ -2373,22 +2363,74 @@ async fn fetch_gui_page(
         );
     }
 
-    let payload: Value = parsed_payload.with_context(|| {
+    let payload: Value = match parsed_payload {
+        Ok(payload) => payload,
+        Err(error) => {
+            let message = format!(
+                "Invalid JSON response from {} at offset {}",
+                endpoint, offset
+            );
+            write_crm_api_payload_log(
+                "GET",
+                url,
+                Some(status.as_u16()),
+                request_started.elapsed().as_millis(),
+                Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
+                None,
+                "invalid_json",
+                Some(message.clone()),
+            )
+            .await;
+            return Err(error).with_context(|| message);
+        }
+    };
+
+    let extraction_started = Instant::now();
+    let extraction = response_items(&payload).with_context(|| {
         format!(
-            "Invalid JSON response from {} at offset {}",
+            "{} response at offset {} did not contain a supported items array",
             endpoint, offset
         )
-    })?;
-    let extraction_started = Instant::now();
-    let items = response_items(&payload)
-        .with_context(|| {
-            format!(
-                "{} response at offset {} did not contain a supported items array",
-                endpoint, offset
+    });
+    let (items, total) = match extraction {
+        Ok(items) => (
+            items.clone(),
+            response_total(&payload).filter(|total| *total > 0),
+        ),
+        Err(error) => {
+            write_crm_api_payload_log(
+                "GET",
+                url,
+                Some(status.as_u16()),
+                request_started.elapsed().as_millis(),
+                Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
+                Some(payload),
+                "invalid_response_shape",
+                Some(error.to_string()),
             )
-        })?
-        .clone();
-    let total = response_total(&payload).filter(|total| *total > 0);
+            .await;
+            return Err(error);
+        }
+    };
+    let extraction_elapsed_ms = extraction_started.elapsed().as_millis();
+
+    // Move the parsed response into diagnostics after extracting the owned
+    // records. The diagnostics writer can now omit unchanged schemas without
+    // requiring another deep clone of a multi-megabyte JSON tree.
+    let diagnostics_started = Instant::now();
+    write_crm_api_payload_log(
+        "GET",
+        url,
+        Some(status.as_u16()),
+        request_started.elapsed().as_millis(),
+        Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
+        Some(payload),
+        "success",
+        None,
+    )
+    .await;
+    let diagnostics_elapsed_ms = diagnostics_started.elapsed().as_millis();
+
     info!(
         "GUI API page timing {} offset={} limit={} records={} response_bytes={} request_elapsed_ms={} body_read_ms={} json_parse_ms={} diagnostics_ms={} extract_clone_ms={} total_page_ms={}",
         endpoint,
@@ -2400,7 +2442,7 @@ async fn fetch_gui_page(
         body_elapsed_ms,
         parse_elapsed_ms,
         diagnostics_elapsed_ms,
-        extraction_started.elapsed().as_millis(),
+        extraction_elapsed_ms,
         page_started.elapsed().as_millis()
     );
     Ok((items, total))
