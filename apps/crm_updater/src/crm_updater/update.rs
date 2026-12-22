@@ -2,7 +2,7 @@ use crate::utils::FileCleanupGuard;
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use std::collections::HashSet;
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tracing::{info, warn};
@@ -393,8 +393,49 @@ fn execute_detached_powershell(script_path: &Path, args: &[(String, String)]) ->
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
-    crm_tool::script_manager::ScriptManager::new()
+    let log_path = args
+        .iter()
+        .find(|(key, _)| key == "-LogPath")
+        .map(|(_, value)| PathBuf::from(value))
+        .context("Detached updater launch is missing its -LogPath argument")?;
+    if let Some(parent) = log_path.parent() {
+        fs::create_dir_all(parent).with_context(|| {
+            format!("Failed to create detached updater log directory {}", parent.display())
+        })?;
+    }
+
+    let mut log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .with_context(|| format!("Failed to create detached updater log {}", log_path.display()))?;
+    writeln!(
+        log,
+        "[{}] RUST LAUNCH REQUEST: script={}; parent_pid={}; argument_names={:?}",
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
+        script_path.display(),
+        std::process::id(),
+        args.iter().map(|(key, _)| key).collect::<Vec<_>>()
+    )?;
+    log.flush()?;
+
+    let process_id = crm_tool::script_manager::ScriptManager::new()
         .execute_script_detached_with_args(script_path, &borrowed_args)
+        .context("Failed to launch detached PowerShell update process")?;
+
+    writeln!(
+        log,
+        "[{}] RUST LAUNCH SUCCESS: powershell_pid={}",
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
+        process_id
+    )?;
+    log.flush()?;
+    info!(
+        "Detached updater PowerShell process launched: pid={}, log={}",
+        process_id,
+        log_path.display()
+    );
+    Ok(())
 }
 
 #[cfg(test)]
