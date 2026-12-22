@@ -1251,25 +1251,6 @@ window.crmManager = function () {
             return [...new Set(teams.map((item) => item?.team?.id || item?.team_id || item?.id).filter(Boolean))];
         },
 
-        crmBranchNames(entry) {
-            const profileUser = this.crmProfileUser(entry);
-            const mappings = Array.isArray(profileUser.branch_mappings) ? profileUser.branch_mappings : [];
-            const names = this.crmBranchIds(entry).map((id) =>
-                (this.masterMenus.branches || []).find((item) => String(item.id) === String(id))?.name ||
-                mappings.find((item) => String(item?.branch?.id || item?.branch_id) === String(id))?.branch?.name
-            ).filter(Boolean);
-            return [...new Set(names)].join(", ") || "—";
-        },
-
-        crmTeamNames(entry) {
-            const teams = Array.isArray(this.crmProfileUser(entry).teams) ? this.crmProfileUser(entry).teams : [];
-            const names = this.crmTeamIds(entry).map((id) =>
-                (this.masterMenus.teams || []).find((item) => String(item.id) === String(id))?.name ||
-                teams.find((item) => String(item?.team?.id || item?.team_id || item?.id) === String(id))?.team?.name
-            ).filter(Boolean);
-            return [...new Set(names)].join(", ") || "—";
-        },
-
         webexTeamNames(user) {
             const ids = Array.isArray(user?.teamIds) ? user.teamIds.map((item) =>
                 typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id || item?.team?.id)
@@ -1317,7 +1298,8 @@ window.crmManager = function () {
 
         crmBranchNames(entry) {
             const profileUser = this.crmProfileUser(entry);
-            const names = (profileUser.branch_mappings || []).map((item) => item?.branch?.name || this.lookupName("branches", item?.branch_id || item?.branch?.id)).filter(Boolean);
+            const mappings = Array.isArray(profileUser.branch_mappings) ? profileUser.branch_mappings : [];
+            const names = mappings.map((item) => item?.branch?.name || this.lookupName("branches", item?.branch_id || item?.branch?.id)).filter(Boolean);
             const profileBranchId = entry?.agent_profile?.branch_id;
             if (profileBranchId) names.push(this.lookupName("branches", profileBranchId));
             return [...new Set(names)].join(", ") || "—";
@@ -1325,7 +1307,8 @@ window.crmManager = function () {
 
         crmTeamNames(entry) {
             const profileUser = this.crmProfileUser(entry);
-            return [...new Set((profileUser.teams || []).map((item) => item?.team?.name || this.lookupName("teams", item?.team_id || item?.team?.id)).filter(Boolean))].join(", ") || "—";
+            const teams = Array.isArray(profileUser.teams) ? profileUser.teams : [];
+            return [...new Set(teams.map((item) => item?.team?.name || this.lookupName("teams", item?.team_id || item?.team?.id)).filter(Boolean))].join(", ") || "—";
         },
 
         crmBranchTeam(entry) {
