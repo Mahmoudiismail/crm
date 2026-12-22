@@ -3,7 +3,7 @@ use headless_chrome::{
     protocol::cdp::{types::Event, Network, Runtime},
     Browser, Tab,
 };
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tracing::{info, trace, warn};
 
