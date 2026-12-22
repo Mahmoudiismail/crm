@@ -72,6 +72,7 @@ window.crmManager = function () {
             calls: { callType: "", eventType: "", assignedUserName: "", contactStatus: "", minDuration: "", maxDuration: "" }
         },
         masterMenusLoaded: false,
+        masterMenusLoading: false,
         ticketStatusOptions: [{"id":"275688a4-df41-4725-ae56-fd2deab9c1c9","label":"Open"},{"id":"f38fafc3-bd3f-4dd0-ac6a-09dd7d51b6a0","label":"Follow-up"},{"id":"a1405c6e-50eb-4c65-a1ac-d2142c190bb0","label":"On-hold"},{"id":"399a4f01-af8c-4272-8255-a3c9996066bf","label":"Expired"},{"id":"46282444-7951-42eb-a27e-b2bc65c53727","label":"Closed"}],
         leadStatusOptions: [{"id":"18475e12-5da6-4680-aa76-6bf94703c0a6","label":"Open Lead"},{"id":"eabeb5a3-b853-40ae-b7b4-927964cc993a","label":"Secondary Lead"}],
         callStatusOptions: [{ id: "open", label: "Open" }, { id: "closed", label: "Closed" }],
@@ -400,6 +401,9 @@ window.crmManager = function () {
         },
 
         toggleSort(tab, field) {
+            if (tab === "users" && this.activeTab === "crm" && ["branch", "team"].includes(field) && !this.masterMenusLoaded && !this.masterMenusLoading) {
+                this.ensureMasterMenus().catch((error) => { this.error = error.message || "Could not load CRM branch/team names"; });
+            }
             const sorts = [...(this.tableSorts[tab] || [])];
             const index = sorts.findIndex((item) => item.field === field);
             if (index < 0) sorts.push({ field, direction: "asc" });
@@ -694,10 +698,15 @@ window.crmManager = function () {
         },
 
         async ensureMasterMenus() {
-            if (this.masterMenusLoaded) return;
-            const menus = await this.loadJson("/api/crm/master-menus");
-            this.masterMenus = menus || this.masterMenus;
-            this.masterMenusLoaded = true;
+            if (this.masterMenusLoaded || this.masterMenusLoading) return;
+            this.masterMenusLoading = true;
+            try {
+                const menus = await this.loadJson("/api/crm/master-menus");
+                this.masterMenus = menus || this.masterMenus;
+                this.masterMenusLoaded = true;
+            } finally {
+                this.masterMenusLoading = false;
+            }
         },
 
         async loadTab(tab, force = false) {
