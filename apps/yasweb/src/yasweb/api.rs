@@ -269,7 +269,7 @@ impl ApiClient {
             status = %settings_status,
             elapsed_ms = settings_started.elapsed().as_millis() as u64,
             headers = %settings_headers,
-            body = %format_body(&settings_body, false),
+            body_bytes = settings_body.len(),
             "YASWEB SETTINGS RESPONSE"
         );
         log_yasweb_http_exchange(serde_json::json!({
