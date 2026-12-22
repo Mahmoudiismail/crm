@@ -102,7 +102,7 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
     }
     serde_json::to_writer(&mut file, &event)
         .context("Could not serialize HTTP diagnostic event")?;
-    file.write_all(b"\\n")?;
+    file.write_all(b"\n")?;
     Ok(())
 }
 
