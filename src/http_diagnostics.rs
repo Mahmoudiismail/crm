@@ -95,53 +95,25 @@ fn schema_shape(value: &Value) -> Value {
     match value {
         Value::Object(object) => {
             let mut fields = serde_json::Map::new();
-            for (key, child) in object { fields.insert(key.clone(), schema_shape(child)); }
-            serde_json::json!({"kind":"object","fields":fields})
+            for (key, child) in object {
+                fields.insert(key.clone(), schema_shape(child));
+            }
+            serde_json::json!({"kind": "object", "fields": fields})
         }
         Value::Array(items) => {
-            let mut schema: Option<Value> = None;
-            for item in items {
-                let next = schema_shape(item);
-                schema = Some(match schema { Some(previous) => merge_schema_shapes(previous, next), None => next });
-            }
-            serde_json::json!({"kind":"array","items":schema.unwrap_or_else(|| serde_json::json!({"kind":"empty"}))})
+            // Keep the set of distinct item shapes, not their frequencies.
+            // Adding/removing records or changing an inner collection's length
+            // therefore does not count as an API schema change.
+            let mut item_shapes = items.iter().map(schema_shape).collect::<Vec<_>>();
+            item_shapes.sort_by_key(|shape| serde_json::to_string(shape).unwrap_or_default());
+            item_shapes.dedup();
+            serde_json::json!({"kind": "array", "item_shapes": item_shapes})
         }
-        Value::String(_) => serde_json::json!({"kind":"string"}),
-        Value::Number(_) => serde_json::json!({"kind":"number"}),
-        Value::Bool(_) => serde_json::json!({"kind":"boolean"}),
-        Value::Null => serde_json::json!({"kind":"null"}),
+        Value::String(_) => serde_json::json!({"kind": "string"}),
+        Value::Number(_) => serde_json::json!({"kind": "number"}),
+        Value::Bool(_) => serde_json::json!({"kind": "boolean"}),
+        Value::Null => serde_json::json!({"kind": "null"}),
     }
-}
-
-fn merge_schema_shapes(mut left: Value, right: Value) -> Value {
-    let left_kind = left.get("kind").and_then(Value::as_str).unwrap_or("");
-    let right_kind = right.get("kind").and_then(Value::as_str).unwrap_or("");
-    if left_kind == right_kind && left_kind == "object" {
-        if let (Some(left_fields), Some(right_fields)) = (
-            left.get_mut("fields").and_then(Value::as_object_mut),
-            right.get("fields").and_then(Value::as_object),
-        ) {
-            for (key, value) in right_fields {
-                if let Some(existing) = left_fields.remove(key) {
-                    left_fields.insert(key.clone(), merge_schema_shapes(existing, value.clone()));
-                } else { left_fields.insert(key.clone(), value.clone()); }
-            }
-        }
-        return left;
-    }
-    if left_kind == right_kind && left_kind == "array" {
-        let previous = left.get("items").cloned().unwrap_or(Value::Null);
-        let incoming = right.get("items").cloned().unwrap_or(Value::Null);
-        if let Some(object) = left.as_object_mut() {
-            object.insert("items".to_string(), merge_schema_shapes(previous, incoming));
-        }
-        return left;
-    }
-    if left == right { return left; }
-    let mut variants = vec![left, right];
-    variants.sort_by_key(|value| serde_json::to_string(value).unwrap_or_default());
-    variants.dedup();
-    serde_json::json!({"kind":"union","variants":variants})
 }
 
 fn sensitive_key(key: &str) -> bool {
