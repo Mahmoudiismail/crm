@@ -40,14 +40,18 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         let object = event
             .as_object_mut()
             .context("HTTP diagnostic event must be a JSON object")?;
-        let method = object.get("method").and_then(Value::as_str).unwrap_or("UNKNOWN");
+        let method = object
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or("UNKNOWN")
+            .to_ascii_uppercase();
         let endpoint = object
             .get("endpoint")
             .and_then(Value::as_str)
             .map(sanitize_endpoint)
             .unwrap_or_else(|| "/".to_string());
         object.insert("endpoint".to_string(), Value::String(endpoint.clone()));
-        let key = format!("{safe_name}|{}|{}", method.to_ascii_uppercase(), endpoint);
+        let key = format!("{safe_name}|{method}|{endpoint}");
         let schema_path = log_directory.join("http-response-schemas.json");
         let mut schemas: BTreeMap<String, String> = std::fs::read_to_string(&schema_path)
             .ok()
