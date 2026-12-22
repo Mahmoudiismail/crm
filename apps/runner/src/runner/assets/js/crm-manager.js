@@ -118,14 +118,14 @@ window.crmManager = function () {
         editForm: { user_id: "", first_name: "", last_name: "", display_name: "", title: "" },
         filters: { crm: "", webex: "", wxcc: "" },
         crmUserModal: {
-            open: false, mode: "create", saving: false, error: "",
+            open: false, mode: "create", saving: false, error: "", steps: [],
             agentProfileId: "", originalAccessGroupId: "",
             form: {
                 first_name: "", last_name: "", email: "", phone: "",
                 country_code: "+966", type: "user", accessGroupId: "",
                 branchIds: [], teamIds: [], cognito_username: "",
                 cognito_password: "", also_create_agent: true, priline: "",
-                agentActive: true, agentRole: "agent"
+                agentActive: true, agentRole: "agent", create_webex: true, license_ids: []
             }
         },
         crmBulkModal: {
@@ -197,6 +197,27 @@ window.crmManager = function () {
 
         recordFilterOptions(field) {
             return [...new Set(this.currentRecords.map((record) => this.recordFilterValue(record, field)).filter((value) => value && value !== "-"))].sort();
+        },
+
+        get standardWebexLicenses() {
+            return (this.webexLicenses || []).filter((license) => !this.isContactCenterLicense(license));
+        },
+
+        get contactCenterLicenses() {
+            return (this.webexLicenses || []).filter((license) => this.isContactCenterLicense(license));
+        },
+
+        isContactCenterLicense(license) {
+            return /contact\s*center/i.test(String(license?.name || license?.displayName || ""));
+        },
+
+        licenseUsageLabel(license) {
+            const used = Number(license?.consumedUnits ?? (Number(license?.consumedByUsers || 0) + Number(license?.consumedByWorkspaces || 0)));
+            const total = Number(license?.totalUnits);
+            const consumed = Number.isFinite(used) ? used : 0;
+            return Number.isFinite(total) && total > 0
+                ? "Used " + consumed + " / " + total + " · Available " + Math.max(0, total - consumed)
+                : "Used " + consumed + " · Total not reported";
         },
 
         get webexUsersWithAgentData() {
@@ -343,17 +364,35 @@ window.crmManager = function () {
         },
 
 
+        userSortValue(user, field) {
+            switch (field) {
+                case "name": return this.userName(user);
+                case "email": return this.userEmail(user);
+                case "status": return this.activeTab === "crm" ? this.crmUserStatus(user) : this.wxccAgentStatus(user);
+                case "agent_status": return this.activeTab === "crm" ? this.crmAgentStatus(user) : this.wxccAgentStatus(user);
+                case "branch": return this.activeTab === "crm" ? this.crmBranchNames(user) : (user.siteName || user.site?.name || "");
+                case "site": return user.siteName || user.site?.name || "";
+                case "team": return this.activeTab === "crm" ? this.crmTeamNames(user) : this.webexTeamNames(user);
+                case "created": return this.activeTab === "crm" ? (this.crmUserRecord(user).created_at || "") : (user.meta?.created || "");
+                case "updated": return this.activeTab === "crm" ? (user.agent_profile?.updated_at || this.crmUserRecord(user).updated_at || "") : (user.meta?.lastModified || "");
+                case "contact_center": return user.contactCenterEnabled === true ? "Enabled" : user.contactCenterEnabled === false ? "Disabled" : "";
+                default: return user?.[field] ?? "";
+            }
+        },
+
         sortRows(rows, tab) {
             const sorts = this.tableSorts[tab] || [];
             if (!sorts.length) return rows;
             return [...rows].sort((left, right) => {
                 for (const sort of sorts) {
-                    const value = (row) => tab === "users"
-                        ? (sort.field === "name" ? this.userName(row) : sort.field === "email" ? this.userEmail(row) : sort.field === "branch" ? this.crmBranchNames(row) : sort.field === "team" ? this.crmTeamNames(row) : sort.field === "status" ? (this.activeTab === "crm" ? this.crmUserStatus(row) : this.wxccAgentStatus(row)) : row?.[sort.field])
-                        : this.recordFilterValue(row, sort.field);
-                    const a = value(left), b = value(right);
+                    const a = tab === "users" ? this.userSortValue(left, sort.field) : this.recordFilterValue(left, sort.field);
+                    const b = tab === "users" ? this.userSortValue(right, sort.field) : this.recordFilterValue(right, sort.field);
                     const an = Number(a), bn = Number(b);
-                    const cmp = a !== "" && b !== "" && Number.isFinite(an) && Number.isFinite(bn) ? an - bn : String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true, sensitivity: "base" });
+                    const aDate = typeof a === "string" && a.includes("T") ? Date.parse(a) : NaN;
+                    const bDate = typeof b === "string" && b.includes("T") ? Date.parse(b) : NaN;
+                    const cmp = Number.isFinite(aDate) && Number.isFinite(bDate) ? aDate - bDate :
+                        (a !== "" && b !== "" && Number.isFinite(an) && Number.isFinite(bn) ? an - bn :
+                        String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true, sensitivity: "base" }));
                     if (cmp) return sort.direction === "desc" ? -cmp : cmp;
                 }
                 return 0;
@@ -1203,6 +1242,33 @@ window.crmManager = function () {
             return [...new Set(teams.map((item) => item?.team?.id || item?.team_id || item?.id).filter(Boolean))];
         },
 
+        crmBranchNames(entry) {
+            const profileUser = this.crmProfileUser(entry);
+            const mappings = Array.isArray(profileUser.branch_mappings) ? profileUser.branch_mappings : [];
+            const names = this.crmBranchIds(entry).map((id) =>
+                this.masterMenus.branches.find((item) => String(item.id) === String(id))?.name ||
+                mappings.find((item) => String(item?.branch?.id || item?.branch_id) === String(id))?.branch?.name
+            ).filter(Boolean);
+            return [...new Set(names)].join(", ") || "—";
+        },
+
+        crmTeamNames(entry) {
+            const teams = Array.isArray(this.crmProfileUser(entry).teams) ? this.crmProfileUser(entry).teams : [];
+            const names = this.crmTeamIds(entry).map((id) =>
+                this.masterMenus.teams.find((item) => String(item.id) === String(id))?.name ||
+                teams.find((item) => String(item?.team?.id || item?.team_id || item?.id) === String(id))?.team?.name
+            ).filter(Boolean);
+            return [...new Set(names)].join(", ") || "—";
+        },
+
+        webexTeamNames(user) {
+            const ids = Array.isArray(user?.teamIds) ? user.teamIds.map((item) =>
+                typeof item === "string" ? item : (item?.id || item?.teamId || item?.team_id || item?.team?.id)
+            ).filter(Boolean) : [];
+            const names = ids.map((id) => this.wxccTeams.find((team) => String(team.id) === String(id))?.name || user?.teamName || "").filter(Boolean);
+            return [...new Set(names)].join(", ") || user?.teamName || "";
+        },
+
         crmUserStatus(entry) {
             const value = this.crmUserRecord(entry).active ?? this.crmUserRecord(entry).status;
             if (typeof value === "boolean") return value ? "Active" : "Disabled";
@@ -1259,23 +1325,25 @@ window.crmManager = function () {
             return [branch !== "—" ? branch : "", team !== "—" ? team : ""].filter(Boolean).join(", ") || "—";
         },
 
-        openCrmCreateUser() {
+        async openCrmCreateUser() {
             this.crmUserModal = {
-                ...this.crmUserModal,
-                open: true,
-                mode: "create",
-                saving: false,
-                error: "",
-                agentProfileId: "",
-                originalAccessGroupId: "",
+                ...this.crmUserModal, open: true, mode: "create", saving: false, error: "", steps: [],
+                agentProfileId: "", originalAccessGroupId: "",
                 form: {
                     first_name: "", last_name: "", email: "", phone: "",
                     country_code: "+966", type: "user", accessGroupId: "",
-                    branchIds: [], teamIds: [], cognito_username: "",
-                    cognito_password: "", also_create_agent: true, priline: "",
-                    agentActive: true, agentRole: "agent"
+                    branchIds: [], teamIds: [], cognito_username: "", cognito_password: "",
+                    also_create_agent: true, priline: "", agentActive: true, agentRole: "agent",
+                    create_webex: true, license_ids: []
                 }
             };
+            try {
+                const data = await this.loadJson("/api/webex/licenses");
+                this.webexLicenses = Array.isArray(data.licenses) ? data.licenses : [];
+                this.loadedTabs.webexLicenses = true;
+            } catch (error) {
+                this.crmUserModal.error = "Could not load Webex licenses. You can still create a CRM-only user: " + error.message;
+            }
         },
 
         openCrmEditUser(entry) {
@@ -1305,7 +1373,8 @@ window.crmManager = function () {
                     also_create_agent: Boolean(profile.id),
                     priline: profile.priline_number || "",
                     agentActive: Boolean(profile.active),
-                    agentRole: profile.role || "agent"
+                    agentRole: profile.role || "agent",
+                    create_webex: false, license_ids: []
                 }
             };
         },
@@ -1362,13 +1431,26 @@ window.crmManager = function () {
             }
             modal.saving = true;
             modal.error = "";
+            modal.steps = [];
             try {
-                const payload = this.buildCrmUserPayload(
-                    form,
-                    modal.mode === "create" || form.accessGroupId !== modal.originalAccessGroupId
-                );
+                if (modal.mode === "create" && form.create_webex) {
+                    const webex = await this.sendMutation("/api/webex/users/create", {
+                        full_name: [form.first_name.trim(), form.last_name.trim()].join(" "),
+                        email: form.email.trim(),
+                    });
+                    modal.steps.push({ label: "Webex organization identity", status: webex.already_exists ? "already exists" : "success" });
+                    if (Array.isArray(form.license_ids) && form.license_ids.length) {
+                        const licenseResult = await this.sendMutation("/api/webex/users/licenses", {
+                            email: form.email.trim(), license_ids: form.license_ids,
+                        });
+                        modal.steps.push({ label: "Webex license assignment", status: licenseResult.partial_success ? "partial" : "success" });
+                    }
+                }
+
+                const payload = this.buildCrmUserPayload(form, modal.mode === "create" || form.accessGroupId !== modal.originalAccessGroupId);
                 if (modal.mode === "create") {
                     await this.crmMutation("/api/crm/users", "POST", payload);
+                    modal.steps.push({ label: "CRM user", status: "success" });
                 } else {
                     const current = this.crmUsers.find((entry) => this.crmUserRecord(entry).id === form.id);
                     await this.crmMutation("/api/crm/users/" + encodeURIComponent(form.id), "PUT", payload);
@@ -1384,10 +1466,12 @@ window.crmManager = function () {
                         });
                     }
                 }
-                modal.open = false;
                 await this.loadTab("crm", true);
+                if (modal.mode === "create" && form.create_webex && this.loadedTabs.webex) await this.loadTab("webex", true);
+                modal.open = false;
             } catch (error) {
-                modal.error = error.message || "CRM user save failed";
+                modal.error = error.message || "CRM/Webex user save failed";
+                if (modal.steps.length) modal.error = "Partial provisioning: " + modal.error + " Review completed steps before retrying.";
             } finally {
                 modal.saving = false;
             }
@@ -1612,7 +1696,7 @@ window.crmManager = function () {
                     license_ids: this.selectedLicenseIds,
                 });
                 await this.refresh();
-                this.licenseResultText = JSON.stringify(result.response || {}, null, 2);
+                this.licenseResultText = result.partial_success ? "License assignment partially succeeded. Verify assigned products in Control Hub." : "License assignment request accepted. Verify assigned products in Control Hub.";
                 this.error = result.partial_success
                     ? "Webex license assignment partially succeeded (HTTP 206). Review the response and verify the user's licenses."
                     : "Webex license assignment request accepted. Verify the assigned licenses in Control Hub; the catalog refresh does not confirm per-user assignment.";
@@ -1854,7 +1938,7 @@ window.crmManager = function () {
                         email: this.createForm.email,
                         license_ids: this.createForm.license_ids,
                     });
-                    this.licenseResultText = JSON.stringify(licenseResult.response || {}, null, 2);
+                    this.licenseResultText = licenseResult.partial_success ? "License assignment partially succeeded. Verify assigned products in Control Hub." : "License assignment request accepted. Verify assigned products in Control Hub.";
                     this.addOperationStep(
                         "Webex license assignment",
                         licenseResult.partial_success ? "partial (HTTP 206)" : "accepted; verify"
