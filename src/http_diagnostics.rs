@@ -2,6 +2,8 @@
 
 use anyhow::{Context, Result};
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{Hash, Hasher};
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
 
@@ -21,7 +23,64 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         })
         .collect::<String>();
     anyhow::ensure!(!safe_name.is_empty(), "HTTP diagnostics app name is empty");
+    let response_schema = event
+        .get("response_body")
+        .and_then(response_schema_fingerprint);
 
+    let _guard = LOG_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .map_err(|_| anyhow::anyhow!("HTTP diagnostics log lock was poisoned"))?;
+    let directory = crate::utils::executable_dir()?;
+    let log_directory = directory.join("logs");
+    std::fs::create_dir_all(&log_directory)
+        .with_context(|| format!("Could not create {}", log_directory.display()))?;
+
+    // Fingerprint the borrowed response JSON before redaction. If the shape is
+    // unchanged, discard the body before any full-body serialization occurs.
+    if let Some(fingerprint) = response_schema {
+        let object = event
+            .as_object_mut()
+            .context("HTTP diagnostic event must be a JSON object")?;
+        let method = object
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or("UNKNOWN")
+            .to_ascii_uppercase();
+        let endpoint = object
+            .get("endpoint")
+            .and_then(Value::as_str)
+            .map(sanitize_endpoint)
+            .unwrap_or_else(|| "/".to_string());
+        object.insert("endpoint".to_string(), Value::String(endpoint.clone()));
+        let key = format!("{safe_name}|{method}|{endpoint}");
+        let schema_path = log_directory.join("http-response-schemas.json");
+        let mut schemas: BTreeMap<String, BTreeSet<String>> = std::fs::read_to_string(&schema_path)
+            .ok()
+            .and_then(|contents| serde_json::from_str(&contents).ok())
+            .unwrap_or_default();
+        let changed = register_response_schema(&mut schemas, key, fingerprint.clone());
+        if changed {
+            std::fs::write(&schema_path, serde_json::to_vec_pretty(&schemas)?)
+                .with_context(|| format!("Could not update {}", schema_path.display()))?;
+        } else {
+            object.insert(
+                "response_body".to_string(),
+                serde_json::json!({
+                    "omitted": true,
+                    "reason": "response_schema_unchanged"
+                }),
+            );
+        }
+        object.insert("response_schema_changed".to_string(), Value::Bool(changed));
+        object.insert(
+            "response_schema_fingerprint".to_string(),
+            Value::String(fingerprint),
+        );
+    }
+
+    // Full response payloads are redacted and size-capped only for a new or
+    // changed schema. Repeated unchanged responses never get serialized to disk.
     redact_event(&mut event);
     if let Some(object) = event.as_object_mut() {
         object.insert(
@@ -43,14 +102,6 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         );
     }
 
-    let _guard = LOG_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .map_err(|_| anyhow::anyhow!("HTTP diagnostics log lock was poisoned"))?;
-    let directory = crate::utils::executable_dir()?;
-    let log_directory = directory.join("logs");
-    std::fs::create_dir_all(&log_directory)
-        .with_context(|| format!("Could not create {}", log_directory.display()))?;
     let path = log_directory.join(format!("{safe_name}_api.log"));
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -64,6 +115,64 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         .context("Could not serialize HTTP diagnostic event")?;
     file.write_all(b"\n")?;
     Ok(())
+}
+
+fn register_response_schema(
+    schemas: &mut BTreeMap<String, BTreeSet<String>>,
+    endpoint_key: String,
+    fingerprint: String,
+) -> bool {
+    schemas.entry(endpoint_key).or_default().insert(fingerprint)
+}
+
+fn response_schema_fingerprint(body: &Value) -> Option<String> {
+    fn fingerprint(value: &Value) -> Option<String> {
+        if value.is_null()
+            || (value.get("omitted").and_then(Value::as_bool) == Some(true)
+                && value.get("reason").is_some())
+            || (value.get("truncated").and_then(Value::as_bool) == Some(true)
+                && value.get("original_bytes").is_some())
+        {
+            return None;
+        }
+        let serialized = serde_json::to_vec(&schema_shape(value)).ok()?;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        serialized.hash(&mut hasher);
+        Some(format!("{:016x}", hasher.finish()))
+    }
+
+    match body {
+        Value::String(raw) => {
+            let parsed = serde_json::from_str::<Value>(raw).ok()?;
+            fingerprint(&parsed)
+        }
+        value => fingerprint(value),
+    }
+}
+
+fn schema_shape(value: &Value) -> Value {
+    match value {
+        Value::Object(object) => {
+            let mut fields = serde_json::Map::new();
+            for (key, child) in object {
+                fields.insert(key.clone(), schema_shape(child));
+            }
+            serde_json::json!({"kind": "object", "fields": fields})
+        }
+        Value::Array(items) => {
+            // Keep the set of distinct item shapes, not their frequencies.
+            // Adding/removing records or changing an inner collection's length
+            // therefore does not count as an API schema change.
+            let mut item_shapes = items.iter().map(schema_shape).collect::<Vec<_>>();
+            item_shapes.sort_by_key(|shape| serde_json::to_string(shape).unwrap_or_default());
+            item_shapes.dedup();
+            serde_json::json!({"kind": "array", "item_shapes": item_shapes})
+        }
+        Value::String(_) => serde_json::json!({"kind": "string"}),
+        Value::Number(_) => serde_json::json!({"kind": "number"}),
+        Value::Bool(_) => serde_json::json!({"kind": "boolean"}),
+        Value::Null => serde_json::json!({"kind": "null"}),
+    }
 }
 
 fn sensitive_key(key: &str) -> bool {
@@ -126,13 +235,53 @@ fn sanitize_endpoint(endpoint: &str) -> String {
         let current = segments[index].to_ascii_lowercase();
         if [
             "users",
+            "user",
             "agent-profile",
             "agent-profiles",
             "contacts",
             "identities",
+            "teams",
+            "team",
+            "sites",
+            "site",
+            "skill-profile",
+            "multimedia-profile",
+            "contact-service-queue",
+            "queue",
+            "assignment-rules",
+            "forms",
+            "tickets",
+            "ticket",
+            "leads",
+            "lead",
+            "call-log",
+            "calls",
+            "call",
+            "organization",
+            "organizations",
         ]
         .contains(&previous.as_str())
-            && !["bulk", "me", "search", "count", "status"].contains(&current.as_str())
+            && ![
+                "bulk",
+                "me",
+                "search",
+                "count",
+                "status",
+                "create",
+                "update",
+                "licenses",
+                "license",
+                "assign",
+                "activate",
+                "deactivate",
+                "suspend",
+                "clear",
+                "events",
+                "report",
+                "details",
+                "detail",
+            ]
+            .contains(&current.as_str())
         {
             segments[index] = "{id}".to_string();
         }
@@ -253,6 +402,22 @@ mod tests {
     }
 
     #[test]
+    fn endpoint_sanitization_preserves_static_user_actions_and_redacts_resource_ids() {
+        assert_eq!(
+            sanitize_endpoint("/api/webex/users/create"),
+            "/api/webex/users/create"
+        );
+        assert_eq!(
+            sanitize_endpoint("/api/webex/users/licenses"),
+            "/api/webex/users/licenses"
+        );
+        assert_eq!(
+            sanitize_endpoint("/organization/org-123/user/user-456"),
+            "/organization/{id}/user/{id}"
+        );
+    }
+
+    #[test]
     fn http_exchange_log_redacts_user_ids_and_dynamic_endpoint_segments() {
         let mut event = serde_json::json!({
             "endpoint": "https://crm.example.invalid/medi-crm/vault/v1/users/user-123?token=secret",
@@ -266,6 +431,38 @@ mod tests {
         assert!(event["endpoint"].as_str().unwrap().ends_with("/users/{id}"));
         assert_eq!(event["response_body"]["id"], "[REDACTED]");
         assert_eq!(event["response_body"]["active"], false);
+    }
+
+    #[test]
+    fn known_response_schema_variants_are_not_logged_again_when_they_recur() {
+        let mut schemas = BTreeMap::new();
+        assert!(register_response_schema(
+            &mut schemas,
+            "GET|/users".to_string(),
+            "shape-a".to_string()
+        ));
+        assert!(register_response_schema(
+            &mut schemas,
+            "GET|/users".to_string(),
+            "shape-b".to_string()
+        ));
+        assert!(!register_response_schema(
+            &mut schemas,
+            "GET|/users".to_string(),
+            "shape-a".to_string()
+        ));
+        assert_eq!(schemas["GET|/users"].len(), 2);
+    }
+
+    #[test]
+    fn response_schema_ignores_values_and_array_counts_but_detects_new_fields() {
+        let first =
+            serde_json::json!({"count":1,"items":[{"id":"one","name":"A","team":{"id":"t1"}}]});
+        let same = serde_json::json!({"count":2,"items":[{"id":"two","name":"B","team":{"id":"t2"}},{"id":"three","name":"C","team":{"id":"t3"}}]});
+        let changed = serde_json::json!({"count":2,"items":[{"id":"two","name":"B","email":"private","team":{"id":"t2"}}]});
+        let first_hash = response_schema_fingerprint(&first).unwrap();
+        assert_eq!(first_hash, response_schema_fingerprint(&same).unwrap());
+        assert_ne!(first_hash, response_schema_fingerprint(&changed).unwrap());
     }
 
     #[test]

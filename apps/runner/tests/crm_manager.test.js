@@ -482,6 +482,54 @@ test("Table sorting supports multiple ordered columns", () => {
 });
 
 
+test("CRM user sorting resolves branch/team labels and sorts date fields", () => {
+    const { manager } = createManager();
+    manager.activeTab = "crm";
+    manager.masterMenus = { branches: [{ id: "b1", name: "Cairo" }], teams: [{ id: "t1", name: "Support" }] };
+    const rows = [
+        { user: { id: "u2", first_name: "Zoe", email: "z@example.invalid", created_at: "2026-02-01T00:00:00Z" }, agent_profile: { user: { branch_mappings: [{ branch_id: "b1" }], teams: [{ team_id: "t1" }] } } },
+        { user: { id: "u1", first_name: "Alex", email: "a@example.invalid", created_at: "2026-01-01T00:00:00Z" }, agent_profile: { user: { branch_mappings: [], teams: [] } } },
+    ];
+    assert.equal(manager.crmBranchNames(rows[0]), "Cairo");
+    assert.equal(manager.crmTeamNames(rows[0]), "Support");
+    manager.tableSorts.users = [{ field: "name", direction: "asc" }];
+    assert.deepEqual(Array.from(manager.sortRows(rows, "users"), (row) => row.user.id), ["u1", "u2"]);
+    manager.tableSorts.users = [{ field: "created", direction: "desc" }];
+    assert.deepEqual(Array.from(manager.sortRows(rows, "users"), (row) => row.user.id), ["u2", "u1"]);
+});
+
+test("Webex license catalog separates Contact Center and reports usage without displaying IDs", () => {
+    const { manager } = createManager();
+    manager.webexLicenses = [
+        { id: "hidden-1", name: "Webex Calling - Professional", consumedUnits: 5, totalUnits: 20 },
+        { id: "hidden-2", name: "Contact center Standard Agent", consumedUnits: 8, totalUnits: 10 },
+    ];
+    assert.equal(manager.standardWebexLicenses.length, 1);
+    assert.equal(manager.contactCenterLicenses.length, 1);
+    assert.equal(manager.licenseUsageLabel(manager.webexLicenses[0]), "Used 5 / 20 · Available 15");
+    const template = fs.readFileSync(path.join(__dirname, "../src/runner/gui/templates.rs"), "utf8");
+    assert.match(template, /Contact Center licenses/);
+    assert.doesNotMatch(template, /x-text="license\.id"/);
+});
+
+test("Combined CRM and Webex create provisions identity and licenses before CRM user", async () => {
+    const { manager } = createManager();
+    manager.crmUserModal = {
+        open: true, mode: "create", saving: false, error: "", steps: [], agentProfileId: "", originalAccessGroupId: "",
+        form: { first_name: "Example", last_name: "Agent", email: "agent@example.invalid", phone: "123", country_code: "+966",
+            type: "user", accessGroupId: "access-1", branchIds: [], teamIds: [], cognito_username: "", cognito_password: "",
+            also_create_agent: false, priline: "", agentActive: true, agentRole: "agent", create_webex: true, license_ids: ["license-1"] },
+    };
+    const calls = [];
+    manager.sendMutation = async (route, payload) => { calls.push({ route, payload }); return route.endsWith("/create") ? { already_exists: false } : { partial_success: false }; };
+    manager.crmMutation = async (route, method, payload) => { calls.push({ route, method, payload }); return {}; };
+    manager.loadTab = async () => {};
+    await manager.saveCrmUser();
+    assert.deepEqual(calls.map((call) => call.route), ["/api/webex/users/create", "/api/webex/users/licenses", "/api/crm/users"]);
+    assert.equal(manager.crmUserModal.open, false);
+    assert.equal(manager.crmUserModal.steps.length, 3);
+});
+
 test("Set Online updates the existing CRM agent profile through its authenticated route", async () => {
     const { manager } = createManager();
     const user = {

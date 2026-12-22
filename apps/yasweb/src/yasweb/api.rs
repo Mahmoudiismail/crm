@@ -269,7 +269,7 @@ impl ApiClient {
             status = %settings_status,
             elapsed_ms = settings_started.elapsed().as_millis() as u64,
             headers = %settings_headers,
-            body = %format_body(&settings_body, false),
+            body_bytes = settings_body.len(),
             "YASWEB SETTINGS RESPONSE"
         );
         log_yasweb_http_exchange(serde_json::json!({
@@ -478,7 +478,6 @@ impl ApiClient {
                 return Err(error).context("Could not read Yasweb API response body");
             }
         };
-        let response_body = format_body(&body, false);
         let response_completed_at = ZonedDateTime::now()
             .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
             .to_string();
@@ -491,7 +490,6 @@ impl ApiClient {
             elapsed_ms = request_started.elapsed().as_millis() as u64,
             headers = %response_headers,
             body_bytes = body.len(),
-            body = %response_body,
             "YASWEB HTTP RESPONSE"
         );
         log_yasweb_http_exchange(serde_json::json!({

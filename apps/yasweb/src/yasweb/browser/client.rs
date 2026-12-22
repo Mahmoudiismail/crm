@@ -1,15 +1,13 @@
 use anyhow::{Context, Result};
-use base64::Engine as _;
 use headless_chrome::{
     protocol::cdp::{types::Event, Network, Runtime},
     Browser, Tab,
 };
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tracing::{info, trace, warn};
 
-use crate::yasweb::diagnostics::{format_body, redact_json};
+use crate::yasweb::diagnostics::redact_json;
 
 // `Browser::new_tab` waits for a CDP target-created event. Serialize calls so
 // concurrent report jobs cannot race while opening tabs.
@@ -76,8 +74,6 @@ pub fn enable_network_logging(
     tab.call_method(Runtime::Enable(None))
         .context("Failed to enable browser runtime exception events")?;
 
-    let weak_tab = Arc::downgrade(tab);
-    let response_mime_types = Arc::new(Mutex::new(HashMap::<String, String>::new()));
     let events = tab
         .add_event_listener(Arc::new(move |event: &Event| match event {
             Event::NetworkRequestWillBeSent(req) => {
@@ -93,11 +89,6 @@ pub fn enable_network_logging(
                 );
             }
             Event::NetworkResponseReceived(res) => {
-                let request_key = format!("{:?}", res.params.request_id);
-                response_mime_types
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .insert(request_key, res.params.response.mime_type.clone());
                 let response = serde_json::to_value(&res.params.response)
                     .map(|value| redact_json(&value))
                     .unwrap_or_else(|_| serde_json::json!({"serialization": "failed"}));
@@ -172,79 +163,13 @@ pub fn enable_network_logging(
                 );
             }
             Event::NetworkLoadingFinished(finished) => {
-                let request_id = finished.params.request_id.clone();
-                let encoded_data_length = finished.params.encoded_data_length;
-                let request_key = format!("{:?}", request_id);
-                let mime_type = response_mime_types
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .remove(&request_key)
-                    .unwrap_or_default();
-                let is_textual = mime_type.is_empty()
-                    || mime_type.starts_with("text/")
-                    || mime_type.contains("json")
-                    || mime_type.contains("xml")
-                    || mime_type.contains("javascript")
-                    || mime_type.contains("x-www-form-urlencoded");
-                if !is_textual {
-                    trace!(
-                        target: "yasweb::browser_network",
-                        event = "response_body_skipped",
-                        request_id = ?request_id,
-                        mime_type,
-                        encoded_data_length,
-                        "YASWEB BROWSER BINARY RESPONSE BODY SUMMARIZED"
-                    );
-                    return;
-                }
-                let tab_ref = weak_tab.clone();
-                std::thread::spawn(move || {
-                    let Some(tab) = tab_ref.upgrade() else {
-                        return;
-                    };
-                    match tab.call_method(Network::GetResponseBody {
-                        request_id: request_id.clone(),
-                    }) {
-                        Ok(response_body) => {
-                            let bytes = if response_body.base_64_encoded {
-                                match base64::engine::general_purpose::STANDARD
-                                    .decode(&response_body.body)
-                                {
-                                    Ok(bytes) => bytes,
-                                    Err(error) => {
-                                        warn!(
-                                            target: "yasweb::browser_network",
-                                            request_id = ?request_id,
-                                            error = %error,
-                                            "Could not decode browser response body"
-                                        );
-                                        return;
-                                    }
-                                }
-                            } else {
-                                response_body.body.into_bytes()
-                            };
-                            let body = format_body(&bytes, false);
-                            trace!(
-                                target: "yasweb::browser_network",
-                                event = "response_body",
-                                request_id = ?request_id,
-                                encoded_data_length,
-                                body_bytes = bytes.len(),
-                                body = %body,
-                                "YASWEB BROWSER NETWORK RESPONSE BODY"
-                            );
-                        }
-                        Err(error) => trace!(
-                            target: "yasweb::browser_network",
-                            event = "response_body_unavailable",
-                            request_id = ?request_id,
-                            encoded_data_length,
-                            error = %format!("{error:#}"),
-                            "Browser response body was unavailable from CDP"
-                        ),
-                    }
-                });
+                trace!(
+                    target: "yasweb::browser_network",
+                    event = "loading_finished",
+                    request_id = ?finished.params.request_id,
+                    encoded_data_length = finished.params.encoded_data_length,
+                    "YASWEB BROWSER NETWORK RESPONSE COMPLETED"
+                );
             }
             Event::NetworkLoadingFailed(failed) => {
                 let failure = serde_json::to_value(&failed.params)
