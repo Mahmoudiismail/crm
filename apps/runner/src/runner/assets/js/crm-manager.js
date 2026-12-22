@@ -119,7 +119,7 @@ window.crmManager = function () {
         editForm: { user_id: "", first_name: "", last_name: "", display_name: "", title: "" },
         filters: { crm: "", webex: "", wxcc: "" },
         crmUserModal: {
-            open: false, mode: "create", saving: false, error: "", steps: [],
+            open: false, mode: "create", saving: false, completed: false, error: "", steps: [],
             agentProfileId: "", originalAccessGroupId: "",
             form: {
                 first_name: "", last_name: "", email: "", phone: "",
@@ -1255,7 +1255,7 @@ window.crmManager = function () {
             const profileUser = this.crmProfileUser(entry);
             const mappings = Array.isArray(profileUser.branch_mappings) ? profileUser.branch_mappings : [];
             const names = this.crmBranchIds(entry).map((id) =>
-                this.masterMenus.branches.find((item) => String(item.id) === String(id))?.name ||
+                (this.masterMenus.branches || []).find((item) => String(item.id) === String(id))?.name ||
                 mappings.find((item) => String(item?.branch?.id || item?.branch_id) === String(id))?.branch?.name
             ).filter(Boolean);
             return [...new Set(names)].join(", ") || "—";
@@ -1264,7 +1264,7 @@ window.crmManager = function () {
         crmTeamNames(entry) {
             const teams = Array.isArray(this.crmProfileUser(entry).teams) ? this.crmProfileUser(entry).teams : [];
             const names = this.crmTeamIds(entry).map((id) =>
-                this.masterMenus.teams.find((item) => String(item.id) === String(id))?.name ||
+                (this.masterMenus.teams || []).find((item) => String(item.id) === String(id))?.name ||
                 teams.find((item) => String(item?.team?.id || item?.team_id || item?.id) === String(id))?.team?.name
             ).filter(Boolean);
             return [...new Set(names)].join(", ") || "—";
@@ -1336,7 +1336,7 @@ window.crmManager = function () {
 
         async openCrmCreateUser() {
             this.crmUserModal = {
-                ...this.crmUserModal, open: true, mode: "create", saving: false, error: "", steps: [],
+                ...this.crmUserModal, open: true, mode: "create", saving: false, completed: false, error: "", steps: [],
                 agentProfileId: "", originalAccessGroupId: "",
                 form: {
                     first_name: "", last_name: "", email: "", phone: "",
@@ -1363,7 +1363,9 @@ window.crmManager = function () {
                 open: true,
                 mode: "edit",
                 saving: false,
+                completed: false,
                 error: "",
+                steps: [],
                 agentProfileId: profile.id || "",
                 originalAccessGroupId: this.crmAccessGroupId(entry),
                 form: {
@@ -1430,6 +1432,7 @@ window.crmManager = function () {
         async saveCrmUser() {
             const modal = this.crmUserModal;
             const form = modal.form;
+            if (modal.completed) return;
             if (!form.first_name.trim() || !form.last_name.trim() || !form.email.trim() || !form.phone.trim()) {
                 modal.error = "First name, last name, email and phone are required.";
                 return;
@@ -1439,8 +1442,10 @@ window.crmManager = function () {
                 return;
             }
             modal.saving = true;
+            modal.completed = false;
             modal.error = "";
             modal.steps = [];
+            let partialLicenseAssignment = false;
             try {
                 if (modal.mode === "create" && form.create_webex) {
                     const webex = await this.sendMutation("/api/webex/users/create", {
@@ -1453,6 +1458,7 @@ window.crmManager = function () {
                             email: form.email.trim(), license_ids: form.license_ids,
                         });
                         modal.steps.push({ label: "Webex license assignment", status: licenseResult.partial_success ? "partial" : "success" });
+                        partialLicenseAssignment = licenseResult.partial_success === true;
                     }
                 }
 
@@ -1477,7 +1483,12 @@ window.crmManager = function () {
                 }
                 await this.loadTab("crm", true);
                 if (modal.mode === "create" && form.create_webex && this.loadedTabs.webex) await this.loadTab("webex", true);
-                modal.open = false;
+                if (partialLicenseAssignment) {
+                    modal.completed = true;
+                    modal.error = "CRM and Webex users were created, but license assignment partially succeeded. Verify the assigned products in Control Hub before closing.";
+                } else {
+                    modal.open = false;
+                }
             } catch (error) {
                 modal.error = error.message || "CRM/Webex user save failed";
                 if (modal.steps.length) modal.error = "Partial provisioning: " + modal.error + " Review completed steps before retrying.";
