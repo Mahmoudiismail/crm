@@ -1617,7 +1617,7 @@ pub(crate) fn render_crm_manager_page() -> String {
       </div>
       <div class="mt-5 flex justify-end gap-2 border-t pt-4">
         <button type="button" @click="crmUserModal.open=false" :disabled="crmUserModal.saving" class="rounded border px-4 py-2 text-sm">Cancel</button>
-        <button type="button" @click="saveCrmUser()" :disabled="crmUserModal.saving" class="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="crmUserModal.saving ? 'Saving…' : (crmUserModal.mode==='create' ? 'Create CRM + Webex User' : 'Save Changes')"></button>
+        <button type="button" @click="saveCrmUser()" :disabled="crmUserModal.saving || crmUserModal.completed" class="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="crmUserModal.saving ? 'Saving…' : (crmUserModal.completed ? 'Completed' : (crmUserModal.mode==='create' ? 'Create CRM + Webex User' : 'Save Changes'))"></button>
       </div>
     </section>
   </div>
