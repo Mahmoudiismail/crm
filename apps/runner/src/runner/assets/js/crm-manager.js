@@ -1466,6 +1466,8 @@ window.crmManager = function () {
                 if (modal.mode === "create") {
                     await this.crmMutation("/api/crm/users", "POST", payload);
                     modal.steps.push({ label: "CRM user", status: "success" });
+                    // Prevent a duplicate CRM POST if the subsequent list refresh fails.
+                    modal.completed = true;
                 } else {
                     const current = this.crmUsers.find((entry) => this.crmUserRecord(entry).id === form.id);
                     await this.crmMutation("/api/crm/users/" + encodeURIComponent(form.id), "PUT", payload);
