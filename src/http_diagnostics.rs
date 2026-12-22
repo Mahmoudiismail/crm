@@ -204,13 +204,54 @@ fn sanitize_endpoint(endpoint: &str) -> String {
         let current = segments[index].to_ascii_lowercase();
         if [
             "users",
+            "user",
             "agent-profile",
             "agent-profiles",
             "contacts",
             "identities",
+            "teams",
+            "team",
+            "sites",
+            "site",
+            "skill-profile",
+            "multimedia-profile",
+            "contact-service-queue",
+            "queue",
+            "assignment-rules",
+            "forms",
+            "tickets",
+            "ticket",
+            "leads",
+            "lead",
+            "call-log",
+            "calls",
+            "call",
+            "organization",
+            "organizations",
+            "scim",
         ]
         .contains(&previous.as_str())
-            && !["bulk", "me", "search", "count", "status"].contains(&current.as_str())
+            && ![
+                "bulk",
+                "me",
+                "search",
+                "count",
+                "status",
+                "create",
+                "update",
+                "licenses",
+                "license",
+                "assign",
+                "activate",
+                "deactivate",
+                "suspend",
+                "clear",
+                "events",
+                "report",
+                "details",
+                "detail",
+            ]
+            .contains(&current.as_str())
         {
             segments[index] = "{id}".to_string();
         }
@@ -328,6 +369,13 @@ mod tests {
         assert_eq!(event["request_body"]["authorization"], "[REDACTED]");
         assert_eq!(event["request_body"]["enabled"], false);
         assert_eq!(event["response_body"]["id"], "user-123");
+    }
+
+    #[test]
+    fn endpoint_sanitization_preserves_static_user_actions_and_redacts_resource_ids() {
+        assert_eq!(sanitize_endpoint("/api/webex/users/create"), "/api/webex/users/create");
+        assert_eq!(sanitize_endpoint("/api/webex/users/licenses"), "/api/webex/users/licenses");
+        assert_eq!(sanitize_endpoint("/organization/org-123/user/user-456"), "/organization/{id}/user/{id}");
     }
 
     #[test]
