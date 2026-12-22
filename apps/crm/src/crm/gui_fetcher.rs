@@ -2353,7 +2353,12 @@ async fn fetch_gui_page(
         let diagnostics_elapsed_ms = diagnostics_started.elapsed().as_millis();
         debug!(
             "GUI API {} offset={} limit={} status={} response_bytes={} diagnostics_ms={}",
-            endpoint, offset, page_size, status, body.len(), diagnostics_elapsed_ms
+            endpoint,
+            offset,
+            page_size,
+            status,
+            body.len(),
+            diagnostics_elapsed_ms
         );
         anyhow::bail!(
             "GUI API {} returned HTTP {} at offset {}",

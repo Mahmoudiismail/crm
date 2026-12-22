@@ -23,7 +23,9 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         })
         .collect::<String>();
     anyhow::ensure!(!safe_name.is_empty(), "HTTP diagnostics app name is empty");
-    let response_schema = event.get("response_body").and_then(response_schema_fingerprint);
+    let response_schema = event
+        .get("response_body")
+        .and_then(response_schema_fingerprint);
 
     let _guard = LOG_LOCK
         .get_or_init(|| Mutex::new(()))
@@ -401,9 +403,18 @@ mod tests {
 
     #[test]
     fn endpoint_sanitization_preserves_static_user_actions_and_redacts_resource_ids() {
-        assert_eq!(sanitize_endpoint("/api/webex/users/create"), "/api/webex/users/create");
-        assert_eq!(sanitize_endpoint("/api/webex/users/licenses"), "/api/webex/users/licenses");
-        assert_eq!(sanitize_endpoint("/organization/org-123/user/user-456"), "/organization/{id}/user/{id}");
+        assert_eq!(
+            sanitize_endpoint("/api/webex/users/create"),
+            "/api/webex/users/create"
+        );
+        assert_eq!(
+            sanitize_endpoint("/api/webex/users/licenses"),
+            "/api/webex/users/licenses"
+        );
+        assert_eq!(
+            sanitize_endpoint("/organization/org-123/user/user-456"),
+            "/organization/{id}/user/{id}"
+        );
     }
 
     #[test]
@@ -425,15 +436,28 @@ mod tests {
     #[test]
     fn known_response_schema_variants_are_not_logged_again_when_they_recur() {
         let mut schemas = BTreeMap::new();
-        assert!(register_response_schema(&mut schemas, "GET|/users".to_string(), "shape-a".to_string()));
-        assert!(register_response_schema(&mut schemas, "GET|/users".to_string(), "shape-b".to_string()));
-        assert!(!register_response_schema(&mut schemas, "GET|/users".to_string(), "shape-a".to_string()));
+        assert!(register_response_schema(
+            &mut schemas,
+            "GET|/users".to_string(),
+            "shape-a".to_string()
+        ));
+        assert!(register_response_schema(
+            &mut schemas,
+            "GET|/users".to_string(),
+            "shape-b".to_string()
+        ));
+        assert!(!register_response_schema(
+            &mut schemas,
+            "GET|/users".to_string(),
+            "shape-a".to_string()
+        ));
         assert_eq!(schemas["GET|/users"].len(), 2);
     }
 
     #[test]
     fn response_schema_ignores_values_and_array_counts_but_detects_new_fields() {
-        let first = serde_json::json!({"count":1,"items":[{"id":"one","name":"A","team":{"id":"t1"}}]});
+        let first =
+            serde_json::json!({"count":1,"items":[{"id":"one","name":"A","team":{"id":"t1"}}]});
         let same = serde_json::json!({"count":2,"items":[{"id":"two","name":"B","team":{"id":"t2"}},{"id":"three","name":"C","team":{"id":"t3"}}]});
         let changed = serde_json::json!({"count":2,"items":[{"id":"two","name":"B","email":"private","team":{"id":"t2"}}]});
         let first_hash = response_schema_fingerprint(&first).unwrap();
