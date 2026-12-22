@@ -23,6 +23,7 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         })
         .collect::<String>();
     anyhow::ensure!(!safe_name.is_empty(), "HTTP diagnostics app name is empty");
+    let response_schema = event.get("response_body").and_then(response_schema_fingerprint);
 
     let _guard = LOG_LOCK
         .get_or_init(|| Mutex::new(()))
@@ -35,7 +36,7 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
 
     // Fingerprint the borrowed response JSON before redaction. If the shape is
     // unchanged, discard the body before any full-body serialization occurs.
-    if let Some(fingerprint) = event.get("response_body").and_then(response_schema_fingerprint) {
+    if let Some(fingerprint) = response_schema {
         let object = event
             .as_object_mut()
             .context("HTTP diagnostic event must be a JSON object")?;
