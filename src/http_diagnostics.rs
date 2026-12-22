@@ -24,19 +24,8 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         .collect::<String>();
     anyhow::ensure!(!safe_name.is_empty(), "HTTP diagnostics app name is empty");
 
-    // Compare response structure, not values or collection sizes. New fields in
-    // any object (including an object inside an array) trigger one full sample.
-    let response_schema = event.get("response_body").and_then(response_schema_fingerprint);
-    redact_event(&mut event);
-    if let Some(object) = event.as_object_mut() {
-        object.insert("timestamp_utc".to_string(), Value::String(jiff::Timestamp::now().to_string()));
-        object.insert("app_name".to_string(), Value::String(safe_name.clone()));
-        object.insert("build_commit".to_string(), Value::String(crate::utils::build_metadata().commit_sha.to_string()));
-        object.insert("session_id".to_string(), Value::String(crate::utils::process_session_id().to_string()));
-        object.insert("process_id".to_string(), serde_json::json!(std::process::id()));
-    }
-
-    let _guard = LOG_LOCK.get_or_init(|| Mutex::new(()))
+    let _guard = LOG_LOCK
+        .get_or_init(|| Mutex::new(()))
         .lock()
         .map_err(|_| anyhow::anyhow!("HTTP diagnostics log lock was poisoned"))?;
     let directory = crate::utils::executable_dir()?;
@@ -44,51 +33,100 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
     std::fs::create_dir_all(&log_directory)
         .with_context(|| format!("Could not create {}", log_directory.display()))?;
 
-    if let Some((fingerprint, response_bytes)) = response_schema {
-        let object = event.as_object_mut().context("HTTP diagnostic event must be a JSON object")?;
+    // Fingerprint the borrowed response JSON before redaction. If the shape is
+    // unchanged, discard the body before any full-body serialization occurs.
+    if let Some(fingerprint) = event.get("response_body").and_then(response_schema_fingerprint) {
+        let object = event
+            .as_object_mut()
+            .context("HTTP diagnostic event must be a JSON object")?;
         let method = object.get("method").and_then(Value::as_str).unwrap_or("UNKNOWN");
         let endpoint = object.get("endpoint").and_then(Value::as_str).unwrap_or("/");
         let key = format!("{safe_name}|{}|{}", method.to_ascii_uppercase(), endpoint);
         let schema_path = log_directory.join("http-response-schemas.json");
         let mut schemas: BTreeMap<String, String> = std::fs::read_to_string(&schema_path)
-            .ok().and_then(|contents| serde_json::from_str(&contents).ok()).unwrap_or_default();
+            .ok()
+            .and_then(|contents| serde_json::from_str(&contents).ok())
+            .unwrap_or_default();
         let changed = schemas.get(&key) != Some(&fingerprint);
         if changed {
             schemas.insert(key, fingerprint.clone());
             std::fs::write(&schema_path, serde_json::to_vec_pretty(&schemas)?)
                 .with_context(|| format!("Could not update {}", schema_path.display()))?;
         } else {
-            object.insert("response_body".to_string(), serde_json::json!({
-                "omitted": true, "reason": "response_schema_unchanged", "bytes": response_bytes
-            }));
+            object.insert(
+                "response_body".to_string(),
+                serde_json::json!({
+                    "omitted": true,
+                    "reason": "response_schema_unchanged"
+                }),
+            );
         }
         object.insert("response_schema_changed".to_string(), Value::Bool(changed));
-        object.insert("response_schema_fingerprint".to_string(), Value::String(fingerprint));
+        object.insert(
+            "response_schema_fingerprint".to_string(),
+            Value::String(fingerprint),
+        );
+    }
+
+    // Full response payloads are redacted and size-capped only for a new or
+    // changed schema. Repeated unchanged responses never get serialized to disk.
+    redact_event(&mut event);
+    if let Some(object) = event.as_object_mut() {
+        object.insert(
+            "timestamp_utc".to_string(),
+            Value::String(jiff::Timestamp::now().to_string()),
+        );
+        object.insert("app_name".to_string(), Value::String(safe_name.clone()));
+        object.insert(
+            "build_commit".to_string(),
+            Value::String(crate::utils::build_metadata().commit_sha.to_string()),
+        );
+        object.insert(
+            "session_id".to_string(),
+            Value::String(crate::utils::process_session_id().to_string()),
+        );
+        object.insert(
+            "process_id".to_string(),
+            serde_json::json!(std::process::id()),
+        );
     }
 
     let path = log_directory.join(format!("{safe_name}_api.log"));
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path)
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
         .with_context(|| format!("Could not open {}", path.display()))?;
     if file.metadata()?.len() == 0 {
         file.write_all(crate::utils::log_metadata_header(&format!("{safe_name}_api")).as_bytes())?;
     }
-    serde_json::to_writer(&mut file, &event).context("Could not serialize HTTP diagnostic event")?;
-    file.write_all(b"\n")?;
+    serde_json::to_writer(&mut file, &event)
+        .context("Could not serialize HTTP diagnostic event")?;
+    file.write_all(b"\\n")?;
     Ok(())
 }
 
-fn response_schema_fingerprint(body: &Value) -> Option<(String, usize)> {
-    let parsed = match body {
-        Value::String(raw) => serde_json::from_str::<Value>(raw).ok()?,
-        value => value.clone(),
-    };
-    if parsed.is_null() || parsed.get("omitted").and_then(Value::as_bool) == Some(true)
-        || parsed.get("truncated").and_then(Value::as_bool) == Some(true) { return None; }
-    let bytes = serde_json::to_vec(&parsed).ok()?.len();
-    let serialized = serde_json::to_vec(&schema_shape(&parsed)).ok()?;
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    serialized.hash(&mut hasher);
-    Some((format!("{:016x}", hasher.finish()), bytes))
+fn response_schema_fingerprint(body: &Value) -> Option<String> {
+    fn fingerprint(value: &Value) -> Option<String> {
+        if value.is_null()
+            || value.get("omitted").and_then(Value::as_bool) == Some(true)
+            || value.get("truncated").and_then(Value::as_bool) == Some(true)
+        {
+            return None;
+        }
+        let serialized = serde_json::to_vec(&schema_shape(value)).ok()?;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        serialized.hash(&mut hasher);
+        Some(format!("{:016x}", hasher.finish()))
+    }
+
+    match body {
+        Value::String(raw) => {
+            let parsed = serde_json::from_str::<Value>(raw).ok()?;
+            fingerprint(&parsed)
+        }
+        value => fingerprint(value),
+    }
 }
 
 fn schema_shape(value: &Value) -> Value {
