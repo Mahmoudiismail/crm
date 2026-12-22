@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
@@ -53,13 +53,12 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         object.insert("endpoint".to_string(), Value::String(endpoint.clone()));
         let key = format!("{safe_name}|{method}|{endpoint}");
         let schema_path = log_directory.join("http-response-schemas.json");
-        let mut schemas: BTreeMap<String, String> = std::fs::read_to_string(&schema_path)
+        let mut schemas: BTreeMap<String, BTreeSet<String>> = std::fs::read_to_string(&schema_path)
             .ok()
             .and_then(|contents| serde_json::from_str(&contents).ok())
             .unwrap_or_default();
-        let changed = schemas.get(&key) != Some(&fingerprint);
+        let changed = register_response_schema(&mut schemas, key, fingerprint.clone());
         if changed {
-            schemas.insert(key, fingerprint.clone());
             std::fs::write(&schema_path, serde_json::to_vec_pretty(&schemas)?)
                 .with_context(|| format!("Could not update {}", schema_path.display()))?;
         } else {
@@ -114,6 +113,14 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         .context("Could not serialize HTTP diagnostic event")?;
     file.write_all(b"\n")?;
     Ok(())
+}
+
+fn register_response_schema(
+    schemas: &mut BTreeMap<String, BTreeSet<String>>,
+    endpoint_key: String,
+    fingerprint: String,
+) -> bool {
+    schemas.entry(endpoint_key).or_default().insert(fingerprint)
 }
 
 fn response_schema_fingerprint(body: &Value) -> Option<String> {
@@ -413,6 +420,15 @@ mod tests {
         assert!(event["endpoint"].as_str().unwrap().ends_with("/users/{id}"));
         assert_eq!(event["response_body"]["id"], "[REDACTED]");
         assert_eq!(event["response_body"]["active"], false);
+    }
+
+    #[test]
+    fn known_response_schema_variants_are_not_logged_again_when_they_recur() {
+        let mut schemas = BTreeMap::new();
+        assert!(register_response_schema(&mut schemas, "GET|/users".to_string(), "shape-a".to_string()));
+        assert!(register_response_schema(&mut schemas, "GET|/users".to_string(), "shape-b".to_string()));
+        assert!(!register_response_schema(&mut schemas, "GET|/users".to_string(), "shape-a".to_string()));
+        assert_eq!(schemas["GET|/users"].len(), 2);
     }
 
     #[test]
