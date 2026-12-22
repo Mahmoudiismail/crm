@@ -408,9 +408,9 @@ mod tests {
         let first = serde_json::json!({"count":1,"items":[{"id":"one","name":"A","team":{"id":"t1"}}]});
         let same = serde_json::json!({"count":2,"items":[{"id":"two","name":"B","team":{"id":"t2"}},{"id":"three","name":"C","team":{"id":"t3"}}]});
         let changed = serde_json::json!({"count":2,"items":[{"id":"two","name":"B","email":"private","team":{"id":"t2"}}]});
-        let first_hash = response_schema_fingerprint(&first).unwrap().0;
-        assert_eq!(first_hash, response_schema_fingerprint(&same).unwrap().0);
-        assert_ne!(first_hash, response_schema_fingerprint(&changed).unwrap().0);
+        let first_hash = response_schema_fingerprint(&first).unwrap();
+        assert_eq!(first_hash, response_schema_fingerprint(&same).unwrap());
+        assert_ne!(first_hash, response_schema_fingerprint(&changed).unwrap());
     }
 
     #[test]
