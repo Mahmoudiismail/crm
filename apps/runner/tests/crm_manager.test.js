@@ -493,9 +493,9 @@ test("CRM user sorting resolves branch/team labels and sorts date fields", () =>
     assert.equal(manager.crmBranchNames(rows[0]), "Cairo");
     assert.equal(manager.crmTeamNames(rows[0]), "Support");
     manager.tableSorts.users = [{ field: "name", direction: "asc" }];
-    assert.deepEqual(manager.sortRows(rows, "users").map((row) => row.user.id), ["u1", "u2"]);
+    assert.deepEqual(Array.from(manager.sortRows(rows, "users"), (row) => row.user.id), ["u1", "u2"]);
     manager.tableSorts.users = [{ field: "created", direction: "desc" }];
-    assert.deepEqual(manager.sortRows(rows, "users").map((row) => row.user.id), ["u2", "u1"]);
+    assert.deepEqual(Array.from(manager.sortRows(rows, "users"), (row) => row.user.id), ["u2", "u1"]);
 });
 
 test("Webex license catalog separates Contact Center and reports usage without displaying IDs", () => {
