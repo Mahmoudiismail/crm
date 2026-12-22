@@ -2404,7 +2404,7 @@ async fn fetch_gui_page(
                 Some(status.as_u16()),
                 request_started.elapsed().as_millis(),
                 Some(serde_json::json!({"query": query, "offset": offset, "limit": page_size})),
-                Some(payload),
+                Some(payload.clone()),
                 "invalid_response_shape",
                 Some(error.to_string()),
             )
