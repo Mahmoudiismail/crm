@@ -2,7 +2,7 @@ use crate::utils::FileCleanupGuard;
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use std::collections::HashSet;
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tracing::{info, warn};
@@ -393,8 +393,69 @@ fn execute_detached_powershell(script_path: &Path, args: &[(String, String)]) ->
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
-    crm_tool::script_manager::ScriptManager::new()
+    let log_path = args
+        .iter()
+        .find(|(key, _)| key == "-LogPath")
+        .map(|(_, value)| PathBuf::from(value))
+        .context("Detached updater launch is missing its -LogPath argument")?;
+    if let Some(parent) = log_path.parent() {
+        fs::create_dir_all(parent).with_context(|| {
+            format!(
+                "Failed to create detached updater log directory {}",
+                parent.display()
+            )
+        })?;
+    }
+
+    let mut log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .with_context(|| {
+            format!(
+                "Failed to create detached updater log {}",
+                log_path.display()
+            )
+        })?;
+    writeln!(
+        log,
+        "[{}] RUST LAUNCH REQUEST: script={}; parent_pid={}; argument_names={:?}",
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
+        script_path.display(),
+        std::process::id(),
+        args.iter().map(|(key, _)| key).collect::<Vec<_>>()
+    )?;
+    log.flush()?;
+
+    let process_id = match crm_tool::script_manager::ScriptManager::new()
         .execute_script_detached_with_args(script_path, &borrowed_args)
+    {
+        Ok(process_id) => process_id,
+        Err(error) => {
+            writeln!(
+                log,
+                "[{}] RUST LAUNCH FAILURE: {:#}",
+                jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
+                error
+            )?;
+            log.flush()?;
+            return Err(error).context("Failed to launch detached PowerShell update process");
+        }
+    };
+
+    writeln!(
+        log,
+        "[{}] RUST LAUNCH SUCCESS: powershell_pid={}",
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
+        process_id
+    )?;
+    log.flush()?;
+    info!(
+        "Detached updater PowerShell process launched: pid={}, log={}",
+        process_id,
+        log_path.display()
+    );
+    Ok(())
 }
 
 #[cfg(test)]
@@ -623,6 +684,28 @@ mod tests {
             .find("if ($Config.restart_apps)")
             .expect("restart phase should exist");
         assert!(replacement_phase < restart_phase);
+    }
+
+    #[test]
+    fn detached_update_script_logs_before_parsing_host_metadata() {
+        let script = include_str!("scripts/apply_update.ps1");
+        let bootstrap = script
+            .find("DETACHED SCRIPT BOOTSTRAP")
+            .expect("bootstrap log must exist");
+        let metadata_parse = script
+            .find("$HostMetadata = $HostMetadataJson | ConvertFrom-Json")
+            .expect("host metadata parsing must exist");
+        assert!(bootstrap < metadata_parse);
+        assert!(script.contains("$UpdateFailed = $false"));
+        assert!(script.contains("$AppliedReplacements = New-Object"));
+    }
+
+    #[test]
+    fn detached_update_script_verifies_restart_process_creation() {
+        let script = include_str!("scripts/apply_update.ps1");
+        assert!(script.contains("-PassThru -ErrorAction Stop"));
+        assert!(script.contains("process_id=$($StartedProcess.Id)"));
+        assert!(script.contains("Updated executable is missing and cannot be restarted"));
     }
 
     #[test]

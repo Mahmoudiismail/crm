@@ -16,19 +16,28 @@ function Write-Log {
     $LogLine = "[$Timestamp] $Message"
     Write-Output $LogLine
     if ($LogPath) {
-        Add-Content -LiteralPath $LogPath -Value $LogLine
+        try {
+            Add-Content -LiteralPath $LogPath -Value $LogLine -ErrorAction Stop
+        } catch {
+            Write-Output "LOG WRITE FAILURE: Could not append to '$LogPath': $_"
+        }
     }
 }
 
-$HostMetadata = $HostMetadataJson | ConvertFrom-Json
-if ([string]::IsNullOrWhiteSpace($HostMetadata.build_commit) -or
-    $HostMetadata.build_commit -notmatch '^(?i:[0-9a-f]{40}|[0-9a-f]{64})$') {
-    throw "Detached updater did not receive a valid full host build commit."
-}
 $ScriptSessionId = [Guid]::NewGuid().ToString('N')
 $ScriptProcessId = $PID
+$UpdateFailed = $false
+$ReplacementPhaseComplete = $false
+$AppliedReplacements = New-Object 'System.Collections.Generic.List[object]'
 
 try {
+    Write-Log "DETACHED SCRIPT BOOTSTRAP: apply_update.ps1 started; pid=$ScriptProcessId; log_path=$LogPath"
+    $HostMetadata = $HostMetadataJson | ConvertFrom-Json
+    if ([string]::IsNullOrWhiteSpace($HostMetadata.build_commit) -or
+        $HostMetadata.build_commit -notmatch '^(?i:[0-9a-f]{40}|[0-9a-f]{64})$') {
+        throw "Detached updater did not receive a valid full host build commit."
+    }
+    Write-Log "Host build metadata parsed successfully."
     Write-Log "============================================================"
     Write-Log "LOG SESSION START"
     Write-Log "app_name = crm_updater"
@@ -190,9 +199,6 @@ try {
 
     # Stage every replacement beside its destination, verify it, then replace files.
     # Keep backups until every replacement has succeeded so a partial update can roll back.
-    $AppliedReplacements = New-Object 'System.Collections.Generic.List[object]'
-    $ReplacementPhaseComplete = $false
-
     if ($Config.file_replacements) {
         foreach ($Item in $Config.file_replacements) {
             $SrcPath = $Item.source_path
@@ -285,11 +291,16 @@ try {
                 if (Test-Path -LiteralPath $DstPath) {
                     Write-Log "Autostart is enabled. Starting '$DstPath'..."
                     if ($RestartArgs -and $RestartArgs.Count -gt 0) {
-                        Start-Process -FilePath $DstPath -WorkingDirectory $WorkDir -ArgumentList $RestartArgs
+                        $StartedProcess = Start-Process -FilePath $DstPath -WorkingDirectory $WorkDir -ArgumentList $RestartArgs -PassThru -ErrorAction Stop
                     } else {
-                        Start-Process -FilePath $DstPath -WorkingDirectory $WorkDir
+                        $StartedProcess = Start-Process -FilePath $DstPath -WorkingDirectory $WorkDir -PassThru -ErrorAction Stop
                     }
-                    Write-Log "Started '$DstPath' successfully."
+                    if (-not $StartedProcess -or $StartedProcess.Id -le 0) {
+                        throw "Start-Process did not return a valid process for '$DstPath'."
+                    }
+                    Write-Log "Started '$DstPath' successfully; process_id=$($StartedProcess.Id)."
+                } else {
+                    throw "Updated executable is missing and cannot be restarted: '$DstPath'."
                 }
             } else {
                 Write-Log "Autostart is disabled for '$DstPath'. Leaving it stopped."

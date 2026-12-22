@@ -437,7 +437,7 @@ impl ScriptManager {
         &self,
         script_path: &Path,
         args: &[(&str, &str)],
-    ) -> Result<()> {
+    ) -> Result<u32> {
         if !script_path.exists() {
             anyhow::bail!("PowerShell script file does not exist at {:?}", script_path);
         }
@@ -463,14 +463,21 @@ impl ScriptManager {
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;
+            // CREATE_NO_WINDOW keeps PowerShell invisible while allowing it to
+            // remain an ordinary child process after the updater exits.
             const CREATE_NO_WINDOW: u32 = 0x08000000;
-            const DETACHED_PROCESS: u32 = 0x00000008;
-            cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
+            cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
-        cmd.spawn()
+        let child = cmd
+            .spawn()
             .context("Failed to launch detached PowerShell script")?;
-        Ok(())
+        let process_id = child.id();
+        info!(
+            "Detached PowerShell process launched: pid={}, script={:?}",
+            process_id, script_path
+        );
+        Ok(process_id)
     }
 }
 
