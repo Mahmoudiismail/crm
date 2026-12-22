@@ -1301,7 +1301,6 @@ pub(crate) fn render_crm_manager_page() -> String {
       <button type="button" @click="refresh()" :disabled="loading" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Refresh</button>
       <button type="button" @click="clearCrmCache()" :disabled="cacheBusy" class="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 disabled:opacity-50" x-text="cacheBusy ? 'Clearing Cache…' : 'Clear CRM Cache'"></button>
       <button type="button" @click="clearSelectedCrmCache()" :disabled="cacheBusy" class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:opacity-50">Clear Selected</button>
-      <button type="button" x-show="activeTab==='webex'" @click="openCreate()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Create Webex User</button>
       <button type="button" @click="exportCurrent()" :disabled="loading" class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700">Export CSV</button>
     </div>
   </div>
@@ -1489,7 +1488,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         <h3 class="font-semibold text-gray-900" x-text="tabTitle"></h3>
         <p class="mt-1 text-xs text-gray-500" x-show="activeTab==='crm'">Manage CRM users and agent profiles. All changes are sent through the authenticated CRM process.</p>
       </div>
-      <div class="flex w-full max-w-xl flex-wrap gap-2"><input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"><button type="button" x-show="activeTab==='crm'" @click="openCrmCreateUser()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Create CRM User</button></div>
+      <div class="flex w-full max-w-xl flex-wrap gap-2"><input type="search" x-model="filters[activeTab]" placeholder="Filter by name or email" class="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"><button type="button" x-show="activeTab==='crm'" @click="openCrmCreateUser()" class="rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Create User (CRM + Webex)</button><button type="button" x-show="activeTab==='webex'" @click="openCreate()" class="rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white">Create Webex User</button></div>
     </div>
     <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-4">
       <label class="text-xs text-gray-600">User status<select x-model="userStatusFilter" class="mt-1 block w-full rounded border px-2 py-2 text-sm"><option value="">All statuses</option><option value="active">Active</option><option value="disabled">Disabled</option></select></label>
@@ -1531,7 +1530,7 @@ pub(crate) fn render_crm_manager_page() -> String {
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr>
             <th class="px-3 py-3"><input type="checkbox" @change="toggleAllVisible($event.target.checked)" :checked="visibleUsers.length>0 && visibleUsers.every(user => selectedUserIds.includes(activeTab==='crm' ? crmUserId(user) : (user.id || user.userId)))" aria-label="Select all visible users"></th>
-            <th class="px-3 py-3"><button type="button" @click="toggleSort('users','name')">Name <span x-text="sortLabel('users','name')"></span></button></th><th class="px-3 py-3"><button type="button" @click="toggleSort('users','email')">Email <span x-text="sortLabel('users','email')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'">User Status</th><th class="px-3 py-3" x-show="activeTab==='crm'">Agent Profile</th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','branch')">Branch <span x-text="sortLabel('users','branch')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','team')">Team <span x-text="sortLabel('users','team')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'">Created</th><th class="px-3 py-3" x-show="activeTab==='crm'">Updated</th><th class="px-3 py-3" x-show="activeTab==='webex'">Agent Status</th><th class="px-3 py-3" x-show="activeTab==='webex'">Site / Team</th><th class="px-3 py-3" x-show="activeTab==='webex'">Contact Center</th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">Actions</th>
+            <th class="px-3 py-3"><button type="button" @click="toggleSort('users','name')">Name <span x-text="sortLabel('users','name')"></span></button></th><th class="px-3 py-3"><button type="button" @click="toggleSort('users','email')">Email <span x-text="sortLabel('users','email')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','status')">User Status <span x-text="sortLabel('users','status')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','agent_status')">Agent Profile <span x-text="sortLabel('users','agent_status')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','branch')">Branch <span x-text="sortLabel('users','branch')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','team')">Team <span x-text="sortLabel('users','team')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','created')">Created <span x-text="sortLabel('users','created')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='crm'"><button type="button" @click="toggleSort('users','updated')">Updated <span x-text="sortLabel('users','updated')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='webex'"><button type="button" @click="toggleSort('users','agent_status')">Agent Status <span x-text="sortLabel('users','agent_status')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='webex'"><button type="button" @click="toggleSort('users','site')">Site <span x-text="sortLabel('users','site')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='webex'"><button type="button" @click="toggleSort('users','team')">Team <span x-text="sortLabel('users','team')"></span></button></th><th class="px-3 py-3" x-show="activeTab==='webex'"><button type="button" @click="toggleSort('users','contact_center')">Contact Center <span x-text="sortLabel('users','contact_center')"></span></button></th><th class="sticky right-0 bg-gray-50 px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
@@ -1547,7 +1546,8 @@ pub(crate) fn render_crm_manager_page() -> String {
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="fmtDate(crmUserRecord(user).created_at)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='crm'" x-text="fmtDate(user.agent_profile?.updated_at || crmUserRecord(user).updated_at)"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccAgentStatus(user)"></td>
-              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="wxccSiteTeam(user)"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.siteName || user.site?.name || '—'"></td>
+              <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="webexTeamNames(user) || '—'"></td>
               <td class="px-3 py-3 text-gray-600" x-show="activeTab==='webex'" x-text="user.contactCenterEnabled === true ? 'Enabled' : (user.contactCenterEnabled === false ? 'Disabled' : '—')"></td>
               <td class="sticky right-0 whitespace-nowrap bg-white px-3 py-3" x-show="activeTab==='webex' || activeTab==='crm'">
                 <template x-if="activeTab==='crm'"><span><button type="button" @click="openUserDetails(user)" class="mr-2 text-blue-700 hover:underline">Details</button><button type="button" @click="openCrmEditUser(user)" class="mr-2 text-emerald-700 hover:underline">Edit</button><button type="button" x-show="user.agent_profile?.id" @click="setCrmAgentOnline(user)" :disabled="operationBusy || user.agent_profile?.active===true" class="mr-2 text-indigo-700 hover:underline disabled:opacity-50">Set Online</button><button type="button" @click="deactivateCrmUser(user)" :disabled="operationBusy" class="text-red-700 hover:underline disabled:opacity-50">Deactivate</button></span></template>
@@ -1555,7 +1555,7 @@ pub(crate) fn render_crm_manager_page() -> String {
               </td>
             </tr>
           </template>
-          <tr x-show="!loading && visibleUsers.length===0"><td colspan="10" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
+          <tr x-show="!loading && visibleUsers.length===0"><td colspan="14" class="px-3 py-10 text-center text-gray-500">No matching users. Check backend registration, OAuth scopes, and filters.</td></tr>
         </tbody>
       </table>
     </div>
@@ -1580,7 +1580,7 @@ pub(crate) fn render_crm_manager_page() -> String {
   <div x-cloak x-show="crmUserModal.open" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/60 p-4" @click.self="if(!crmUserModal.saving) crmUserModal.open=false">
     <section role="dialog" aria-modal="true" aria-labelledby="crm-user-modal-title" class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
       <div class="flex items-center justify-between border-b pb-3">
-        <h3 id="crm-user-modal-title" class="text-lg font-semibold" x-text="crmUserModal.mode==='create' ? 'Create CRM User' : 'Edit CRM User'"></h3>
+        <h3 id="crm-user-modal-title" class="text-lg font-semibold" x-text="crmUserModal.mode==='create' ? 'Create CRM + Webex User' : 'Edit CRM User'"></h3>
         <button type="button" @click="crmUserModal.open=false" :disabled="crmUserModal.saving" class="text-sm text-gray-500">Close</button>
       </div>
       <div x-show="crmUserModal.error" x-text="crmUserModal.error" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
@@ -1598,13 +1598,26 @@ pub(crate) fn render_crm_manager_page() -> String {
         <label class="text-xs text-gray-600 md:col-span-1">Branches<select multiple x-model="crmUserModal.form.branchIds" class="mt-1 min-h-24 w-full rounded border px-2 py-2"><template x-for="branch in masterMenus.branches" :key="branch.id"><option :value="branch.id" x-text="branch.name"></option></template></select></label>
         <label class="text-xs text-gray-600 md:col-span-1">Teams<select multiple x-model="crmUserModal.form.teamIds" class="mt-1 min-h-24 w-full rounded border px-2 py-2"><template x-for="team in masterMenus.teams" :key="team.id"><option :value="team.id" x-text="team.name"></option></template></select></label>
       </div>
+      <div x-show="crmUserModal.mode==='create'" class="mt-4 rounded border border-gray-200 p-3">
+        <label class="flex items-center gap-2 text-sm font-semibold text-gray-800"><input type="checkbox" x-model="crmUserModal.form.create_webex"> Also create the Webex organization identity</label>
+        <div x-show="crmUserModal.form.create_webex" class="mt-3 space-y-3">
+          <p class="text-xs text-gray-500">The same name and email will be used in both systems. License identifiers are hidden; usage and unit counts are shown.</p>
+          <div><h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Webex licenses</h4>
+            <template x-for="license in standardWebexLicenses" :key="license.id"><label class="flex items-start gap-2 border-b border-gray-100 py-2 text-xs"><input type="checkbox" :value="license.id" x-model="crmUserModal.form.license_ids" class="mt-1"><span><span class="block font-medium text-gray-800" x-text="license.name || license.displayName || 'Unnamed license'"></span><span class="block text-gray-500" x-text="licenseUsageLabel(license)"></span></span></label></template>
+          </div>
+          <div><h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Contact Center licenses</h4>
+            <template x-for="license in contactCenterLicenses" :key="license.id"><label class="flex items-start gap-2 border-b border-gray-100 py-2 text-xs"><input type="checkbox" :value="license.id" x-model="crmUserModal.form.license_ids" class="mt-1"><span><span class="block font-medium text-gray-800" x-text="license.name || license.displayName || 'Unnamed license'"></span><span class="block text-gray-500" x-text="licenseUsageLabel(license)"></span></span></label></template>
+          </div>
+        </div>
+      </div>
+      <ol x-show="crmUserModal.steps.length" class="mt-3 space-y-1 rounded border border-gray-200 bg-gray-50 p-3 text-xs"><template x-for="(step,index) in crmUserModal.steps" :key="index"><li class="flex justify-between gap-3"><span x-text="step.label"></span><span class="font-semibold" x-text="step.status"></span></li></template></ol>
       <div class="mt-4 flex flex-wrap gap-5 text-sm">
         <label class="flex items-center gap-2"><input type="checkbox" x-model="crmUserModal.form.also_create_agent"> Create / maintain Agent Profile</label>
         <label class="flex items-center gap-2" x-show="crmUserModal.mode==='edit'"><input type="checkbox" x-model="crmUserModal.form.agentActive"> Agent active</label>
       </div>
       <div class="mt-5 flex justify-end gap-2 border-t pt-4">
         <button type="button" @click="crmUserModal.open=false" :disabled="crmUserModal.saving" class="rounded border px-4 py-2 text-sm">Cancel</button>
-        <button type="button" @click="saveCrmUser()" :disabled="crmUserModal.saving" class="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="crmUserModal.saving ? 'Saving…' : (crmUserModal.mode==='create' ? 'Create User' : 'Save Changes')"></button>
+        <button type="button" @click="saveCrmUser()" :disabled="crmUserModal.saving" class="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" x-text="crmUserModal.saving ? 'Saving…' : (crmUserModal.mode==='create' ? 'Create CRM + Webex User' : 'Save Changes')"></button>
       </div>
     </section>
   </div>
@@ -1754,20 +1767,18 @@ pub(crate) fn render_crm_manager_page() -> String {
         <button type="button" @click="licenseOpen=false" class="text-gray-500 hover:text-gray-900">Close</button>
       </div>
       <p class="mt-2 text-sm text-gray-600">User: <span class="font-medium" x-text="licenseUserEmail"></span></p>
-      <p class="mt-1 text-xs text-gray-500">Select license IDs from the current organization catalog. The API may return partial success (HTTP 206); verify the assigned licenses in Control Hub before treating the request as complete.</p>
+      <p class="mt-1 text-xs text-gray-500">Licenses are grouped by product family. Usage shows consumed and total units; license identifiers are hidden.</p>
       <div x-show="operationError" x-text="operationError" role="alert" class="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"></div>
       <pre x-show="licenseResultText" x-text="licenseResultText" class="mt-3 max-h-36 overflow-auto rounded bg-gray-50 p-2 text-xs text-gray-700"></pre>
       <div class="mt-4 max-h-72 space-y-2 overflow-y-auto rounded border border-gray-200 p-3">
-        <template x-for="license in webexLicenses" :key="license.id">
-          <label class="flex items-start gap-3 text-sm">
-            <input type="checkbox" :value="license.id" x-model="selectedLicenseIds" class="mt-1 rounded border-gray-300">
-            <span class="min-w-0">
-              <span class="block font-medium text-gray-800" x-text="license.name || license.displayName || license.id"></span>
-              <span class="block break-all text-xs text-gray-500" x-text="license.id"></span>
-              <span class="block text-xs text-gray-500" x-show="license.totalUnits !== undefined" x-text="'Available: ' + Math.max(0, Number(license.totalUnits || 0) - Number(license.consumedUnits || 0))"></span>
-            </span>
-          </label>
-        </template>
+        <div class="space-y-3">
+          <div><h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Webex licenses</h4>
+            <template x-for="license in standardWebexLicenses" :key="license.id"><label class="flex items-start gap-3 border-b border-gray-100 py-2 text-sm"><input type="checkbox" :value="license.id" x-model="selectedLicenseIds" class="mt-1"><span><span class="block font-medium text-gray-800" x-text="license.name || license.displayName || 'Unnamed license'"></span><span class="block text-xs text-gray-500" x-text="licenseUsageLabel(license)"></span></span></label></template>
+          </div>
+          <div><h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Contact Center licenses</h4>
+            <template x-for="license in contactCenterLicenses" :key="license.id"><label class="flex items-start gap-3 border-b border-gray-100 py-2 text-sm"><input type="checkbox" :value="license.id" x-model="selectedLicenseIds" class="mt-1"><span><span class="block font-medium text-gray-800" x-text="license.name || license.displayName || 'Unnamed license'"></span><span class="block text-xs text-gray-500" x-text="licenseUsageLabel(license)"></span></span></label></template>
+          </div>
+        </div>
         <p x-show="webexLicenses.length===0" class="text-sm text-gray-500">No licenses found. Confirm licenses_read authorization.</p>
       </div>
       <div class="mt-4 flex justify-end gap-2">
@@ -1807,12 +1818,14 @@ pub(crate) fn render_crm_manager_page() -> String {
             Assign selected Webex licenses
           </label>
           <div x-show="createForm.assign_licenses || createForm.provision_wxcc" class="mt-3 max-h-40 space-y-2 overflow-y-auto">
-            <template x-for="license in webexLicenses" :key="license.id">
-              <label class="flex items-start gap-2 text-sm">
-                <input type="checkbox" :value="license.id" x-model="createForm.license_ids" class="mt-1">
-                <span><span x-text="license.name || license.displayName || license.id"></span><span class="ml-2 text-xs text-gray-500" x-text="license.id"></span></span>
-              </label>
-            </template>
+            <div>
+              <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Webex licenses</h4>
+              <template x-for="license in standardWebexLicenses" :key="license.id"><label class="flex items-start gap-2 border-b border-gray-100 py-2 text-sm"><input type="checkbox" :value="license.id" x-model="createForm.license_ids" class="mt-1"><span><span class="block font-medium text-gray-800" x-text="license.name || license.displayName || 'Unnamed license'"></span><span class="block text-xs text-gray-500" x-text="licenseUsageLabel(license)"></span></span></label></template>
+            </div>
+            <div>
+              <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Contact Center licenses</h4>
+              <template x-for="license in contactCenterLicenses" :key="license.id"><label class="flex items-start gap-2 border-b border-gray-100 py-2 text-sm"><input type="checkbox" :value="license.id" x-model="createForm.license_ids" class="mt-1"><span><span class="block font-medium text-gray-800" x-text="license.name || license.displayName || 'Unnamed license'"></span><span class="block text-xs text-gray-500" x-text="licenseUsageLabel(license)"></span></span></label></template>
+            </div>
             <p x-show="webexLicenses.length===0" class="text-xs text-gray-500">No licenses available; confirm licenses_read authorization.</p>
           </div>
         </div>
