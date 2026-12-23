@@ -174,8 +174,8 @@ jobs:
           name: crm_tool_windows_zip
           path: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
           retention-days: 1
-      - name: Check Gmail configuration and attachment size
-        id: gmail-attachment
+      - name: Check Gmail configuration
+        id: gmail-draft
         if: success()
         shell: bash
         env:
@@ -187,65 +187,85 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Gmail delivery skipped because repository Actions secrets are not configured."
+            echo "::warning::Gmail draft creation skipped because repository Actions secrets are not configured."
           fi
-          SIZE_BYTES=$(stat -c '%s' "target/release/crm_tool_v${VERSION}_${BUILD_DATE}_windows.zip")
-          # Keep the complete MIME message comfortably below Gmail's 25 MB limit.
-          if (( SIZE_BYTES <= 18 * 1024 * 1024 )); then
-            echo "attach=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "attach=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release ZIP exceeds 18 MiB; Gmail attachment skipped and the download link will be emailed instead."
-          fi
-      - name: Email release ZIP to Gmail
-        if: success() && steps.gmail-attachment.outputs.attach == 'true' && steps.gmail-attachment.outputs.configured == 'true'
+      - name: Save release email as Gmail Draft with ZIP attachment
+        if: success() && steps.gmail-draft.outputs.configured == 'true'
         continue-on-error: true
-        uses: dawidd6/action-send-mail@v3
-        with:
-          server_address: smtp.gmail.com
-          server_port: 587
-          secure: false
-          username: ${{ secrets.RELEASE_GMAIL_USERNAME }}
-          password: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
-          subject: CRM Tool Windows Release v${{ env.VERSION }}
-          to: ${{ secrets.RELEASE_GMAIL_USERNAME }}
-          from: CRM Tool Release <${{ secrets.RELEASE_GMAIL_USERNAME }}>
-          body: |
-            A new CRM Tool Windows release is attached.
+        shell: bash
+        env:
+          GMAIL_USERNAME: ${{ secrets.RELEASE_GMAIL_USERNAME }}
+          GMAIL_APP_PASSWORD: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
+          VERSION: ${{ env.VERSION }}
+          BUILD_DATE: ${{ env.BUILD_DATE }}
+          BINARY_INPUT: ${{ inputs.binary }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          ZIP_FILE: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import imaplib
+          import os
+          import sys
+          import time
+          from email.message import EmailMessage
+          from email.utils import formatdate
 
-            Version: v${{ env.VERSION }}
-            Build date (UTC): ${{ env.BUILD_DATE }}
-            Selected binaries: ${{ inputs.binary }}
-            Source commit: ${{ needs.prepare.outputs.source_sha }}
-          attachments: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
-      - name: Email release download link to Gmail
-        if: success() && steps.gmail-attachment.outputs.attach == 'false' && steps.gmail-attachment.outputs.configured == 'true'
-        continue-on-error: true
-        uses: dawidd6/action-send-mail@v3
-        with:
-          server_address: smtp.gmail.com
-          server_port: 587
-          secure: false
-          username: ${{ secrets.RELEASE_GMAIL_USERNAME }}
-          password: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
-          subject: CRM Tool Windows Release v${{ env.VERSION }} (download link)
-          to: ${{ secrets.RELEASE_GMAIL_USERNAME }}
-          from: CRM Tool Release <${{ secrets.RELEASE_GMAIL_USERNAME }}>
-          body: |
-            A new CRM Tool Windows release is available.
+          username = os.environ["GMAIL_USERNAME"]
+          password = os.environ["GMAIL_APP_PASSWORD"]
+          zip_path = os.environ["ZIP_FILE"]
 
-            Gmail's attachment size limit prevents attaching this archive. Download it from:
-            https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
+          if not os.path.isfile(zip_path) or os.path.getsize(zip_path) == 0:
+              raise SystemExit(f"Release ZIP is missing or empty: {zip_path}")
 
-            Version: v${{ env.VERSION }}
-            Build date (UTC): ${{ env.BUILD_DATE }}
-            Selected binaries: ${{ inputs.binary }}
-            Source commit: ${{ needs.prepare.outputs.source_sha }}
+          message = EmailMessage()
+          message["From"] = f"CRM Tool Release <{username}>"
+          message["To"] = username
+          message["Subject"] = f"CRM Tool Windows Release v{os.environ['VERSION']}"
+          message["Date"] = formatdate(localtime=False)
+          message.set_content(
+              "A new CRM Tool Windows release is ready for review.\n\n"
+              f"Version: v{os.environ['VERSION']}\n"
+              f"Build date (UTC): {os.environ['BUILD_DATE']}\n"
+              f"Selected binaries: {os.environ['BINARY_INPUT']}\n"
+              f"Source commit: {os.environ['SOURCE_SHA']}\n"
+              f"GitHub Release: {os.environ['RELEASE_URL']}\n\n"
+              "The release ZIP is attached. This message was saved as a Gmail draft "
+              "and was NOT sent."
+          )
+
+          with open(zip_path, "rb") as archive:
+              message.add_attachment(
+                  archive.read(),
+                  maintype="application",
+                  subtype="zip",
+                  filename=os.path.basename(zip_path),
+              )
+
+          client = imaplib.IMAP4_SSL("imap.gmail.com", 993)
+          try:
+              client.login(username, password)
+              status, response = client.append(
+                  '"[Gmail]/Drafts"',
+                  "\\Draft",
+                  imaplib.Time2Internaldate(time.time()),
+                  message.as_bytes(),
+              )
+              if status != "OK":
+                  raise RuntimeError(f"Gmail IMAP APPEND failed: {status} {response!r}")
+              print("Release email with ZIP attachment saved to Gmail Drafts; no message was sent.")
+          finally:
+              try:
+                  client.logout()
+              except Exception:
+                  pass
+          PY
       - name: Warn when Gmail credentials are missing
-        if: success() && steps.gmail-attachment.outputs.configured == 'false'
+        if: success() && steps.gmail-draft.outputs.configured == 'false'
         shell: bash
         run: |
-          echo "::warning::Gmail delivery skipped. Configure RELEASE_GMAIL_USERNAME (the sender and recipient Gmail address) and RELEASE_GMAIL_APP_PASSWORD in repository Actions secrets."
+          echo "::warning::Gmail draft creation skipped. Configure RELEASE_GMAIL_USERNAME and RELEASE_GMAIL_APP_PASSWORD in repository Actions secrets, and ensure IMAP access is enabled for the Gmail account."
       - name: Upload ZIP to paste.c-net.org
         if: success()
         shell: bash
