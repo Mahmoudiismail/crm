@@ -112,6 +112,8 @@ impl ProcessResponse {
             error: Some(ProcessError {
                 code: code.into(),
                 message: message.into(),
+                http_status: None,
+                tracking_id: None,
             }),
         }
     }
