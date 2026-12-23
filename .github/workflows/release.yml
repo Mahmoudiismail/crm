@@ -174,14 +174,22 @@ jobs:
           name: crm_tool_windows_zip
           path: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
           retention-days: 1
-      - name: Check Gmail attachment size
+      - name: Check Gmail configuration and attachment size
         id: gmail-attachment
         if: success()
         shell: bash
         env:
           ZIP_FILE: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
+          GMAIL_USERNAME: ${{ secrets.RELEASE_GMAIL_USERNAME }}
+          GMAIL_APP_PASSWORD: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
         run: |
           set -euo pipefail
+          if [[ -n "$GMAIL_USERNAME" && -n "$GMAIL_APP_PASSWORD" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Gmail delivery skipped because repository Actions secrets are not configured."
+          fi
           SIZE_BYTES=$(stat -c '%s' "$ZIP_FILE")
           # Keep the complete MIME message comfortably below Gmail's 25 MB limit.
           if (( SIZE_BYTES <= 18 * 1024 * 1024 )); then
@@ -191,7 +199,7 @@ jobs:
             echo "::warning::Release ZIP exceeds 18 MiB; Gmail attachment skipped and the download link will be emailed instead."
           fi
       - name: Email release ZIP to Gmail
-        if: success() && steps.gmail-attachment.outputs.attach == 'true' && secrets.RELEASE_GMAIL_USERNAME != '' && secrets.RELEASE_GMAIL_APP_PASSWORD != ''
+        if: success() && steps.gmail-attachment.outputs.attach == 'true' && steps.gmail-attachment.outputs.configured == 'true'
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com
@@ -211,7 +219,7 @@ jobs:
             Source commit: ${{ needs.prepare.outputs.source_sha }}
           attachments: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
       - name: Email release download link to Gmail
-        if: success() && steps.gmail-attachment.outputs.attach == 'false' && secrets.RELEASE_GMAIL_USERNAME != '' && secrets.RELEASE_GMAIL_APP_PASSWORD != ''
+        if: success() && steps.gmail-attachment.outputs.attach == 'false' && steps.gmail-attachment.outputs.configured == 'true'
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com
@@ -233,7 +241,7 @@ jobs:
             Selected binaries: ${{ inputs.binary }}
             Source commit: ${{ needs.prepare.outputs.source_sha }}
       - name: Warn when Gmail credentials are missing
-        if: success() && (secrets.RELEASE_GMAIL_USERNAME == '' || secrets.RELEASE_GMAIL_APP_PASSWORD == '')
+        if: success() && steps.gmail-attachment.outputs.configured == 'false'
         shell: bash
         run: |
           echo "::warning::Gmail delivery skipped. Configure RELEASE_GMAIL_USERNAME and RELEASE_GMAIL_APP_PASSWORD in repository Actions secrets."
