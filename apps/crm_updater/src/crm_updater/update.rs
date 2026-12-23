@@ -163,18 +163,9 @@ fn extract_zip(zip_path: &Path, extract_dir: &Path, password: &[u8]) -> Result<V
     let mut extracted = Vec::new();
 
     for i in 0..archive.len() {
-        // Probe the entry first so the temporary ZipFile borrow ends before
-        // opening it again through the selected plain/encrypted API.
-        let is_plain = archive.by_index(i).is_ok();
-        let mut file = if is_plain {
-            archive.by_index(i)?
-        } else {
-            archive.by_index_decrypt(i, password).map_err(|error| {
-                anyhow::anyhow!(
-                    "Failed to read ZIP entry (plain or legacy encrypted): {:?}",
-                    error
-                )
-            })?
+        let mut file = match archive.by_index_decrypt(i, password) {
+            Ok(f) => f,
+            Err(e) => bail!("Failed to decrypt zip file: {:?}", e),
         };
 
         let outpath = match file.enclosed_name() {
@@ -472,26 +463,6 @@ mod tests {
     use super::*;
     use crate::crm_updater::config::{ReplacementMapEntry, UpdaterConfig};
     use std::path::Path;
-
-    #[test]
-    fn extract_zip_supports_unencrypted_archives() {
-        let temp = tempfile::tempdir().unwrap();
-        let zip_path = temp.path().join("plain-update.zip");
-        let extract_dir = temp.path().join("extracted");
-        fs::create_dir_all(&extract_dir).unwrap();
-
-        let file = fs::File::create(&zip_path).unwrap();
-        let mut writer = zip::ZipWriter::new(file);
-        writer
-            .start_file("runner.exe", zip::write::SimpleFileOptions::default())
-            .unwrap();
-        writer.write_all(b"plain update binary").unwrap();
-        writer.finish().unwrap();
-
-        let extracted = extract_zip(&zip_path, &extract_dir, b"123456").unwrap();
-        assert_eq!(extracted.len(), 1);
-        assert_eq!(fs::read(&extracted[0]).unwrap(), b"plain update binary");
-    }
 
     #[test]
     fn selective_update_includes_only_packaged_configured_apps() {
