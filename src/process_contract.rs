@@ -71,6 +71,10 @@ impl ProcessRequest {
 pub struct ProcessError {
     pub code: String,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_status: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracking_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -108,6 +112,8 @@ impl ProcessResponse {
             error: Some(ProcessError {
                 code: code.into(),
                 message: message.into(),
+                http_status: None,
+                tracking_id: None,
             }),
         }
     }
@@ -286,12 +292,36 @@ mod tests {
             error: Some(ProcessError {
                 code: "bad".into(),
                 message: "bad".into(),
+                http_status: None,
+                tracking_id: None,
             }),
         };
         assert_eq!(
             invalid.validate("req-123").unwrap_err().code,
             "invalid_response"
         );
+    }
+
+    #[test]
+    fn process_errors_keep_backward_compatible_optional_http_metadata() {
+        let legacy = serde_json::json!({
+            "protocol_version": PROCESS_PROTOCOL_VERSION,
+            "request_id": "req-123",
+            "ok": false,
+            "error": {"code": "operation_failed", "message": "Failed"}
+        });
+        let parsed: ProcessResponse = serde_json::from_value(legacy).unwrap();
+        let error = parsed.error.unwrap();
+        assert_eq!(error.http_status, None);
+        assert_eq!(error.tracking_id, None);
+
+        let mut response = ProcessResponse::failure("req-123", "upstream_http_error", "Forbidden");
+        let error = response.error.as_mut().unwrap();
+        error.http_status = Some(403);
+        error.tracking_id = Some("req-abc-123".to_string());
+        let serialized = serde_json::to_value(response).unwrap();
+        assert_eq!(serialized["error"]["http_status"], 403);
+        assert_eq!(serialized["error"]["tracking_id"], "req-abc-123");
     }
 
     #[test]

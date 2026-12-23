@@ -164,11 +164,22 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
                 Ok(user) => {
                     crm_tool::process_contract::ProcessResponse::success(request.request_id, user)
                 }
-                Err(_) => crm_tool::process_contract::ProcessResponse::failure(
-                    request.request_id,
-                    "operation_failed",
-                    "WxCC user details could not be retrieved",
-                ),
+                Err(error) => {
+                    let mut response = crm_tool::process_contract::ProcessResponse::failure(
+                        request.request_id,
+                        "operation_failed",
+                        "WxCC user details could not be retrieved",
+                    );
+                    if let Some(upstream) = error.downcast_ref::<data::WxccHttpError>() {
+                        if let Some(process_error) = response.error.as_mut() {
+                            process_error.code = "upstream_http_error".to_string();
+                            process_error.message = upstream.to_string();
+                            process_error.http_status = Some(upstream.status);
+                            process_error.tracking_id = upstream.tracking_id.clone();
+                        }
+                    }
+                    response
+                }
             }
         }
         "wxcc-user-update" => {

@@ -1241,6 +1241,8 @@ pub(crate) async fn handle_api_crm_users(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "CRM backend operation failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
@@ -1835,6 +1837,8 @@ async fn handle_api_crm_operation(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "CRM backend operation failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
@@ -2034,6 +2038,8 @@ pub(crate) async fn handle_api_wxcc_inventory(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "WXCC backend operation failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
@@ -2132,6 +2138,8 @@ pub(crate) async fn handle_api_webex_org_users(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "Webex organization user inventory failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
@@ -2238,6 +2246,8 @@ pub(crate) async fn handle_api_webex_licenses(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "Webex license inventory failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
@@ -2277,6 +2287,12 @@ pub(crate) async fn handle_api_webex_places(
     handle: &RunnerHandle,
 ) -> Result<(u16, &'static str, String)> {
     run_wxcc_user_mutation(handle, "webex-places-list", serde_json::json!({})).await
+}
+
+fn wxcc_upstream_http_status(status: Option<u16>) -> u16 {
+    status
+        .filter(|status| (400..=599).contains(status))
+        .unwrap_or(502)
 }
 
 async fn run_wxcc_user_mutation(
@@ -2354,15 +2370,22 @@ async fn run_wxcc_user_mutation(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "Backend user operation failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         let outcome_unknown = error.code == "outcome_unknown";
+        let status = wxcc_upstream_http_status(error.http_status);
         return Ok((
-            502,
+            status,
             "application/json",
             serde_json::json!({
                 "success": false,
                 "outcome_unknown": outcome_unknown,
-                "error": {"code": error.code, "message": error.message}
+                "error": {
+                    "code": error.code,
+                    "message": error.message,
+                    "tracking_id": error.tracking_id
+                }
             })
             .to_string(),
         ));
@@ -2790,5 +2813,25 @@ mod manifest_registration_tests {
             })),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod wxcc_upstream_http_status_tests {
+    use super::wxcc_upstream_http_status;
+
+    #[test]
+    fn preserves_valid_upstream_http_statuses() {
+        for status in [400, 401, 403, 404, 429, 500, 502, 503] {
+            assert_eq!(wxcc_upstream_http_status(Some(status)), status);
+        }
+    }
+
+    #[test]
+    fn maps_missing_or_invalid_upstream_status_to_bad_gateway() {
+        assert_eq!(wxcc_upstream_http_status(None), 502);
+        assert_eq!(wxcc_upstream_http_status(Some(200)), 502);
+        assert_eq!(wxcc_upstream_http_status(Some(399)), 502);
+        assert_eq!(wxcc_upstream_http_status(Some(600)), 502);
     }
 }

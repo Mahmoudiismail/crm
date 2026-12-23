@@ -11,6 +11,39 @@ const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 10_000;
 const MAX_RATE_LIMIT_RETRIES: usize = 5;
 
+#[derive(Debug, Clone)]
+pub struct WxccHttpError {
+    pub status: u16,
+    pub tracking_id: Option<String>,
+}
+
+impl std::fmt::Display for WxccHttpError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "Cisco WxCC API rejected the request (HTTP {})",
+            self.status
+        )
+    }
+}
+
+impl std::error::Error for WxccHttpError {}
+
+fn response_tracking_id(headers: &reqwest::header::HeaderMap) -> Option<String> {
+    ["tracking-id", "x-request-id", "x-correlation-id"]
+        .iter()
+        .find_map(|name| headers.get(*name).and_then(|value| value.to_str().ok()))
+        .map(str::trim)
+        .filter(|value| {
+            !value.is_empty()
+                && value.len() <= 128
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:".contains(&byte))
+        })
+        .map(str::to_string)
+}
+
 // Keep the exchange fields explicit so request and response diagnostics remain auditable.
 #[allow(clippy::too_many_arguments)]
 async fn log_webex_http_exchange(
@@ -190,6 +223,7 @@ impl ApiClient {
                 }
             };
             let status = response.status();
+            let tracking_id = response_tracking_id(response.headers());
             let retry_after = response
                 .headers()
                 .get(reqwest::header::RETRY_AFTER)
@@ -249,7 +283,11 @@ impl ApiClient {
                 continue;
             }
             if !status.is_success() {
-                bail!("Webex API rejected request for {path} (HTTP {})", status);
+                return Err(WxccHttpError {
+                    status: status.as_u16(),
+                    tracking_id,
+                }
+                .into());
             }
             let value =
                 response_value.context(format!("Webex API returned invalid JSON for {path}"))?;
@@ -258,9 +296,14 @@ impl ApiClient {
     }
 
     async fn get(&self, path: &str) -> Result<Value> {
-        self.get_optional(path)
-            .await?
-            .with_context(|| format!("Webex API resource {path} was not found (HTTP 404)"))
+        match self.get_optional(path).await? {
+            Some(value) => Ok(value),
+            None => Err(WxccHttpError {
+                status: 404,
+                tracking_id: None,
+            }
+            .into()),
+        }
     }
 
     async fn put(&self, path: &str, body: &Value) -> Result<Value> {
