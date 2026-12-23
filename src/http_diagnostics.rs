@@ -190,15 +190,21 @@ fn contains_empty_array_schema(value: &Value) -> bool {
     match value {
         Value::String(raw) => serde_json::from_str::<Value>(raw)
             .ok()
-            .is_some_and(|parsed| contains_empty_array_value(&parsed)),
-        value => contains_empty_array_value(value),
+            .is_some_and(|parsed| contains_empty_collection_array(&parsed)),
+        value => contains_empty_collection_array(value),
     }
 }
 
-fn contains_empty_array_value(value: &Value) -> bool {
+fn contains_empty_collection_array(value: &Value) -> bool {
+    const COLLECTION_KEYS: &[&str] = &["data", "items", "records", "results", "content", "values"];
+
     match value {
-        Value::Array(items) => items.is_empty() || items.iter().any(contains_empty_array_value),
-        Value::Object(object) => object.values().any(contains_empty_array_value),
+        Value::Array(items) => items.is_empty(),
+        Value::Object(object) => object.iter().any(|(key, child)| {
+            (COLLECTION_KEYS.contains(&key.as_str())
+                && child.as_array().is_some_and(Vec::is_empty))
+                || (child.is_object() && contains_empty_collection_array(child))
+        }),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
     }
 }
@@ -566,8 +572,11 @@ mod tests {
         assert_eq!(response_schema_fingerprint(&empty), None);
         assert!(response_schema_fingerprint(&populated).is_some());
 
-        let nested_empty = serde_json::json!({"data": [{"id": "1", "skills": []}]});
-        assert!(contains_empty_array_schema(&nested_empty));
+        let nested_record_array = serde_json::json!({"data": [{"id": "1", "skills": []}]});
+        assert!(!contains_empty_array_schema(&nested_record_array));
+        assert!(response_schema_fingerprint(&nested_record_array).is_some());
+        let nested_empty_collection = serde_json::json!({"result": {"data": []}});
+        assert!(contains_empty_array_schema(&nested_empty_collection));
         let raw_json = serde_json::json!(r#"{"data":[]}"#);
         assert!(contains_empty_array_schema(&raw_json));
         let ordinary_text = serde_json::json!({"description": "[]"});
