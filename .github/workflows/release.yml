@@ -174,6 +174,69 @@ jobs:
           name: crm_tool_windows_zip
           path: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
           retention-days: 1
+      - name: Check Gmail attachment size
+        id: gmail-attachment
+        if: success()
+        shell: bash
+        env:
+          ZIP_FILE: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
+        run: |
+          set -euo pipefail
+          SIZE_BYTES=$(stat -c '%s' "$ZIP_FILE")
+          # Keep the complete MIME message comfortably below Gmail's 25 MB limit.
+          if (( SIZE_BYTES <= 18 * 1024 * 1024 )); then
+            echo "attach=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "attach=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release ZIP exceeds 18 MiB; Gmail attachment skipped and the download link will be emailed instead."
+          fi
+      - name: Email release ZIP to Gmail
+        if: success() && steps.gmail-attachment.outputs.attach == 'true' && secrets.RELEASE_GMAIL_USERNAME != '' && secrets.RELEASE_GMAIL_APP_PASSWORD != ''
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 587
+          secure: false
+          username: ${{ secrets.RELEASE_GMAIL_USERNAME }}
+          password: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
+          subject: CRM Tool Windows Release v${{ env.VERSION }}
+          to: foxer2010@gmail.com
+          from: CRM Tool Release <${{ secrets.RELEASE_GMAIL_USERNAME }}>
+          body: |
+            A new CRM Tool Windows release is attached.
+
+            Version: v${{ env.VERSION }}
+            Build date (UTC): ${{ env.BUILD_DATE }}
+            Selected binaries: ${{ inputs.binary }}
+            Source commit: ${{ needs.prepare.outputs.source_sha }}
+          attachments: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
+      - name: Email release download link to Gmail
+        if: success() && steps.gmail-attachment.outputs.attach == 'false' && secrets.RELEASE_GMAIL_USERNAME != '' && secrets.RELEASE_GMAIL_APP_PASSWORD != ''
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 587
+          secure: false
+          username: ${{ secrets.RELEASE_GMAIL_USERNAME }}
+          password: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
+          subject: CRM Tool Windows Release v${{ env.VERSION }} (download link)
+          to: foxer2010@gmail.com
+          from: CRM Tool Release <${{ secrets.RELEASE_GMAIL_USERNAME }}>
+          body: |
+            A new CRM Tool Windows release is available.
+
+            Gmail's attachment size limit prevents attaching this archive. Download it from:
+            https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
+
+            Version: v${{ env.VERSION }}
+            Build date (UTC): ${{ env.BUILD_DATE }}
+            Selected binaries: ${{ inputs.binary }}
+            Source commit: ${{ needs.prepare.outputs.source_sha }}
+      - name: Warn when Gmail credentials are missing
+        if: success() && (secrets.RELEASE_GMAIL_USERNAME == '' || secrets.RELEASE_GMAIL_APP_PASSWORD == '')
+        shell: bash
+        run: |
+          echo "::warning::Gmail delivery skipped. Configure RELEASE_GMAIL_USERNAME and RELEASE_GMAIL_APP_PASSWORD in repository Actions secrets."
       - name: Upload ZIP to paste.c-net.org
         if: success()
         shell: bash
