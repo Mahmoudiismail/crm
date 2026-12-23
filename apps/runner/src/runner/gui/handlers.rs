@@ -2289,6 +2289,12 @@ pub(crate) async fn handle_api_webex_places(
     run_wxcc_user_mutation(handle, "webex-places-list", serde_json::json!({})).await
 }
 
+fn wxcc_upstream_http_status(status: Option<u16>) -> u16 {
+    status
+        .filter(|status| (400..=599).contains(status))
+        .unwrap_or(502)
+}
+
 async fn run_wxcc_user_mutation(
     handle: &RunnerHandle,
     operation: &str,
@@ -2368,10 +2374,7 @@ async fn run_wxcc_user_mutation(
                 tracking_id: None,
             });
         let outcome_unknown = error.code == "outcome_unknown";
-        let status = error
-            .http_status
-            .filter(|status| (400..=599).contains(status))
-            .unwrap_or(502);
+        let status = wxcc_upstream_http_status(error.http_status);
         return Ok((
             status,
             "application/json",
@@ -2810,5 +2813,26 @@ mod manifest_registration_tests {
             })),
             None
         );
+    }
+}
+
+
+#[cfg(test)]
+mod wxcc_upstream_http_status_tests {
+    use super::wxcc_upstream_http_status;
+
+    #[test]
+    fn preserves_valid_upstream_http_statuses() {
+        for status in [400, 401, 403, 404, 429, 500, 502, 503] {
+            assert_eq!(wxcc_upstream_http_status(Some(status)), status);
+        }
+    }
+
+    #[test]
+    fn maps_missing_or_invalid_upstream_status_to_bad_gateway() {
+        assert_eq!(wxcc_upstream_http_status(None), 502);
+        assert_eq!(wxcc_upstream_http_status(Some(200)), 502);
+        assert_eq!(wxcc_upstream_http_status(Some(399)), 502);
+        assert_eq!(wxcc_upstream_http_status(Some(600)), 502);
     }
 }
