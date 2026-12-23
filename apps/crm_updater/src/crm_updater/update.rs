@@ -469,6 +469,32 @@ mod tests {
     use std::path::Path;
 
     #[test]
+    fn extract_zip_supports_unencrypted_archives() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = temp.path().join("plain-update.zip");
+        let extract_dir = temp.path().join("extracted");
+        fs::create_dir_all(&extract_dir).unwrap();
+
+        let file = fs::File::create(&zip_path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        writer
+            .start_file(
+                "runner.exe",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        writer.write_all(b"plain update binary").unwrap();
+        writer.finish().unwrap();
+
+        let extracted = extract_zip(&zip_path, &extract_dir, b"123456").unwrap();
+        assert_eq!(extracted.len(), 1);
+        assert_eq!(
+            fs::read(&extracted[0]).unwrap(),
+            b"plain update binary"
+        );
+    }
+
+    #[test]
     fn selective_update_includes_only_packaged_configured_apps() {
         let config = UpdaterConfig {
             downloads_dir: "down".into(),
