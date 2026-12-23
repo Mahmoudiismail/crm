@@ -163,6 +163,33 @@ fn response_schema_fingerprint(body: &Value) -> Option<String> {
     }
 }
 
+fn merge_schema_shapes(mut shapes: Vec<Value>) -> Value {
+    shapes.sort_by_key(|shape| serde_json::to_string(shape).unwrap_or_default());
+    shapes.dedup();
+    if shapes.is_empty() {
+        return serde_json::json!({"kind": "unknown"});
+    }
+    if shapes.iter().all(|shape| shape.get("kind").and_then(Value::as_str) == Some("object")) {
+        let mut merged_fields: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for shape in shapes {
+            if let Some(fields) = shape.get("fields").and_then(Value::as_object) {
+                for (key, value) in fields {
+                    merged_fields.entry(key.clone()).or_default().push(value.clone());
+                }
+            }
+        }
+        let fields = merged_fields
+            .into_iter()
+            .map(|(key, values)| (key, merge_schema_shapes(values)))
+            .collect::<serde_json::Map<_, _>>();
+        return serde_json::json!({"kind": "object", "fields": fields});
+    }
+    if shapes.len() == 1 {
+        return shapes.pop().expect("one schema shape remains");
+    }
+    serde_json::json!({"kind": "union", "variants": shapes})
+}
+
 fn schema_shape(value: &Value) -> Value {
     match value {
         Value::Object(object) => {
@@ -178,13 +205,13 @@ fn schema_shape(value: &Value) -> Value {
             serde_json::json!({"kind": "object", "fields": fields})
         }
         Value::Array(items) => {
-            // Compare the set of item shapes, not their frequencies. Adding
-            // or removing records therefore does not change the fingerprint.
-            // Null-only optional fields are already omitted by schema_shape.
-            let mut item_shapes = items.iter().map(schema_shape).collect::<Vec<_>>();
-            item_shapes.sort_by_key(|shape| serde_json::to_string(shape).unwrap_or_default());
-            item_shapes.dedup();
-            serde_json::json!({"kind": "array", "item_shapes": item_shapes})
+            // Merge record shapes so optional fields that are absent or null
+            // on individual records do not create a new schema variant.
+            let item_shapes = items.iter().map(schema_shape).collect::<Vec<_>>();
+            serde_json::json!({
+                "kind": "array",
+                "items": merge_schema_shapes(item_shapes)
+            })
         }
         Value::String(_) => serde_json::json!({"kind": "string"}),
         Value::Number(_) => serde_json::json!({"kind": "number"}),
