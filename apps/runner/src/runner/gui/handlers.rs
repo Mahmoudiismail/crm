@@ -1241,6 +1241,8 @@ pub(crate) async fn handle_api_crm_users(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "CRM backend operation failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
