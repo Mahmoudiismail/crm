@@ -1,0 +1,26 @@
+[2026-12-23 12:16:48] RUST LAUNCH REQUEST: script=C:\Users\Rayacorp21\Downloads\runner_windows\Updater\scripts\CRM Updater\apply_update_2026-12-23_12-16-40.ps1; parent_pid=79216; argument_names=["-LogPath", "-DownloadsDir", "-ParentPid", "-ReplacementMapPath", "-HostMetadataJson"]
+[2026-12-23 12:16:48] RUST LAUNCH SUCCESS: powershell_pid=79796
+[2026-12-23 12:16:49] DETACHED SCRIPT BOOTSTRAP: apply_update.ps1 started; pid=79796; log_path=C:\Users\Rayacorp21\Downloads\runner_windows\Updater\updater_detached.log
+[2026-12-23 12:16:49] Host build metadata parsed successfully.
+[2026-12-23 12:16:49] ============================================================
+[2026-12-23 12:16:49] LOG SESSION START
+[2026-12-23 12:16:49] app_name = crm_updater
+[2026-12-23 12:16:49] build_commit = 3bb3e5ed1d08aecea5a3501bbdffa37ef3a8a6de
+[2026-12-23 12:16:49] build_time_utc = 2026-12-22T20:32:19.3400588Z
+[2026-12-23 12:16:49] build_profile = release
+[2026-12-23 12:16:49] build_target = x86_64-pc-windows-msvc
+[2026-12-23 12:16:49] build_dirty = false
+[2026-12-23 12:16:49] parent_process_id = 79216
+[2026-12-23 12:16:49] parent_session_id = 000000000000000018f3d74c9e69e924-00013570-0000000000000000
+[2026-12-23 12:16:49] script_name = apply_update.ps1
+[2026-12-23 12:16:49] script_process_id = 79796
+[2026-12-23 12:16:49] script_session_id = 2565eb1c8ef74ba2b3bc850456ad42a0
+[2026-12-23 12:16:49] log_start_utc = 2026-12-23T09:16:49.4347897Z
+[2026-12-23 12:16:49] ============================================================
+[2026-12-23 12:16:49] Detached update process started.
+[2026-12-23 12:16:49] Downloads directory resolved to: C:\Users\Rayacorp21\Downloads\runner_windows\Updater\Download
+[2026-12-23 12:16:49] Waiting for original updater process (PID: 79216) to exit...
+[2026-12-23 12:16:49] Original updater process terminated successfully.
+[2026-12-23 12:16:49] Current executable 'C:\Users\Rayacorp21\Downloads\runner_windows\Updater\crm_updater.exe' embeds commit '3bb3e5ed1d08aecea5a3501bbdffa37ef3a8a6de'.
+[2026-12-23 12:16:49] Update source 'C:\Users\Rayacorp21\Downloads\runner_windows\Updater\Download\crm_updater.exe' embeds commit 51fb44d7a482d4cf6da20bdae31ac2d9a36b4e5b.
+[2026-12-23 12:16:49] FAILURE: An error occurred during the update process: Parameter set cannot be resolved using the specified named parameters.
