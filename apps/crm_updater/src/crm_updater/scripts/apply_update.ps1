@@ -116,7 +116,7 @@ try {
         }
         $Item | Add-Member -NotePropertyName expected_build_commit -NotePropertyValue $SourceBuildInfo.build_commit -Force
         Write-Log "Update source '$($Item.source_path)' embeds commit $($SourceBuildInfo.build_commit)."
-        $DestinationDirectory = Split-Path -Parent -LiteralPath $Item.destination_path
+        $DestinationDirectory = [System.IO.Path]::GetDirectoryName($Item.destination_path)
         if ([string]::IsNullOrWhiteSpace($DestinationDirectory) -or
             -not (Test-Path -LiteralPath $DestinationDirectory -PathType Container)) {
             throw "Destination directory does not exist: $DestinationDirectory"
@@ -203,8 +203,8 @@ try {
         foreach ($Item in $Config.file_replacements) {
             $SrcPath = $Item.source_path
             $DstPath = $Item.destination_path
-            $DestinationDirectory = Split-Path -Parent -LiteralPath $DstPath
-            $FileName = Split-Path -Leaf -LiteralPath $DstPath
+            $DestinationDirectory = [System.IO.Path]::GetDirectoryName($DstPath)
+            $FileName = [System.IO.Path]::GetFileName($DstPath)
             $UniqueSuffix = [Guid]::NewGuid().ToString('N')
             $StagedPath = Join-Path $DestinationDirectory ".$FileName.update-$UniqueSuffix.tmp"
             $BackupPath = Join-Path $DestinationDirectory ".$FileName.update-$UniqueSuffix.bak"
