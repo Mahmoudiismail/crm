@@ -179,7 +179,7 @@ async fn run_process_request(config_arg: Option<&Path>) -> Result<()> {
                         }
                     }
                     response
-                },
+                }
             }
         }
         "wxcc-user-update" => {

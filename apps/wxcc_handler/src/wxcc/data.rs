@@ -19,7 +19,11 @@ pub struct WxccHttpError {
 
 impl std::fmt::Display for WxccHttpError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "Cisco WxCC API rejected the request (HTTP {})", self.status)
+        write!(
+            formatter,
+            "Cisco WxCC API rejected the request (HTTP {})",
+            self.status
+        )
     }
 }
 

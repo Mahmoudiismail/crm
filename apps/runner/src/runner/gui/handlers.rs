@@ -2816,7 +2816,6 @@ mod manifest_registration_tests {
     }
 }
 
-
 #[cfg(test)]
 mod wxcc_upstream_http_status_tests {
     use super::wxcc_upstream_http_status;
