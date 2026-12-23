@@ -89,3 +89,4 @@
 2026-12-23T09:17:29Z,51295917796,1,e2a10ad349b88962575c85cad9450823c3601806,1.1.0,all,success,success,
 2026-12-23T09:46:03Z,51301358596,1,a5af054d471e99c11f3f39fbe94db5e7f22786fe,unknown,Updater,not_started,not_started,build preparation failed
 2026-12-23T09:46:18Z,51301406778,1,96c73b55355bea9ca56d1aa104598305ebf4259a,1.1.0,updater,failed,not_started,binary build or packaging failed
+2026-12-23T09:47:47Z,51301686457,1,36627555e505313e4e743a62e700cce67f67a60f,1.1.0,crm_updater,success,success,
