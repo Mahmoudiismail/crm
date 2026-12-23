@@ -121,17 +121,27 @@ jobs:
           done
           cargo build --release "${BUILD_ARGS[@]}"
           ARCHIVE="crm_tool_v${VERSION}_${BUILD_DATE}_windows.zip"
+          GMAIL_ARCHIVE="crm_tool_v${VERSION}_${BUILD_DATE}_windows_gmail.zip"
           (
             cd target/release
-            7z a "$ARCHIVE" "${EXE_FILES[@]}"
+            7z a -p123456 "$ARCHIVE" "${EXE_FILES[@]}"
+            7z a "$GMAIL_ARCHIVE" "${EXE_FILES[@]}"
           )
           ARCHIVE_PATH="target/release/$ARCHIVE"
-          7z t "$ARCHIVE_PATH"
+          GMAIL_ARCHIVE_PATH="target/release/$GMAIL_ARCHIVE"
+          7z t -p123456 "$ARCHIVE_PATH"
           VERIFY_DIR="$(mktemp -d)"
-          7z x -y "-o$VERIFY_DIR" "$ARCHIVE_PATH"
+          7z x -y -p123456 "-o$VERIFY_DIR" "$ARCHIVE_PATH"
+          GMAIL_VERIFY_DIR="$(mktemp -d)"
+          7z t "$GMAIL_ARCHIVE_PATH"
+          7z x -y "-o$GMAIL_VERIFY_DIR" "$GMAIL_ARCHIVE_PATH"
           for exe in "${EXE_FILES[@]}"; do
             if [[ ! -s "$VERIFY_DIR/$exe" ]]; then
-              echo "Release archive is missing or contains an empty binary: $exe" >&2
+              echo "Protected release archive is missing or contains an empty binary: $exe" >&2
+              exit 1
+            fi
+            if [[ ! -s "$GMAIL_VERIFY_DIR/$exe" ]] || ! cmp -s "target/release/$exe" "$GMAIL_VERIFY_DIR/$exe"; then
+              echo "Gmail archive is missing or differs from the built binary: $exe" >&2
               exit 1
             fi
           done
@@ -200,7 +210,7 @@ jobs:
           BUILD_DATE: ${{ env.BUILD_DATE }}
           BINARY_INPUT: ${{ inputs.binary }}
           SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
-          ZIP_FILE: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
+          ZIP_FILE: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows_gmail.zip
           RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
         run: |
           set -euo pipefail
