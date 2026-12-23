@@ -32,8 +32,13 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
 
     // Schema bookkeeping has its own short critical section. Large response
     // redaction and serialization must not block unrelated API log writers.
+    let response_body_has_empty_array = event
+        .get("response_body")
+        .is_some_and(contains_empty_array_schema);
+
     if let Some(fingerprint) = event
         .get("response_body")
+        .filter(|_| !response_body_has_empty_array)
         .and_then(response_schema_fingerprint)
     {
         let object = event
@@ -85,6 +90,20 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
             "response_schema_fingerprint".to_string(),
             Value::String(fingerprint),
         );
+    }
+
+    if response_body_has_empty_array {
+        if let Some(object) = event.as_object_mut() {
+            object.insert(
+                "response_body".to_string(),
+                serde_json::json!({
+                    "omitted": true,
+                    "reason": "response_schema_incomplete"
+                }),
+            );
+            object.insert("response_schema_changed".to_string(), Value::Bool(false));
+            object.insert("response_schema_pending".to_string(), Value::Bool(true));
+        }
     }
 
     // Redaction is intentionally outside the append lock: large, changed
@@ -160,6 +179,17 @@ fn response_schema_fingerprint(body: &Value) -> Option<String> {
             fingerprint(&parsed)
         }
         value => fingerprint(value),
+    }
+}
+
+fn contains_empty_array_schema(value: &Value) -> bool {
+    match value {
+        Value::String(raw) => serde_json::from_str::<Value>(raw)
+            .ok()
+            .is_some_and(|parsed| contains_empty_array_schema(&parsed)),
+        Value::Array(items) => items.is_empty() || items.iter().any(contains_empty_array_schema),
+        Value::Object(object) => object.values().any(contains_empty_array_schema),
+        Value::Null | Value::Bool(_) | Value::Number(_) => false,
     }
 }
 
@@ -514,6 +544,20 @@ mod tests {
         let first_hash = response_schema_fingerprint(&first).unwrap();
         assert_eq!(first_hash, response_schema_fingerprint(&same).unwrap());
         assert_ne!(first_hash, response_schema_fingerprint(&changed).unwrap());
+    }
+
+    #[test]
+    fn empty_arrays_do_not_define_a_response_schema() {
+        let empty = serde_json::json!({"data": [], "count": 0});
+        let populated = serde_json::json!({"data": [{"id": "1", "name": "A"}], "count": 1});
+
+        assert!(contains_empty_array_schema(&empty));
+        assert!(!contains_empty_array_schema(&populated));
+        assert_eq!(response_schema_fingerprint(&empty), None);
+        assert!(response_schema_fingerprint(&populated).is_some());
+
+        let nested_empty = serde_json::json!({"data": [{"id": "1", "skills": []}]});
+        assert!(contains_empty_array_schema(&nested_empty));
     }
 
     #[test]
