@@ -200,6 +200,7 @@ jobs:
           fi
       - name: Email release ZIP to Gmail
         if: success() && steps.gmail-attachment.outputs.attach == 'true' && steps.gmail-attachment.outputs.configured == 'true'
+        continue-on-error: true
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com
@@ -220,6 +221,7 @@ jobs:
           attachments: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
       - name: Email release download link to Gmail
         if: success() && steps.gmail-attachment.outputs.attach == 'false' && steps.gmail-attachment.outputs.configured == 'true'
+        continue-on-error: true
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com
