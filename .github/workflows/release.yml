@@ -179,7 +179,6 @@ jobs:
         if: success()
         shell: bash
         env:
-          ZIP_FILE: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
           GMAIL_USERNAME: ${{ secrets.RELEASE_GMAIL_USERNAME }}
           GMAIL_APP_PASSWORD: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
         run: |
@@ -190,7 +189,7 @@ jobs:
             echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "::warning::Gmail delivery skipped because repository Actions secrets are not configured."
           fi
-          SIZE_BYTES=$(stat -c '%s' "$ZIP_FILE")
+          SIZE_BYTES=$(stat -c '%s' "target/release/crm_tool_v${VERSION}_${BUILD_DATE}_windows.zip")
           # Keep the complete MIME message comfortably below Gmail's 25 MB limit.
           if (( SIZE_BYTES <= 18 * 1024 * 1024 )); then
             echo "attach=true" >> "$GITHUB_OUTPUT"
@@ -209,7 +208,7 @@ jobs:
           username: ${{ secrets.RELEASE_GMAIL_USERNAME }}
           password: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
           subject: CRM Tool Windows Release v${{ env.VERSION }}
-          to: foxer2010@gmail.com
+          to: ${{ secrets.RELEASE_GMAIL_USERNAME }}
           from: CRM Tool Release <${{ secrets.RELEASE_GMAIL_USERNAME }}>
           body: |
             A new CRM Tool Windows release is attached.
@@ -230,7 +229,7 @@ jobs:
           username: ${{ secrets.RELEASE_GMAIL_USERNAME }}
           password: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
           subject: CRM Tool Windows Release v${{ env.VERSION }} (download link)
-          to: foxer2010@gmail.com
+          to: ${{ secrets.RELEASE_GMAIL_USERNAME }}
           from: CRM Tool Release <${{ secrets.RELEASE_GMAIL_USERNAME }}>
           body: |
             A new CRM Tool Windows release is available.
@@ -246,7 +245,7 @@ jobs:
         if: success() && steps.gmail-attachment.outputs.configured == 'false'
         shell: bash
         run: |
-          echo "::warning::Gmail delivery skipped. Configure RELEASE_GMAIL_USERNAME and RELEASE_GMAIL_APP_PASSWORD in repository Actions secrets."
+          echo "::warning::Gmail delivery skipped. Configure RELEASE_GMAIL_USERNAME (the sender and recipient Gmail address) and RELEASE_GMAIL_APP_PASSWORD in repository Actions secrets."
       - name: Upload ZIP to paste.c-net.org
         if: success()
         shell: bash
