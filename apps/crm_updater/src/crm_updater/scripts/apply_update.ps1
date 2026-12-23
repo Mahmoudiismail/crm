@@ -203,8 +203,8 @@ try {
         foreach ($Item in $Config.file_replacements) {
             $SrcPath = $Item.source_path
             $DstPath = $Item.destination_path
-            $DestinationDirectory = Split-Path -Parent -LiteralPath $DstPath
-            $FileName = Split-Path -Leaf -LiteralPath $DstPath
+            $DestinationDirectory = [System.IO.Path]::GetDirectoryName($DstPath)
+            $FileName = [System.IO.Path]::GetFileName($DstPath)
             $UniqueSuffix = [Guid]::NewGuid().ToString('N')
             $StagedPath = Join-Path $DestinationDirectory ".$FileName.update-$UniqueSuffix.tmp"
             $BackupPath = Join-Path $DestinationDirectory ".$FileName.update-$UniqueSuffix.bak"
