@@ -169,12 +169,18 @@ fn merge_schema_shapes(mut shapes: Vec<Value>) -> Value {
     if shapes.is_empty() {
         return serde_json::json!({"kind": "unknown"});
     }
-    if shapes.iter().all(|shape| shape.get("kind").and_then(Value::as_str) == Some("object")) {
+    if shapes
+        .iter()
+        .all(|shape| shape.get("kind").and_then(Value::as_str) == Some("object"))
+    {
         let mut merged_fields: BTreeMap<String, Vec<Value>> = BTreeMap::new();
         for shape in shapes {
             if let Some(fields) = shape.get("fields").and_then(Value::as_object) {
                 for (key, value) in fields {
-                    merged_fields.entry(key.clone()).or_default().push(value.clone());
+                    merged_fields
+                        .entry(key.clone())
+                        .or_default()
+                        .push(value.clone());
                 }
             }
         }
@@ -532,7 +538,10 @@ mod tests {
         });
         let original = response_schema_fingerprint(&first).unwrap();
         assert_eq!(original, response_schema_fingerprint(&same_schema).unwrap());
-        assert_ne!(original, response_schema_fingerprint(&changed_schema).unwrap());
+        assert_ne!(
+            original,
+            response_schema_fingerprint(&changed_schema).unwrap()
+        );
     }
 
     #[test]
