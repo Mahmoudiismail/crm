@@ -2354,15 +2354,25 @@ async fn run_wxcc_user_mutation(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "Backend user operation failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         let outcome_unknown = error.code == "outcome_unknown";
+        let status = error
+            .http_status
+            .filter(|status| (400..=599).contains(status))
+            .unwrap_or(502);
         return Ok((
-            502,
+            status,
             "application/json",
             serde_json::json!({
                 "success": false,
                 "outcome_unknown": outcome_unknown,
-                "error": {"code": error.code, "message": error.message}
+                "error": {
+                    "code": error.code,
+                    "message": error.message,
+                    "tracking_id": error.tracking_id
+                }
             })
             .to_string(),
         ));
