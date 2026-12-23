@@ -1837,6 +1837,8 @@ async fn handle_api_crm_operation(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "CRM backend operation failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
@@ -2036,6 +2038,8 @@ pub(crate) async fn handle_api_wxcc_inventory(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "WXCC backend operation failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
@@ -2134,6 +2138,8 @@ pub(crate) async fn handle_api_webex_org_users(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "Webex organization user inventory failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
@@ -2240,6 +2246,8 @@ pub(crate) async fn handle_api_webex_licenses(
             .unwrap_or(crm_tool::process_contract::ProcessError {
                 code: "backend_operation_failed".to_string(),
                 message: "Webex license inventory failed".to_string(),
+                http_status: None,
+                tracking_id: None,
             });
         return Ok((
             502,
