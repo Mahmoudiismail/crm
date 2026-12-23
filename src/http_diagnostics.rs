@@ -158,6 +158,10 @@ fn register_response_schema(
 }
 
 fn response_schema_fingerprint(body: &Value) -> Option<String> {
+    if contains_empty_array_schema(body) {
+        return None;
+    }
+
     fn fingerprint(value: &Value) -> Option<String> {
         if value.is_null()
             || (value.get("omitted").and_then(Value::as_bool) == Some(true)
@@ -186,10 +190,16 @@ fn contains_empty_array_schema(value: &Value) -> bool {
     match value {
         Value::String(raw) => serde_json::from_str::<Value>(raw)
             .ok()
-            .is_some_and(|parsed| contains_empty_array_schema(&parsed)),
-        Value::Array(items) => items.is_empty() || items.iter().any(contains_empty_array_schema),
-        Value::Object(object) => object.values().any(contains_empty_array_schema),
-        Value::Null | Value::Bool(_) | Value::Number(_) => false,
+            .is_some_and(|parsed| contains_empty_array_value(&parsed)),
+        value => contains_empty_array_value(value),
+    }
+}
+
+fn contains_empty_array_value(value: &Value) -> bool {
+    match value {
+        Value::Array(items) => items.is_empty() || items.iter().any(contains_empty_array_value),
+        Value::Object(object) => object.values().any(contains_empty_array_value),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
     }
 }
 
@@ -558,6 +568,10 @@ mod tests {
 
         let nested_empty = serde_json::json!({"data": [{"id": "1", "skills": []}]});
         assert!(contains_empty_array_schema(&nested_empty));
+        let raw_json = serde_json::json!(r#"{"data":[]}"#);
+        assert!(contains_empty_array_schema(&raw_json));
+        let ordinary_text = serde_json::json!({"description": "[]"});
+        assert!(!contains_empty_array_schema(&ordinary_text));
     }
 
     #[test]
