@@ -167,9 +167,12 @@ fn extract_zip(zip_path: &Path, extract_dir: &Path, password: &[u8]) -> Result<V
         // the legacy password for update ZIPs created before password removal.
         let mut file = match archive.by_index(i) {
             Ok(file) => file,
-            Err(_) => archive
-                .by_index_decrypt(i, password)
-                .map_err(|error| anyhow::anyhow!("Failed to read ZIP entry (plain or legacy encrypted): {:?}", error))?,
+            Err(_) => archive.by_index_decrypt(i, password).map_err(|error| {
+                anyhow::anyhow!(
+                    "Failed to read ZIP entry (plain or legacy encrypted): {:?}",
+                    error
+                )
+            })?,
         };
 
         let outpath = match file.enclosed_name() {
@@ -478,20 +481,14 @@ mod tests {
         let file = fs::File::create(&zip_path).unwrap();
         let mut writer = zip::ZipWriter::new(file);
         writer
-            .start_file(
-                "runner.exe",
-                zip::write::SimpleFileOptions::default(),
-            )
+            .start_file("runner.exe", zip::write::SimpleFileOptions::default())
             .unwrap();
         writer.write_all(b"plain update binary").unwrap();
         writer.finish().unwrap();
 
         let extracted = extract_zip(&zip_path, &extract_dir, b"123456").unwrap();
         assert_eq!(extracted.len(), 1);
-        assert_eq!(
-            fs::read(&extracted[0]).unwrap(),
-            b"plain update binary"
-        );
+        assert_eq!(fs::read(&extracted[0]).unwrap(), b"plain update binary");
     }
 
     #[test]
