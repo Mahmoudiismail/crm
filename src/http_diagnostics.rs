@@ -8,6 +8,7 @@ use std::io::Write;
 use std::sync::{Mutex, OnceLock};
 
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+static SCHEMA_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static LOG_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 /// Append one sanitized HTTP exchange event to the owning executable's API log.
@@ -23,22 +24,23 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         })
         .collect::<String>();
     anyhow::ensure!(!safe_name.is_empty(), "HTTP diagnostics app name is empty");
-    let response_schema = event
-        .get("response_body")
-        .and_then(response_schema_fingerprint);
 
-    let _guard = LOG_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .map_err(|_| anyhow::anyhow!("HTTP diagnostics log lock was poisoned"))?;
     let directory = crate::utils::executable_dir()?;
     let log_directory = directory.join("logs");
     std::fs::create_dir_all(&log_directory)
         .with_context(|| format!("Could not create {}", log_directory.display()))?;
 
-    // Fingerprint the borrowed response JSON before redaction. If the shape is
-    // unchanged, discard the body before any full-body serialization occurs.
-    if let Some(fingerprint) = response_schema {
+    // Schema bookkeeping has its own short critical section. Large response
+    // redaction and serialization must not block unrelated API log writers.
+    let response_body_has_empty_array = event
+        .get("response_body")
+        .is_some_and(contains_empty_array_schema);
+
+    if let Some(fingerprint) = event
+        .get("response_body")
+        .filter(|_| !response_body_has_empty_array)
+        .and_then(response_schema_fingerprint)
+    {
         let object = event
             .as_object_mut()
             .context("HTTP diagnostic event must be a JSON object")?;
@@ -55,15 +57,26 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         object.insert("endpoint".to_string(), Value::String(endpoint.clone()));
         let key = format!("{safe_name}|{method}|{endpoint}");
         let schema_path = log_directory.join("http-response-schemas.json");
-        let mut schemas: BTreeMap<String, BTreeSet<String>> = std::fs::read_to_string(&schema_path)
-            .ok()
-            .and_then(|contents| serde_json::from_str(&contents).ok())
-            .unwrap_or_default();
-        let changed = register_response_schema(&mut schemas, key, fingerprint.clone());
-        if changed {
-            std::fs::write(&schema_path, serde_json::to_vec_pretty(&schemas)?)
-                .with_context(|| format!("Could not update {}", schema_path.display()))?;
-        } else {
+
+        let changed = {
+            let _guard = SCHEMA_LOCK
+                .get_or_init(|| Mutex::new(()))
+                .lock()
+                .map_err(|_| anyhow::anyhow!("HTTP schema diagnostics lock was poisoned"))?;
+            let mut schemas: BTreeMap<String, BTreeSet<String>> =
+                std::fs::read_to_string(&schema_path)
+                    .ok()
+                    .and_then(|contents| serde_json::from_str(&contents).ok())
+                    .unwrap_or_default();
+            let changed = register_response_schema(&mut schemas, key, fingerprint.clone());
+            if changed {
+                std::fs::write(&schema_path, serde_json::to_vec_pretty(&schemas)?)
+                    .with_context(|| format!("Could not update {}", schema_path.display()))?;
+            }
+            changed
+        };
+
+        if !changed {
             object.insert(
                 "response_body".to_string(),
                 serde_json::json!({
@@ -79,8 +92,23 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         );
     }
 
-    // Full response payloads are redacted and size-capped only for a new or
-    // changed schema. Repeated unchanged responses never get serialized to disk.
+    if response_body_has_empty_array {
+        if let Some(object) = event.as_object_mut() {
+            object.insert(
+                "response_body".to_string(),
+                serde_json::json!({
+                    "omitted": true,
+                    "reason": "response_schema_incomplete"
+                }),
+            );
+            object.insert("response_schema_changed".to_string(), Value::Bool(false));
+            object.insert("response_schema_pending".to_string(), Value::Bool(true));
+        }
+    }
+
+    // Redaction is intentionally outside the append lock: large, changed
+    // responses can be processed concurrently instead of serializing all
+    // callers behind one global critical section.
     redact_event(&mut event);
     if let Some(object) = event.as_object_mut() {
         object.insert(
@@ -102,6 +130,10 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         );
     }
 
+    let _guard = LOG_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .map_err(|_| anyhow::anyhow!("HTTP diagnostics log lock was poisoned"))?;
     let path = log_directory.join(format!("{safe_name}_api.log"));
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -126,6 +158,10 @@ fn register_response_schema(
 }
 
 fn response_schema_fingerprint(body: &Value) -> Option<String> {
+    if contains_empty_array_schema(body) {
+        return None;
+    }
+
     fn fingerprint(value: &Value) -> Option<String> {
         if value.is_null()
             || (value.get("omitted").and_then(Value::as_bool) == Some(true)
@@ -150,23 +186,83 @@ fn response_schema_fingerprint(body: &Value) -> Option<String> {
     }
 }
 
+fn contains_empty_array_schema(value: &Value) -> bool {
+    match value {
+        Value::String(raw) => serde_json::from_str::<Value>(raw)
+            .ok()
+            .is_some_and(|parsed| contains_empty_collection_array(&parsed)),
+        value => contains_empty_collection_array(value),
+    }
+}
+
+fn contains_empty_collection_array(value: &Value) -> bool {
+    const COLLECTION_KEYS: &[&str] = &["data", "items", "records", "results", "content", "values"];
+
+    match value {
+        Value::Array(items) => items.is_empty(),
+        Value::Object(object) => object.iter().any(|(key, child)| {
+            (COLLECTION_KEYS.contains(&key.as_str()) && child.as_array().is_some_and(Vec::is_empty))
+                || (child.is_object() && contains_empty_collection_array(child))
+        }),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
+    }
+}
+
+fn merge_schema_shapes(mut shapes: Vec<Value>) -> Value {
+    shapes.sort_by_key(|shape| serde_json::to_string(shape).unwrap_or_default());
+    shapes.dedup();
+    if shapes.is_empty() {
+        return serde_json::json!({"kind": "unknown"});
+    }
+    if shapes
+        .iter()
+        .all(|shape| shape.get("kind").and_then(Value::as_str) == Some("object"))
+    {
+        let mut merged_fields: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for shape in shapes {
+            if let Some(fields) = shape.get("fields").and_then(Value::as_object) {
+                for (key, value) in fields {
+                    merged_fields
+                        .entry(key.clone())
+                        .or_default()
+                        .push(value.clone());
+                }
+            }
+        }
+        let fields = merged_fields
+            .into_iter()
+            .map(|(key, values)| (key, merge_schema_shapes(values)))
+            .collect::<serde_json::Map<_, _>>();
+        return serde_json::json!({"kind": "object", "fields": fields});
+    }
+    if shapes.len() == 1 {
+        return shapes.pop().expect("one schema shape remains");
+    }
+    serde_json::json!({"kind": "union", "variants": shapes})
+}
+
 fn schema_shape(value: &Value) -> Value {
     match value {
         Value::Object(object) => {
             let mut fields = serde_json::Map::new();
             for (key, child) in object {
-                fields.insert(key.clone(), schema_shape(child));
+                // Null values do not describe a field's type. Treat a field
+                // reported as null or omitted on a particular record as
+                // optional rather than creating another response schema.
+                if !child.is_null() {
+                    fields.insert(key.clone(), schema_shape(child));
+                }
             }
             serde_json::json!({"kind": "object", "fields": fields})
         }
         Value::Array(items) => {
-            // Keep the set of distinct item shapes, not their frequencies.
-            // Adding/removing records or changing an inner collection's length
-            // therefore does not count as an API schema change.
-            let mut item_shapes = items.iter().map(schema_shape).collect::<Vec<_>>();
-            item_shapes.sort_by_key(|shape| serde_json::to_string(shape).unwrap_or_default());
-            item_shapes.dedup();
-            serde_json::json!({"kind": "array", "item_shapes": item_shapes})
+            // Merge record shapes so optional fields that are absent or null
+            // on individual records do not create a new schema variant.
+            let item_shapes = items.iter().map(schema_shape).collect::<Vec<_>>();
+            serde_json::json!({
+                "kind": "array",
+                "items": merge_schema_shapes(item_shapes)
+            })
         }
         Value::String(_) => serde_json::json!({"kind": "string"}),
         Value::Number(_) => serde_json::json!({"kind": "number"}),
@@ -463,6 +559,55 @@ mod tests {
         let first_hash = response_schema_fingerprint(&first).unwrap();
         assert_eq!(first_hash, response_schema_fingerprint(&same).unwrap());
         assert_ne!(first_hash, response_schema_fingerprint(&changed).unwrap());
+    }
+
+    #[test]
+    fn empty_arrays_do_not_define_a_response_schema() {
+        let empty = serde_json::json!({"data": [], "count": 0});
+        let populated = serde_json::json!({"data": [{"id": "1", "name": "A"}], "count": 1});
+
+        assert!(contains_empty_array_schema(&empty));
+        assert!(!contains_empty_array_schema(&populated));
+        assert_eq!(response_schema_fingerprint(&empty), None);
+        assert!(response_schema_fingerprint(&populated).is_some());
+
+        let nested_record_array = serde_json::json!({"data": [{"id": "1", "skills": []}]});
+        assert!(!contains_empty_array_schema(&nested_record_array));
+        assert!(response_schema_fingerprint(&nested_record_array).is_some());
+        let nested_empty_collection = serde_json::json!({"result": {"data": []}});
+        assert!(contains_empty_array_schema(&nested_empty_collection));
+        let raw_json = serde_json::json!(r#"{"data":[]}"#);
+        assert!(contains_empty_array_schema(&raw_json));
+        let ordinary_text = serde_json::json!({"description": "[]"});
+        assert!(!contains_empty_array_schema(&ordinary_text));
+    }
+
+    #[test]
+    fn response_schema_ignores_null_and_missing_optional_fields_in_array_records() {
+        let first = serde_json::json!({
+            "data": [
+                {"id": "1", "name": "A", "team": {"id": "t1", "name": "Team"}},
+                {"id": "2", "name": "B", "team": {"id": "t2", "name": "Team"}}
+            ]
+        });
+        let same_schema = serde_json::json!({
+            "data": [
+                {"id": "3", "name": "C", "team": {"id": "t3", "name": "Other"}, "phone": null},
+                {"id": "4", "name": null, "team": {"id": "t4", "name": "Other"}},
+                {"id": "5", "team": {"id": "t5", "name": "Other"}}
+            ]
+        });
+        let changed_schema = serde_json::json!({
+            "data": [
+                {"id": "6", "name": "D", "team": {"id": "t6", "name": "Other"}, "new_field": true}
+            ]
+        });
+        let original = response_schema_fingerprint(&first).unwrap();
+        assert_eq!(original, response_schema_fingerprint(&same_schema).unwrap());
+        assert_ne!(
+            original,
+            response_schema_fingerprint(&changed_schema).unwrap()
+        );
     }
 
     #[test]
