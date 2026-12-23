@@ -121,27 +121,17 @@ jobs:
           done
           cargo build --release "${BUILD_ARGS[@]}"
           ARCHIVE="crm_tool_v${VERSION}_${BUILD_DATE}_windows.zip"
-          GMAIL_ARCHIVE="crm_tool_v${VERSION}_${BUILD_DATE}_windows_gmail.zip"
           (
             cd target/release
             7z a -p123456 "$ARCHIVE" "${EXE_FILES[@]}"
-            7z a "$GMAIL_ARCHIVE" "${EXE_FILES[@]}"
           )
           ARCHIVE_PATH="target/release/$ARCHIVE"
-          GMAIL_ARCHIVE_PATH="target/release/$GMAIL_ARCHIVE"
           7z t -p123456 "$ARCHIVE_PATH"
           VERIFY_DIR="$(mktemp -d)"
           7z x -y -p123456 "-o$VERIFY_DIR" "$ARCHIVE_PATH"
-          GMAIL_VERIFY_DIR="$(mktemp -d)"
-          7z t "$GMAIL_ARCHIVE_PATH"
-          7z x -y "-o$GMAIL_VERIFY_DIR" "$GMAIL_ARCHIVE_PATH"
           for exe in "${EXE_FILES[@]}"; do
             if [[ ! -s "$VERIFY_DIR/$exe" ]]; then
-              echo "Protected release archive is missing or contains an empty binary: $exe" >&2
-              exit 1
-            fi
-            if [[ ! -s "$GMAIL_VERIFY_DIR/$exe" ]] || ! cmp -s "target/release/$exe" "$GMAIL_VERIFY_DIR/$exe"; then
-              echo "Gmail archive is missing or differs from the built binary: $exe" >&2
+              echo "Release archive is missing or contains an empty binary: $exe" >&2
               exit 1
             fi
           done
@@ -184,98 +174,6 @@ jobs:
           name: crm_tool_windows_zip
           path: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows.zip
           retention-days: 1
-      - name: Check Gmail configuration
-        id: gmail-draft
-        if: success()
-        shell: bash
-        env:
-          GMAIL_USERNAME: ${{ secrets.RELEASE_GMAIL_USERNAME }}
-          GMAIL_APP_PASSWORD: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$GMAIL_USERNAME" && -n "$GMAIL_APP_PASSWORD" ]]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Gmail draft creation skipped because repository Actions secrets are not configured."
-          fi
-      - name: Save release email as Gmail Draft with ZIP attachment
-        if: success() && steps.gmail-draft.outputs.configured == 'true'
-        continue-on-error: true
-        shell: bash
-        env:
-          GMAIL_USERNAME: ${{ secrets.RELEASE_GMAIL_USERNAME }}
-          GMAIL_APP_PASSWORD: ${{ secrets.RELEASE_GMAIL_APP_PASSWORD }}
-          VERSION: ${{ env.VERSION }}
-          BUILD_DATE: ${{ env.BUILD_DATE }}
-          BINARY_INPUT: ${{ inputs.binary }}
-          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
-          ZIP_FILE: target/release/crm_tool_v${{ env.VERSION }}_${{ env.BUILD_DATE }}_windows_gmail.zip
-          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import imaplib
-          import os
-          import sys
-          import time
-          from email.message import EmailMessage
-          from email.utils import formatdate
-
-          username = os.environ["GMAIL_USERNAME"]
-          password = os.environ["GMAIL_APP_PASSWORD"]
-          zip_path = os.environ["ZIP_FILE"]
-
-          if not os.path.isfile(zip_path) or os.path.getsize(zip_path) == 0:
-              raise SystemExit(f"Release ZIP is missing or empty: {zip_path}")
-
-          message = EmailMessage()
-          message["From"] = f"CRM Tool Release <{username}>"
-          message["To"] = username
-          message["Subject"] = f"CRM Tool Windows Release v{os.environ['VERSION']}"
-          message["Date"] = formatdate(localtime=False)
-          message.set_content(
-              "A new CRM Tool Windows release is ready for review.\n\n"
-              f"Version: v{os.environ['VERSION']}\n"
-              f"Build date (UTC): {os.environ['BUILD_DATE']}\n"
-              f"Selected binaries: {os.environ['BINARY_INPUT']}\n"
-              f"Source commit: {os.environ['SOURCE_SHA']}\n"
-              f"GitHub Release: {os.environ['RELEASE_URL']}\n\n"
-              "The release ZIP is attached. This message was saved as a Gmail draft "
-              "and was NOT sent."
-          )
-
-          with open(zip_path, "rb") as archive:
-              message.add_attachment(
-                  archive.read(),
-                  maintype="application",
-                  subtype="zip",
-                  filename=os.path.basename(zip_path),
-              )
-
-          client = imaplib.IMAP4_SSL("imap.gmail.com", 993)
-          try:
-              client.login(username, password)
-              status, response = client.append(
-                  '"[Gmail]/Drafts"',
-                  "\\Draft",
-                  imaplib.Time2Internaldate(time.time()),
-                  message.as_bytes(),
-              )
-              if status != "OK":
-                  raise RuntimeError(f"Gmail IMAP APPEND failed: {status} {response!r}")
-              print("Release email with ZIP attachment saved to Gmail Drafts; no message was sent.")
-          finally:
-              try:
-                  client.logout()
-              except Exception:
-                  pass
-          PY
-      - name: Warn when Gmail credentials are missing
-        if: success() && steps.gmail-draft.outputs.configured == 'false'
-        shell: bash
-        run: |
-          echo "::warning::Gmail draft creation skipped. Configure RELEASE_GMAIL_USERNAME and RELEASE_GMAIL_APP_PASSWORD in repository Actions secrets, and ensure IMAP access is enabled for the Gmail account."
       - name: Upload ZIP to paste.c-net.org
         if: success()
         shell: bash
