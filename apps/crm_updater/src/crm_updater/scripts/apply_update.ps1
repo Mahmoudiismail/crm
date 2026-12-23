@@ -116,7 +116,7 @@ try {
         }
         $Item | Add-Member -NotePropertyName expected_build_commit -NotePropertyValue $SourceBuildInfo.build_commit -Force
         Write-Log "Update source '$($Item.source_path)' embeds commit $($SourceBuildInfo.build_commit)."
-        $DestinationDirectory = Split-Path -Parent -LiteralPath $Item.destination_path
+        $DestinationDirectory = [System.IO.Path]::GetDirectoryName($Item.destination_path)
         if ([string]::IsNullOrWhiteSpace($DestinationDirectory) -or
             -not (Test-Path -LiteralPath $DestinationDirectory -PathType Container)) {
             throw "Destination directory does not exist: $DestinationDirectory"
