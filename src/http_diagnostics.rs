@@ -201,8 +201,7 @@ fn contains_empty_collection_array(value: &Value) -> bool {
     match value {
         Value::Array(items) => items.is_empty(),
         Value::Object(object) => object.iter().any(|(key, child)| {
-            (COLLECTION_KEYS.contains(&key.as_str())
-                && child.as_array().is_some_and(Vec::is_empty))
+            (COLLECTION_KEYS.contains(&key.as_str()) && child.as_array().is_some_and(Vec::is_empty))
                 || (child.is_object() && contains_empty_collection_array(child))
         }),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
