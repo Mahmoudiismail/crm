@@ -350,3 +350,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Reuse the shared Webex API pagination helper to fetch the complete license catalog before validating selected IDs, or validate selected IDs directly against a single authoritative endpoint that supports lookup.
 - **Regression test:** Mock a two-page license catalog with the selected ID on page two; assert assignment validation accepts the ID and follows the next link.
 
+
+### R-043 — CRM Open Sohail sends an empty email when PowerShell returns a valid empty dataset
+- **Classification:** Confirmed empty-result handling defect.
+- **Severity:** P2.
+- **Evidence:** apps/tasker/src/tasker/crm_open_sohail/mod.rs passes the extracted vector to process_extracted_data and proceeds to reply_all_email without checking whether it is empty. apps/tasker/src/tasker/crm_open_sohail/reports.rs returns an empty string when no datasets are present. Therefore a valid JSON empty array produces a successful but blank email.
+- **Trigger:** The PowerShell extraction completes successfully and returns [] because the requested period has no matching data.
+- **Impact:** Recipients receive an empty email with no indication that the report completed and found no records.
+- **Correction:** Handle the valid-empty case explicitly: either skip sending with a clear “no records” task result or generate a concise no-data message. Keep malformed JSON as an error (R-017).
+- **Regression test:** Pass an empty dataset and assert the chosen no-data behavior; assert that no blank email is sent.
+
