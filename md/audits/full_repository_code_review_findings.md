@@ -248,3 +248,12 @@ These changes are implemented but have **not yet been exercised by a GitHub Acti
 - **Smallest safe correction:** Propagate JSON deserialization errors with the output path and a bounded diagnostic excerpt. Decide explicitly whether a valid empty array is acceptable; if not, reject it before email generation.
 - **Regression test:** Extract JSON parsing into a pure helper and assert malformed/truncated JSON returns an error; assert the caller does not invoke the email sender on parse failure. Keep a separate test for the documented valid-empty-data behavior.
 
+
+### R-018 — CRM Manager and WxCC HTTP clients have no explicit request deadline
+- **Classification:** Reliability improvement; not classified as a security risk or a confirmed functional defect.
+- **Severity:** Informational / P3 improvement.
+- **Evidence:** CRM Manager constructs clients with `reqwest::Client::builder()` in `apps/crm/src/main.rs` without setting `timeout` or `connect_timeout`. WxCC uses `reqwest::Client::new()` in `apps/wxcc_handler/src/wxcc/auth.rs` and `apps/wxcc_handler/src/wxcc/data.rs`. Reqwest 0.13.4 documents the default total request timeout as “no timeout”.
+- **Operational effect:** A stalled DNS/connect/read/response path can leave an API operation pending until the caller or process is otherwise interrupted. Yasweb already configures a client timeout; the CRM downloader also sets a per-request timeout, so this is not a repository-wide absence.
+- **Recommendation:** Define service-appropriate connect and total request deadlines in the CRM and WxCC shared clients. Keep longer per-request overrides only for endpoints that legitimately need them, and test timeout propagation using a local server that never completes a response.
+- **Status:** Optional reliability improvement; do not block merge solely on this item without an agreed timeout policy.
+
