@@ -8,24 +8,6 @@ concurrency:
 on:
   pull_request:
     branches: [main]
-    paths:
-      - '**/*.rs'
-      - '**/*.js'
-      - '**/*.ps1'
-      - '**/*.json'
-      - '**/*.jsonc'
-      - 'Cargo.toml'
-      - '**/Cargo.toml'
-      - 'Cargo.lock'
-      - '**/Cargo.lock'
-      - '.github/workflows/test.yml'
-      - '.github/workflows/auto-format.yml'
-      - '.github/workflows/release.yml'
-      - '.github/workflows/dependabot-automerge.yml'
-      - '.github/dependabot.yml'
-      - '.github/scripts/**'
-      - '.gitignore'
-      - 'deny.toml'
   push:
     branches: [main]
     paths:
@@ -317,3 +299,48 @@ jobs:
 
       - name: Check configured advisory policy
         run: cargo deny check advisories
+
+  quality-gate:
+    name: PR Quality Gate
+    if: always()
+    needs:
+      - detect-packages
+      - format
+      - clippy
+      - test
+      - javascript-validation
+      - powershell-validation
+      - dependency-audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify required and conditional job results
+        shell: bash
+        env:
+          DETECT_RESULT: ${{ needs.detect-packages.result }}
+          FORMAT_RESULT: ${{ needs.format.result }}
+          CLIPPY_RESULT: ${{ needs.clippy.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          JAVASCRIPT_RESULT: ${{ needs.javascript-validation.result }}
+          POWERSHELL_RESULT: ${{ needs.powershell-validation.result }}
+          DEPENDENCY_RESULT: ${{ needs.dependency-audit.result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for required in DETECT_RESULT FORMAT_RESULT; do
+            value="${!required}"
+            if [[ "$value" != "success" ]]; then
+              echo "::error::$required must succeed; got $value"
+              failed=1
+            fi
+          done
+          for conditional in CLIPPY_RESULT TEST_RESULT JAVASCRIPT_RESULT POWERSHELL_RESULT DEPENDENCY_RESULT; do
+            value="${!conditional}"
+            if [[ "$value" != "success" && "$value" != "skipped" ]]; then
+              echo "::error::$conditional failed or was cancelled; got $value"
+              failed=1
+            fi
+          done
+          if [[ "$failed" -ne 0 ]]; then
+            exit 1
+          fi
+          echo "All applicable PR quality checks succeeded."
