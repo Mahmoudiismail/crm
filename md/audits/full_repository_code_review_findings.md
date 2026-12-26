@@ -239,3 +239,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Retain failed IDs in the selection after partial success, clear only confirmed-success IDs, and display/export a per-record result list (ID, status, error). Preserve the overall summary.
 - **Regression tests:** Simulate one successful and one failed ticket batch; assert failed ticket IDs remain selected. Simulate mixed successful/failed call results; assert only successful call IDs are removed and every failed call ID/error remains visible.
 
+
+### R-032 — Tasker legacy users export does not normalize split first/last-name values before department lookup
+- **Classification:** Confirmed data-mapping correctness defect.
+- **Severity:** P2.
+- **Evidence:** `apps/tasker/src/tasker/users_export.rs:52-63` trims the full `Name` value but the `Split { first, last }` branch concatenates the raw `First Name` and `Last Name` CSV fields without trimming or whitespace normalization. The resulting string is used as an exact key in `mapping.get(&username)` later in `run()`; mapping keys loaded from the workbook are also not normalized.
+- **Trigger:** A legacy users CSV contains leading/trailing whitespace or inconsistent spacing in either name field, while the workbook mapping contains the normalized name.
+- **Impact:** The correct department mapping is missed and the output silently falls back to the source Teams value, producing an incorrect department/team export.
+- **Correction:** Normalize both workbook mapping keys and CSV names consistently (trim, collapse internal whitespace, and apply a documented case policy) before lookup. Preserve the original display name separately if needed.
+- **Regression test:** Verify `" Mahmoud "` + `" Ibrahim  "` matches a workbook key `"Mahmoud Ibrahim"`; test case sensitivity according to the intended mapping policy.
+
