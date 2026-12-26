@@ -592,3 +592,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Fetch independent resources with join!/per-resource Result handling and return partial data with explicit per-resource errors. Mark dependent provisioning/edit actions unavailable when a required catalog is missing, but keep unrelated users/sites/teams data visible.
 - **Regression test:** Mock six successful resource endpoints and one 502/403; assert successful resources are returned and only the failed resource is marked unavailable.
 
+
+### R-067 — Webex SCIM pagination stops after a short page even when totalResults says more users remain
+- **Classification:** Confirmed pagination data-loss defect.
+- **Severity:** P2.
+- **Evidence:** apps/wxcc_handler/src/wxcc/data.rs:1525-1540 returns immediately when `count < PAGE_SIZE`, even if the response includes `totalResults` greater than the number of users collected. The code already reads `totalResults`, but the short-page condition takes precedence.
+- **Trigger:** Webex SCIM returns fewer than the requested 100 resources on a page while `totalResults` indicates additional resources exist (for example, the service caps the effective page size below 100).
+- **Impact:** The Webex directory inventory is truncated to the first short page; subsequent users are never fetched or displayed.
+- **Correction:** When `totalResults` is present, use it as the authoritative termination condition and continue with `startIndex += count` until the total is reached or an empty page is returned. Use `count < PAGE_SIZE` only when totalResults is absent.
+- **Regression test:** Mock a first page with 50 resources, `count=100`, and `totalResults=250`; assert the client requests subsequent pages and returns all 250 users.
+
