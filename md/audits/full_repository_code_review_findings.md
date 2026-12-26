@@ -237,8 +237,8 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Evidence:** `apps/runner/src/runner/assets/js/crm-manager.js:523-543` processes ticket IDs in batches and increments `failed` for a failed chunk, but if any other chunk succeeds it clears the entire `selectedTicketIds` array. Similarly, `crm-manager.js:611-632` clears all `selectedCallIds` when at least one call was linked or one event was created, even when `result.failed > 0`. The call result includes failed call IDs, but the UI displays only the first error.
 - **Trigger:** A bulk operation has both successful and failed batches/records.
 - **Impact:** Failed records are removed from the current selection and are not directly available for retry; the user must reconstruct the failed set manually. For Calls, the UI hides all but the first per-record error.
-- **Correction:** Retain failed IDs in the selection after partial success, clear only confirmed-success IDs, and display/export a per-record result list (ID, status, error). Preserve the overall summary.
-- **Regression tests:** Simulate one successful and one failed ticket batch; assert failed ticket IDs remain selected. Simulate mixed successful/failed call results; assert only successful call IDs are removed and every failed call ID/error remains visible.
+- **Correction:** Retain failed IDs in the selection after partial success across Tickets, Calls, and CRM Users; clear only confirmed-success IDs, and display/export a per-record result list (ID, status, error). Preserve the overall summary.
+- **Regression tests:** Simulate one successful and one failed ticket batch; assert failed ticket IDs remain selected. Simulate mixed successful/failed call and CRM-user results; assert only successful IDs are removed and every failed ID/error remains visible.
 
 
 ### R-032 — Tasker legacy users export does not normalize split first/last-name values before department lookup
