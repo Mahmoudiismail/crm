@@ -23,6 +23,7 @@ on:
       - '**/Cargo.lock'
       - '.github/scripts/**'
       - '.dockerignore'
+      - '.gitignore'
       - 'tasker_config.json.example'
   push:
     branches: [main]
@@ -41,6 +42,7 @@ on:
       - '**/Cargo.lock'
       - '.github/scripts/**'
       - '.dockerignore'
+      - '.gitignore'
       - 'tasker_config.json.example'
   workflow_dispatch:
 
