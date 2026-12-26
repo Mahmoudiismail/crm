@@ -361,3 +361,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Resolve the PID directly from the COM instance's Hwnd using GetWindowThreadProcessId. Never substitute the newest EXCEL process when ownership cannot be proven. Prefer Excel.Quit() and COM release; only force-kill the exact PID proven to belong to this COM instance.
 - **Regression test:** Run Tasker while a separate Excel process holds an unsaved workbook; simulate an Hwnd-to-PID lookup failure and verify cleanup leaves the user's Excel process alive. Test concurrent Tasker Excel automation instances separately.
 
+
+### R-046 — Sat Figures silently omits matching workbooks whose filename date cannot be parsed
+- **Classification:** Confirmed report completeness defect.
+- **Severity:** P2.
+- **Evidence:** apps/tasker/src/tasker/sat_figures.rs:67-112 scans files matching the Sat Figures source-report prefix, but when report_date_from_filename fails it logs a warning and continues. The selected report list is then returned as if it were complete, and sat_figures::run generates the report/email from only the remaining files. WalkDir enumeration errors are also discarded by filter_map(|entry| entry.ok()).
+- **Trigger:** A matching OPD source workbook has a nonstandard/malformed date suffix, or directory traversal fails for one subtree, while other source reports remain valid.
+- **Impact:** The Sat Figures output can omit one or more source report dates while still being delivered as a normal report.
+- **Correction:** Return structured discovery results that distinguish unrelated files from matching-but-invalid reports. Fail the run or explicitly mark the result partial when a matching report cannot be parsed or enumerated; do not silently report a partial set as complete.
+- **Regression test:** Place one valid and one matching-prefix workbook with an invalid date suffix in the download directory; assert the task reports a failure/partial status rather than silently sending the valid subset. Add a WalkDir error fixture where practical.
+
