@@ -738,7 +738,7 @@ mod tests {
                 const COMMIT: &str = "{commit}";
                 fn main() {{
                     if std::env::args().nth(1).as_deref() == Some("--build-info") {{
-                        println!(r#"{{"build_commit":"{{}}"}}"#, COMMIT);
+                        println!(r#"{{{{"build_commit":"{{}}"}}}}"#, COMMIT);
                         return;
                     }}
                     std::thread::sleep(Duration::from_secs(120));
