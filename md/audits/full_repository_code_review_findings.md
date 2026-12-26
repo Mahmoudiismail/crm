@@ -557,9 +557,9 @@ The gate is deterministic CI validation; it does not replace human semantic code
 ### R-063 — Runner inserts external-app manifest fields into dynamic HTML without escaping
 - **Classification:** Confirmed output-encoding/UI integrity defect; security impact depends on the trust boundary of registered app executables.
 - **Severity:** P2.
-- **Evidence:** apps/runner/src/runner/assets/js/forms.js:1015-1103 constructs argument-form markup using template strings and inserts manifest-provided arg.name, arg.description, option labels/values, and depends_on values directly into HTML text and attributes. These fields are not passed through an HTML text/attribute escaping function before assignment to innerHTML.
+- **Evidence:** apps/runner/src/runner/assets/js/forms.js:1015-1103 constructs argument-form markup using template strings and inserts manifest-provided arg.name, arg.description, option labels/values, and depends_on values directly into HTML text and attributes. These fields are not passed through an HTML text/attribute escaping function before assignment to innerHTML. The same file also interpolates API-returned data.error, scheduled_at_formatted, period_start, and period_end into innerHTML in the live task preview around lines 1303-1321.
 - **Trigger:** A registered app manifest contains quotes, angle brackets, ampersands, or markup in an argument name, description, option, or dependency value.
-- **Impact:** Legitimate metadata can break the argument form; if manifest content is not fully trusted, it can inject markup or script into the local Runner GUI.
-- **Correction:** Build DOM nodes with textContent/setAttribute rather than HTML concatenation, or apply context-appropriate escaping to every dynamic text and attribute value. Do not treat URL/attribute escaping as interchangeable with text escaping.
-- **Regression test:** Supply manifest fields containing quotes, ampersands, angle brackets, and script-like text; assert they render literally and do not create additional elements/attributes or execute script.
+- **Impact:** Legitimate metadata can break the argument form; if manifest or preview response content is not fully trusted, it can inject markup or script into the local Runner GUI.
+- **Correction:** Build DOM nodes with textContent/setAttribute rather than HTML concatenation for manifest and preview values, or apply context-appropriate escaping to every dynamic text and attribute value. Do not treat URL/attribute escaping as interchangeable with text escaping.
+- **Regression test:** Supply manifest fields and preview error/period values containing quotes, ampersands, angle brackets, and script-like text; assert they render literally and do not create additional elements/attributes or execute script.
 
