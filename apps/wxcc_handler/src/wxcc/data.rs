@@ -514,7 +514,7 @@ impl ApiClient {
         pages.insert(0usize, first_items);
         page_totals.insert(0usize, first_total);
         let mut page_count = first_page_count
-            .or_else(|| first_total.map(|total| total.div_ceil(PAGE_SIZE)));
+            .or_else(|| first_total.map(|total| total.div_ceil(PAGE_SIZE).max(1)));
 
         // If the API omits pagination metadata, retain the safe sequential
         // discovery path. A short page is terminal only when metadata does not
@@ -529,7 +529,7 @@ impl ApiClient {
                 if let Some(reported) = reported_pages {
                     page_count = Some(reported);
                 } else if let Some(total) = reported_total {
-                    page_count = Some(total.div_ceil(PAGE_SIZE));
+                    page_count = Some(total.div_ceil(PAGE_SIZE).max(1));
                 }
                 let short_page = items.len() < PAGE_SIZE;
                 pages.insert(page, items);
@@ -572,7 +572,7 @@ impl ApiClient {
                     page_count = Some(page_count.unwrap_or(1).max(reported));
                 }
                 if let Some(total) = reported_total {
-                    let reported_pages = total.div_ceil(PAGE_SIZE);
+                    let reported_pages = total.div_ceil(PAGE_SIZE).max(1);
                     page_count = Some(page_count.unwrap_or(1).max(reported_pages));
                 }
                 let expected = page_count.unwrap_or(1);
@@ -649,6 +649,7 @@ fn response_total_pages(value: &Value) -> Option<usize> {
             "/page_count",
         ],
     )
+    .map(|pages| pages.max(1))
 }
 
 fn response_total_records(value: &Value) -> Option<usize> {
