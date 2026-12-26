@@ -269,3 +269,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Reject or explicitly mark unsupported per-user actions when no profile exists; optionally create the profile if that is the intended workflow. The backend must reject an update item with no mutation fields instead of counting it as success.
 - **Regression tests:** For a user without a profile, an agent-only bulk update must return a per-user failure or perform an explicitly requested profile creation. It must never count a no-op item as updated.
 
+
+### R-035 — Runner does not apply Registered App concurrency-limit changes after the first semaphore is created
+- **Classification:** Confirmed runtime configuration consistency defect.
+- **Severity:** P2.
+- **Evidence:** `apps/runner/src/runner/engine/app_lock.rs:23-38` caches one semaphore per app ID and explicitly uses `or_insert_with`, so the first requested permit count is permanent for the lifetime of the `AppLockManager`. Later calls with a different limit return the original semaphore. `apps/runner/src/runner/engine/dispatcher/app_commands.rs:11-24` updates the registered-app configuration but does not invalidate/reconfigure the cached semaphore. Pipeline execution derives the desired limit from the current `RegisteredApp.allow_concurrent_tasks`/limit but receives the cached semaphore.
+- **Trigger:** While Runner is running, change a registered app's concurrency setting or maximum concurrent count in the GUI after that app has already executed once.
+- **Impact:** Increasing concurrency can remain stuck at the old lower limit; disabling/reducing concurrency can continue to use the old higher limit, allowing more concurrent executions than the updated configuration permits.
+- **Correction:** Make semaphore limits dynamically reconfigurable with a safe transition policy (do not revoke active permits; prevent new permits above the new limit), or explicitly restart/recreate the per-app limiter when the registered-app concurrency configuration changes. Ensure concurrent tasks cannot race to establish different initial limits.
+- **Regression tests:** Create a limiter with one permit, change the app setting to two and verify a second permit becomes available after the supported update path. Then reduce two to one and verify no new execution starts until active permits drain.
+
