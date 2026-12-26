@@ -309,3 +309,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Make `extract_new_data` return `Result`; propagate failures with the workbook path and validate the required columns for each caller. If skipping bad workbooks is an intentional business rule, make it explicit in the result and prevent a “complete/success” status when any input was skipped.
 - **Regression tests:** Provide two source workbooks where one is valid and one has a malformed/missing required column; assert the task fails or explicitly reports a partial result and does not send the normal success email. Test missing `Total Slot` and `Total Patient Seen` separately.
 
+
+### R-039 — Sat Figures deletes its generated image even when email delivery fails
+- **Classification:** Confirmed retry/recovery defect.
+- **Severity:** P2.
+- **Evidence:** `apps/tasker/src/tasker/sat_figures.rs:235-244` calls `send_email_with_attachments()`, stores the result, unconditionally removes `image_path`, and only then propagates `send_result?`. The image is therefore deleted on both successful and failed email delivery.
+- **Trigger:** Outlook/email sending returns an error after the Sat Figures PNG has been generated.
+- **Impact:** The attachment needed for manual retry or investigation is deleted even though delivery failed; the user must rerun the report/image generation to recover it.
+- **Correction:** Remove the PNG only after a successful send. On failure, preserve the file and include its path in the returned error/log so the user can retry.
+- **Regression test:** Inject a failing email sender and assert the PNG remains; inject a successful sender and assert cleanup occurs.
+
