@@ -1628,6 +1628,99 @@ pub async fn update_wxcc_user(
     }))
 }
 
+async fn fetch_webex_scim_users_page(
+    client: &reqwest::Client,
+    base: &str,
+    token: &str,
+    start_index: usize,
+    page_size: usize,
+) -> Result<(Vec<Value>, Option<usize>)> {
+    let mut retries = 0usize;
+    loop {
+        let started = std::time::Instant::now();
+        let response = match client
+            .get(base)
+            .query(&[("startIndex", start_index), ("count", page_size)])
+            .bearer_auth(token)
+            .header(reqwest::header::ACCEPT, "application/scim+json")
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                log_webex_http_exchange(
+                    "GET",
+                    "/identity/scim/v2/Users",
+                    None,
+                    started,
+                    Some(serde_json::json!({"startIndex": start_index, "count": page_size})),
+                    None,
+                    "transport_error",
+                    Some(error.to_string()),
+                )
+                .await;
+                return Err(error).context("Webex SCIM user list request failed");
+            }
+        };
+        let status = response.status();
+        let retry_after = response
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
+        let response_text = response
+            .text()
+            .await
+            .context("Could not read Webex SCIM user list response")?;
+        let page = serde_json::from_str::<Value>(&response_text).ok();
+        log_webex_http_exchange(
+            "GET",
+            "/identity/scim/v2/Users",
+            Some(status.as_u16()),
+            started,
+            Some(serde_json::json!({"startIndex": start_index, "count": page_size})),
+            page.clone(),
+            if status.is_success() {
+                "success"
+            } else if status.as_u16() == 429 {
+                "rate_limited"
+            } else {
+                "http_error"
+            },
+            (!status.is_success()).then(|| format!("HTTP {}", status)),
+        )
+        .await;
+
+        if status.as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
+            let delay = rate_limit_retry_delay(retry_after.as_deref(), retries);
+            tracing::warn!(
+                start_index,
+                retry = retries + 1,
+                max_retries = MAX_RATE_LIMIT_RETRIES,
+                delay_seconds = delay.as_secs(),
+                "Webex SCIM rate limit reached; retrying user page"
+            );
+            tokio::time::sleep(delay).await;
+            retries += 1;
+            continue;
+        }
+        if !status.is_success() {
+            bail!("Webex SCIM user list request was rejected with HTTP {}", status);
+        }
+        let page = page.context("Webex SCIM returned invalid JSON")?;
+        let resources = page
+            .get("Resources")
+            .and_then(Value::as_array)
+            .context("Webex SCIM response did not contain a Resources array")?
+            .clone();
+        let total_results = page
+            .get("totalResults")
+            .and_then(Value::as_u64)
+            .and_then(|total| usize::try_from(total).ok());
+        return Ok((resources, total_results));
+    }
+}
+
 pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig) -> Result<Value> {
     config.validate(true)?;
     if !config
@@ -1657,92 +1750,134 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
         .access_token
         .as_deref()
         .filter(|token| !token.is_empty())
-        .context("No Webex access token is available")?;
+        .context("No Webex access token is available")?
+        .to_string();
     let org_id = urlencoding::encode(config.org_id.trim());
     let base = format!("https://webexapis.com/identity/scim/{org_id}/v2/Users");
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(60))
         .build()
         .context("Failed to create Webex SCIM HTTP client")?;
-    let mut users = Vec::new();
-    let mut start_index = 1usize;
     const PAGE_SIZE: usize = 100;
-    const MAX_PAGES: usize = 10_000;
-    for _ in 0..MAX_PAGES {
-        let started = std::time::Instant::now();
-        let response = match client
-            .get(&base)
-            .query(&[("startIndex", start_index), ("count", PAGE_SIZE)])
-            .bearer_auth(token)
-            .header(reqwest::header::ACCEPT, "application/scim+json")
-            .send()
-            .await
-        {
-            Ok(response) => response,
-            Err(error) => {
-                log_webex_http_exchange(
-                    "GET",
-                    "/identity/scim/v2/Users",
-                    None,
-                    started,
-                    Some(serde_json::json!({"startIndex": start_index, "count": PAGE_SIZE})),
-                    None,
-                    "transport_error",
-                    Some(error.to_string()),
-                )
-                .await;
-                return Err(error).context("Webex SCIM user list request failed");
-            }
-        };
-        let status = response.status();
-        let response_text = response
-            .text()
-            .await
-            .context("Could not read Webex SCIM user list response")?;
-        let page = serde_json::from_str::<Value>(&response_text).ok();
-        log_webex_http_exchange(
-            "GET",
-            "/identity/scim/v2/Users",
-            Some(status.as_u16()),
-            started,
-            Some(serde_json::json!({"startIndex": start_index, "count": PAGE_SIZE})),
-            page.clone(),
-            if status.is_success() {
-                "success"
-            } else {
-                "http_error"
-            },
-            (!status.is_success()).then(|| format!("HTTP {}", status)),
-        )
-        .await;
-        if !status.is_success() {
-            bail!(
-                "Webex SCIM user list request was rejected with HTTP {}",
-                status
-            );
-        }
-        let page = page.context("Webex SCIM returned invalid JSON")?;
-        let resources = page
-            .get("Resources")
-            .and_then(Value::as_array)
-            .context("Webex SCIM response did not contain a Resources array")?;
-        let count = resources.len();
-        users.extend(resources.iter().cloned());
-        let total_results = page.get("totalResults").and_then(Value::as_u64);
-        if count == 0
-            || count < PAGE_SIZE
-            || total_results.is_some_and(|total| users.len() as u64 >= total)
-        {
+    const MAX_SCIM_PAGES: usize = 10_000;
+
+    let (first_users, first_total) =
+        fetch_webex_scim_users_page(&client, &base, &token, 1, PAGE_SIZE).await?;
+    let mut pages = BTreeMap::new();
+    let mut page_totals = BTreeMap::new();
+    pages.insert(0usize, first_users);
+    page_totals.insert(0usize, first_total);
+    let mut page_count = first_total.map(|total| total.div_ceil(PAGE_SIZE));
+
+    if page_count.is_none() {
+        if pages[&0].len() < PAGE_SIZE {
+            let users = pages.remove(&0).unwrap_or_default();
             return Ok(serde_json::json!({
                 "directory": "webex-organization",
                 "count": users.len(),
-                "total_results": total_results,
+                "total_results": first_total,
                 "users": users
             }));
         }
-        start_index = start_index.saturating_add(count);
+        for page in 1..MAX_SCIM_PAGES {
+            let start_index = 1usize.saturating_add(page.saturating_mul(PAGE_SIZE));
+            let (users, reported_total) =
+                fetch_webex_scim_users_page(&client, &base, &token, start_index, PAGE_SIZE).await?;
+            page_totals.insert(page, reported_total);
+            let short_page = users.len() < PAGE_SIZE;
+            pages.insert(page, users);
+            if let Some(total) = reported_total {
+                page_count = Some(total.div_ceil(PAGE_SIZE));
+            }
+            if page_count.is_some_and(|expected| page + 1 >= expected)
+                || (page_count.is_none() && short_page)
+            {
+                break;
+            }
+        }
+        if page_count.is_none() && pages.len() == MAX_SCIM_PAGES {
+            bail!("Webex SCIM pagination exceeded {MAX_SCIM_PAGES} pages");
+        }
+    } else {
+        let mut next_page = 1usize;
+        let mut tasks = tokio::task::JoinSet::new();
+        while next_page < page_count.unwrap_or(1) || !tasks.is_empty() {
+            while tasks.len() < 8 && next_page < page_count.unwrap_or(1) {
+                let client = client.clone();
+                let base = base.clone();
+                let token = token.clone();
+                let page = next_page;
+                let start_index = 1usize.saturating_add(page.saturating_mul(PAGE_SIZE));
+                tasks.spawn(async move {
+                    let result =
+                        fetch_webex_scim_users_page(&client, &base, &token, start_index, PAGE_SIZE)
+                            .await;
+                    (page, result)
+                });
+                next_page += 1;
+            }
+            let joined = tasks
+                .join_next()
+                .await
+                .context("Webex SCIM pagination worker set ended unexpectedly")?;
+            let (page, result) = joined.context("Webex SCIM pagination worker panicked")?;
+            let (users, reported_total) = result?;
+            pages.insert(page, users);
+            page_totals.insert(page, reported_total);
+            if let Some(total) = reported_total {
+                let reported_pages = total.div_ceil(PAGE_SIZE);
+                page_count = Some(page_count.unwrap_or(1).max(reported_pages));
+            }
+            anyhow::ensure!(
+                page_count.unwrap_or(1) <= MAX_SCIM_PAGES,
+                "Webex SCIM pagination exceeded the safety limit of {MAX_SCIM_PAGES} pages"
+            );
+        }
     }
-    bail!("Webex SCIM pagination exceeded {MAX_PAGES} pages")
+
+    let expected_pages = page_count.unwrap_or(pages.len());
+    anyhow::ensure!(
+        pages.len() == expected_pages
+            && (0..expected_pages).all(|page| pages.contains_key(&page)),
+        "Webex SCIM pagination is incomplete: fetched {} of {} pages",
+        pages.len(),
+        expected_pages
+    );
+    let total_results = page_totals.values().filter_map(|total| *total).max();
+    let mut users = Vec::new();
+    let mut seen_ids = HashSet::new();
+    let mut raw_count = 0usize;
+    for page in 0..expected_pages {
+        let page_users = pages
+            .get(&page)
+            .with_context(|| format!("Webex SCIM pagination is missing page {page}"))?;
+        raw_count = raw_count.saturating_add(page_users.len());
+        for user in page_users {
+            let id = user.get("id").and_then(Value::as_str).unwrap_or_default();
+            if id.is_empty() || seen_ids.insert(id.to_string()) {
+                users.push(user.clone());
+            }
+        }
+    }
+    if let Some(total) = total_results {
+        anyhow::ensure!(
+            raw_count == total && users.len() == total,
+            "Webex SCIM pagination fetched {raw_count} raw and {} unique users, but the reconciled total is {total}",
+            users.len()
+        );
+    }
+    tracing::info!(
+        pages = expected_pages,
+        users = users.len(),
+        total_results = total_results.unwrap_or(users.len()),
+        "Webex SCIM parallel pagination completed"
+    );
+    Ok(serde_json::json!({
+        "directory": "webex-organization",
+        "count": users.len(),
+        "total_results": total_results,
+        "users": users
+    }))
 }
 
 fn webex_scim_base(org_id: &str) -> String {
