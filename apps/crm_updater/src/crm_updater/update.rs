@@ -677,6 +677,8 @@ mod tests {
         assert!(script.contains("if (-not $ReplacementPhaseComplete)"));
         assert!(script.contains("Stopped newly started process"));
         assert!(script.contains("Rollback restarted original executable"));
+        assert!(script.contains("if ($WasRunning -and (Test-Path -LiteralPath $App.destination_path -PathType Leaf))"));
+        assert!(!script.contains("$WasRunning -and $App.autostart"));
         assert!(script.contains("Rollback restored"));
         assert!(script.contains("Destination verification failed"));
         let replacement_phase = script
