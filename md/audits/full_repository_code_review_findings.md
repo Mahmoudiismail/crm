@@ -644,12 +644,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Regression test:** Provide two Webex users and three WxCC agents, including one unmatched agent and one with a missing email; assert four rows are rendered (one merged pair plus three unmatched rows) and all five source records are represented exactly once.
 
 
-### R-072 — CRM Manager sends a Webex identity ID to the WxCC detail endpoint for users without an agent record
+
+### R-072 — CRM Manager exposes WxCC actions that send a Webex identity ID when no WxCC agent exists
 - **Classification:** Confirmed UI action/identifier mismatch.
 - **Severity:** P2.
-- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:231-237 returns a Webex identity unchanged when no WxCC agent matches it, so the row has no wxccUserId. openUserDetails() around lines 645-655 nevertheless builds `/api/wxcc/users/` using `user.wxccUserId || user.id || user.userId`, which falls back to the Webex SCIM identity ID. The backend route expects a WxCC user ID and calls the WxCC user-detail API.
-- **Trigger:** The user opens Details for a Webex organization identity that has no matching WxCC agent record.
-- **Impact:** The CRM Manager requests a WxCC user using an unrelated Webex SCIM ID and the details action fails or returns the wrong resource.
-- **Correction:** If wxccUserId exists, call the WxCC detail endpoint; otherwise show the Webex identity already loaded or call a dedicated Webex detail endpoint. Never substitute an ID from a different identity system.
-- **Regression test:** Provide a Webex-only identity with no wxccUserId; assert Details uses local/Webex data and does not call `/api/wxcc/users/{webexId}`.
+- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:231-237 returns a Webex identity unchanged when no WxCC agent matches it, so the row has no wxccUserId. openUserDetails(), openWxccEdit(), and setWxccUserStatus() fall back to `user.id || user.userId` when wxccUserId is absent. The template in apps/runner/src/runner/gui/templates.rs shows Details, Edit, and Enable/Disable CC actions for every Webex row; only Suspend User is correctly guarded by `x-show="user.wxccUserId"`. The backend routes expect a WxCC user ID.
+- **Trigger:** A Webex organization identity has no matching WxCC agent record and the user clicks Details, Edit, or Enable/Disable CC.
+- **Impact:** The UI sends a Webex SCIM identity ID to a WxCC endpoint. The action fails or, in the unlikely event of an ID collision, can target an unrelated WxCC resource. The Edit failure can also expose the stale-form issue in R-069.
+- **Correction:** Guard all WxCC-only actions on the presence of wxccUserId. For Webex-only rows, provide a Webex-specific details/edit flow or hide those actions. Never substitute an ID from a different identity system.
+- **Regression test:** Provide a Webex-only identity with no wxccUserId; assert WxCC Details/Edit/CC actions are unavailable and no `/api/wxcc/users/{webexId}` request can be issued.
 
