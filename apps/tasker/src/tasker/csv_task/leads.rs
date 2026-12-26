@@ -236,7 +236,10 @@ pub fn generate_lead_result(
         .filter(|record| record.get(team_column_idx).unwrap_or("").trim().is_empty())
         .count();
     if missing_assignees > 0 {
-        warn!("Lead team resolution: {} records have no assignee.", missing_assignees);
+        warn!(
+            "Lead team resolution: {} records have no assignee.",
+            missing_assignees
+        );
     }
     if unknown_assignees > 0 {
         warn!(

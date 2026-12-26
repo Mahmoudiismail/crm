@@ -426,10 +426,10 @@ fn redact_value(value: &mut Value) {
         Value::Object(object) => {
             let user_like = object.keys().any(|key| {
                 let normalized = key
-        .chars()
-        .filter(|character| character.is_ascii_alphanumeric())
-        .map(|character| character.to_ascii_lowercase())
-        .collect::<String>();
+                    .chars()
+                    .filter(|character| character.is_ascii_alphanumeric())
+                    .map(|character| character.to_ascii_lowercase())
+                    .collect::<String>();
                 [
                     "email",
                     "phone",
@@ -578,10 +578,21 @@ mod tests {
         });
         redact_event(&mut event);
 
-        for key in ["MRNO", "mr_no", "medical_record_number", "Medical Record Number", "MRN", "DOB", "birth_year"] {
+        for key in [
+            "MRNO",
+            "mr_no",
+            "medical_record_number",
+            "Medical Record Number",
+            "MRN",
+            "DOB",
+            "birth_year",
+        ] {
             assert_eq!(event["request_body"][key], "[REDACTED]", "field {key}");
         }
-        assert_eq!(event["request_body"]["patient"]["date_of_birth"], "[REDACTED]");
+        assert_eq!(
+            event["request_body"]["patient"]["date_of_birth"],
+            "[REDACTED]"
+        );
         assert_eq!(
             event["request_body"]["patient"]["records"][0]["medicalRecordId"],
             "[REDACTED]"

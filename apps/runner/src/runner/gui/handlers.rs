@@ -2840,7 +2840,6 @@ mod wxcc_upstream_http_status_tests {
     }
 }
 
-
 #[cfg(test)]
 mod crm_manager_cache_tests {
     use super::{

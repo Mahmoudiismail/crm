@@ -427,8 +427,9 @@ impl ApiClient {
                         Some(error.to_string()),
                     )
                     .await;
-                    return Err(error)
-                        .with_context(|| format!("Request failed while listing {path}, page {page}"));
+                    return Err(error).with_context(|| {
+                        format!("Request failed while listing {path}, page {page}")
+                    });
                 }
             };
             let status = response.status();
@@ -492,8 +493,9 @@ impl ApiClient {
             if !status.is_success() {
                 bail!("Webex API rejected {path}, page {page} (HTTP {})", status);
             }
-            let value = response_value
-                .context(format!("Webex API returned invalid JSON for {path}, page {page}"))?;
+            let value = response_value.context(format!(
+                "Webex API returned invalid JSON for {path}, page {page}"
+            ))?;
             let total_pages = response_total_pages(&value);
             let total_records = response_total_records(&value);
             let items = response_items(value).with_context(|| {
@@ -513,8 +515,8 @@ impl ApiClient {
         let mut page_totals = BTreeMap::new();
         pages.insert(0usize, first_items);
         page_totals.insert(0usize, first_total);
-        let mut page_count = first_page_count
-            .or_else(|| first_total.map(|total| total.div_ceil(PAGE_SIZE).max(1)));
+        let mut page_count =
+            first_page_count.or_else(|| first_total.map(|total| total.div_ceil(PAGE_SIZE).max(1)));
 
         // If the API omits pagination metadata, retain the safe sequential
         // discovery path. A short page is terminal only when metadata does not
@@ -596,9 +598,9 @@ impl ApiClient {
         let mut seen_ids = HashSet::new();
         let mut raw_count = 0usize;
         for page in 0..expected_pages {
-            let items = pages
-                .get(&page)
-                .with_context(|| format!("Webex API pagination for {path} is missing page {page}"))?;
+            let items = pages.get(&page).with_context(|| {
+                format!("Webex API pagination for {path} is missing page {page}")
+            })?;
             raw_count = raw_count.saturating_add(items.len());
             for item in items {
                 let id = id_at(item);
@@ -1706,7 +1708,10 @@ async fn fetch_webex_scim_users_page(
             continue;
         }
         if !status.is_success() {
-            bail!("Webex SCIM user list request was rejected with HTTP {}", status);
+            bail!(
+                "Webex SCIM user list request was rejected with HTTP {}",
+                status
+            );
         }
         let page = page.context("Webex SCIM returned invalid JSON")?;
         let resources = page
@@ -1842,8 +1847,7 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
 
     let expected_pages = page_count.unwrap_or(pages.len());
     anyhow::ensure!(
-        pages.len() == expected_pages
-            && (0..expected_pages).all(|page| pages.contains_key(&page)),
+        pages.len() == expected_pages && (0..expected_pages).all(|page| pages.contains_key(&page)),
         "Webex SCIM pagination is incomplete: fetched {} of {} pages",
         pages.len(),
         expected_pages

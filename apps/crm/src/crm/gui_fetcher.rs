@@ -2172,23 +2172,24 @@ async fn fetch_all_pages(
             .filter(|page| !pages.contains_key(page))
             .collect::<Vec<_>>();
         if !missing_pages.is_empty() {
-            let fetched_pages = futures_util::future::try_join_all(missing_pages.iter().map(|page| {
-                let offset = page * page_size;
-                fetch_gui_page(
-                    client,
-                    context,
-                    &url,
-                    account_id,
-                    application_id,
-                    timezone,
-                    endpoint,
-                    page_size,
-                    &base_query,
-                    offset,
-                )
-            }))
-            .await
-            .with_context(|| format!("One or more parallel pages failed for {}", endpoint))?;
+            let fetched_pages =
+                futures_util::future::try_join_all(missing_pages.iter().map(|page| {
+                    let offset = page * page_size;
+                    fetch_gui_page(
+                        client,
+                        context,
+                        &url,
+                        account_id,
+                        application_id,
+                        timezone,
+                        endpoint,
+                        page_size,
+                        &base_query,
+                        offset,
+                    )
+                }))
+                .await
+                .with_context(|| format!("One or more parallel pages failed for {}", endpoint))?;
             for (page, result) in missing_pages.into_iter().zip(fetched_pages) {
                 pages.insert(page, result);
             }
@@ -2207,12 +2208,7 @@ async fn fetch_all_pages(
         let invalid_pages = (0..required_pages)
             .filter(|page| {
                 pages.get(page).is_none_or(|(items, _)| {
-                    !page_matches_reconciled_total(
-                        stable_total,
-                        page_size,
-                        *page,
-                        items.len(),
-                    )
+                    !page_matches_reconciled_total(stable_total, page_size, *page, items.len())
                 })
             })
             .collect::<Vec<_>>();
