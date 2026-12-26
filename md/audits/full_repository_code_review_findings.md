@@ -455,7 +455,7 @@ The gate is deterministic CI validation; it does not replace human semantic code
 ### R-055 — Tasker Users Export concatenates multiple latest CSV files without removing repeated headers
 - **Classification:** Confirmed multi-file merge defect for the supported multiple-file path.
 - **Severity:** P2.
-- **Evidence:** apps/tasker/src/tasker/users_export.rs:28-45 selects every users CSV whose modified timestamp equals the latest timestamp. In run(), lines approximately 90-105 read each selected file and append its complete bytes directly to combined_bytes. Only the first header is consumed by the subsequent CSV reader; headers from later files are treated as ordinary user records.
+- **Evidence:** apps/tasker/src/tasker/users_export.rs:28-45 selects every users CSV whose modified timestamp equals the latest timestamp. In run(), lines 291-299 read each selected file and append its complete bytes directly to combined_bytes before creating one CSV reader. Only the first header is consumed by the subsequent CSV reader; headers from later files are treated as ordinary user records.
 - **Trigger:** Two or more users CSV files share the latest modified timestamp and are selected together.
 - **Impact:** The combined export can contain bogus user rows made from repeated header lines, potentially assigning default Teams/department values to those rows.
 - **Correction:** Parse each source file independently, validate matching headers, and append only data records; alternatively strip the header from every file after the first while preserving proper record boundaries.
