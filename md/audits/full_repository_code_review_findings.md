@@ -209,3 +209,12 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Add an explicit Webex/WxCC target selector for the bulk operation, filter selected rows to those with a matched WxCC user, map them to `wxccUserId`, and show the corresponding fields. Keep Webex directory IDs for Webex identity updates.
 - **Regression tests:** Verify the Webex target uses Webex IDs and identity fields; verify the WxCC target is reachable, excludes users without a WxCC identity, and submits the corresponding WxCC IDs and only WxCC fields.
 
+
+### R-030 — WxCC Suspend/Activate action sends the current status instead of the inverse
+- **Classification:** Confirmed user-action functional defect.
+- **Severity:** P2.
+- **Evidence:** In `apps/runner/src/runner/gui/templates.rs:1554`, the action label is “Activate User” when `user.active === false` and “Suspend User” otherwise, but the click handler calls `setWxccUserActive(user, user.active !== false)`. For an active user this passes `true` to the Suspend action; for an inactive user it passes `false` to the Activate action. `crm-manager.js:setWxccUserActive()` forwards that boolean unchanged as `{ user_id, active }` to `/api/wxcc/users/update`.
+- **Impact:** Clicking either action submits the existing state, so the requested activation/suspension is not performed.
+- **Correction:** Pass the inverse state (for example, `user.active === false`) or make the handler accept an explicit action and derive the target state internally.
+- **Regression tests:** Active user + Suspend sends `active:false`; inactive user + Activate sends `active:true`. Verify the table refresh reflects the updated state.
+
