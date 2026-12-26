@@ -582,3 +582,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Handle extended UNC paths separately: convert `\\?\UNC\server\share\...` to `\\server\share\...`; retain the current stripping behavior only for extended drive-letter paths such as `\\?\C:\...`.
 - **Regression test:** Add tests for drive-letter extended paths, ordinary UNC paths, and extended UNC paths; assert all normalize to valid Excel-compatible paths.
 
+
+### R-066 — WxCC inventory uses all-or-nothing fetching across seven independent resource endpoints
+- **Classification:** Confirmed partial-availability defect.
+- **Severity:** P2.
+- **Evidence:** apps/wxcc_handler/src/wxcc/data.rs:1170-1178 uses tokio::try_join! for sites, teams, skill profiles, users, queues, agent profiles, and multimedia profiles. A single endpoint error immediately returns Err and discards every other successful result; the function only builds the inventory JSON after all seven succeed.
+- **Trigger:** Any one resource endpoint returns a transient 502/5xx, 403 due to a narrower permission scope, or another request error while the other six endpoints are healthy.
+- **Impact:** CRM Manager loses the entire WxCC inventory even when most of the required data was fetched successfully; this compounds the UI-level Promise.all coupling documented in R-057.
+- **Correction:** Fetch independent resources with join!/per-resource Result handling and return partial data with explicit per-resource errors. Mark dependent provisioning/edit actions unavailable when a required catalog is missing, but keep unrelated users/sites/teams data visible.
+- **Regression test:** Mock six successful resource endpoints and one 502/403; assert successful resources are returned and only the failed resource is marked unavailable.
+
