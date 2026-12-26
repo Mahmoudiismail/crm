@@ -461,3 +461,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Parse each source file independently, validate matching headers, and append only data records; alternatively strip the header from every file after the first while preserving proper record boundaries.
 - **Regression test:** Create two selected users CSV files with identical modification timestamps and different user rows; assert the combined result contains exactly the two users and no repeated header record.
 
+
+### R-056 — CRM Manager parallel pagination launches every remaining page without a concurrency cap
+- **Classification:** Confirmed resource/rate-limit risk in the pagination implementation.
+- **Severity:** P2.
+- **Evidence:** apps/crm/src/crm/gui_fetcher.rs:2148-2180 permits up to MAX_PAGES pages (10,000) and passes every remaining page future to futures_util::future::try_join_all. This polls all requests concurrently; there is no semaphore or bounded buffer around the page fetches.
+- **Trigger:** A large CRM result set reports a high page count, or the API returns an unexpectedly large total.
+- **Impact:** CRM Manager can create thousands of simultaneous HTTP requests, exhausting local sockets/tasks, overwhelming the CRM API, and causing 429/502 failures that fail the entire pagination operation.
+- **Correction:** Preserve parallel page retrieval but use a bounded concurrency window (for example, a small configurable limit) and retain deterministic page ordering, total-count validation, and deduplication.
+- **Regression test:** Mock a multi-page result larger than the concurrency limit; assert all pages are eventually fetched, maximum in-flight requests never exceeds the configured cap, and records remain complete and ordered.
+
