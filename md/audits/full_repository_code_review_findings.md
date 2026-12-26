@@ -77,7 +77,7 @@ The report distinguishes confirmed defects from optional reliability improvement
 
 ## PR Quality Gate
 
-The user clarified that the gate must run only for PRs that change project-affecting files. Documentation-only, workflow-YAML-only, editor/devcontainer metadata-only, and unrelated metadata-only PRs must not trigger it. See `md/plans/pr_quality_gate_every_pr_scope.md` for the exact path policy.
+The user clarified that the gate must run only for PRs that change project-affecting files. Documentation-only, workflow-YAML-only, editor/devcontainer metadata-only, and unrelated metadata-only PRs must not trigger it. See `md/plans/pr_quality_gate_project_affecting_scope.md` for the exact path policy.
 
 Implemented on `audit/full-code-review-pr-quality-gate`:
 - Added `pull_request.paths` and aligned `push.paths` to project-affecting source, app configuration, dependency, and CI detector files. Documentation-only, workflow-YAML-only, editor/devcontainer metadata-only, and unrelated metadata-only changes are excluded.
