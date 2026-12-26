@@ -733,19 +733,18 @@ mod tests {
             let source = directory.join(format!("{name}.rs"));
             let executable = directory.join(format!("{name}.exe"));
             let code = format!(
-                r#"
+                r###"
                 use std::time::Duration;
                 const COMMIT: &str = "{commit}";
                 fn main() {{
                     if std::env::args().nth(1).as_deref() == Some("--build-info") {{
-                        println!(r#"{{"build_commit":"{{}}”}}"#, COMMIT);
+                        println!(r#"{{"build_commit":"{{}}"}}"#, COMMIT);
                         return;
                     }}
                     std::thread::sleep(Duration::from_secs(120));
                 }}
-                "#
-            )
-            .replace("”", "\"");
+                "###
+            );
             std::fs::write(&source, code).unwrap();
             let output = Command::new("rustc")
                 .args(["--edition=2021"])
