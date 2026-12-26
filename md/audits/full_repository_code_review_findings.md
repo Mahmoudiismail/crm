@@ -206,11 +206,11 @@ The gate is deterministic CI validation; it does not replace human semantic code
 ### R-028 — Global CRM Manager Refresh ignores the selected section outside Tickets and Leads
 - **Classification:** Confirmed UI functional defect.
 - **Severity:** P2.
-- **Evidence:** `apps/runner/src/runner/assets/js/crm-manager.js:1021-1024` selects `mainTab` for refresh only when it is `tickets` or `leads`; otherwise it refreshes `activeTab`. The Calls tab is selected explicitly by `selectManagerTab("calls")` at approximately lines 1034-1040, but it is omitted from the refresh condition.
-- **Trigger:** The user opens the Calls tab and presses its Refresh action (or a workflow invokes `refresh()` while Calls is active).
-- **Impact:** The page reloads the active Users tab instead of fetching Calls again, leaving the Calls table stale and issuing an unrelated request.
-- **Correction:** Include `calls` in the record-tab branch (or use a shared `RECORD_TABS` set for tickets, leads, and calls).
-- **Regression test:** Set `mainTab = "calls"` and `activeTab = "crm"`; invoke `refresh()` and assert that `loadTab("calls", true)` is called and `loadTab("crm", true)` is not.
+- **Evidence:** `apps/runner/src/runner/assets/js/crm-manager.js:1021-1024` selects `mainTab` for refresh only when it is `tickets` or `leads`; otherwise it refreshes `activeTab`. Calls, Assignment Rules, Facebook Forms, and API Log are all selected through `selectManagerTab(...)` but are omitted from the refresh condition. For those sections, the active Users subtab is refreshed instead.
+- **Trigger:** The user opens Calls, Assignment Rules, Facebook Forms, or API Log and presses Refresh while `activeTab` still contains `crm` or `webex`.
+- **Impact:** The page reloads the active Users subtab instead of the selected section, leaving the visible table/log stale and issuing an unrelated request.
+- **Correction:** Use `mainTab === "users" ? activeTab : mainTab` so every non-Users section refreshes itself.
+- **Regression test:** Test `calls`, `rules`, `forms`, and `apilog` with `activeTab = "crm"`; invoke `refresh()` and assert the selected section is reloaded, not `crm`.
 
 
 ### R-029 — WxCC bulk-update branch is unreachable from the CRM Manager UI
