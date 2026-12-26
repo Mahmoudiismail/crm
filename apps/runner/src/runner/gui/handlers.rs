@@ -1461,6 +1461,10 @@ async fn read_crm_manager_cache(path: &std::path::Path) -> serde_json::Value {
     }
 }
 
+fn crm_manager_cache_entry_is_fresh(fetched_at: u64, now: u64) -> bool {
+    now.saturating_sub(fetched_at) <= CRM_MANAGER_CACHE_TTL_SECONDS
+}
+
 async fn cached_crm_manager_response(path: &std::path::Path, group: &str) -> Option<String> {
     let cache = read_crm_manager_cache(path).await;
     let entry = cache.get("groups")?.get(group)?;
@@ -1469,7 +1473,7 @@ async fn cached_crm_manager_response(path: &std::path::Path, group: &str) -> Opt
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
-    if now.saturating_sub(fetched_at) > CRM_MANAGER_CACHE_TTL_SECONDS {
+    if !crm_manager_cache_entry_is_fresh(fetched_at, now) {
         return None;
     }
     serde_json::to_string(entry.get("response")?).ok()
@@ -2833,5 +2837,61 @@ mod wxcc_upstream_http_status_tests {
         assert_eq!(wxcc_upstream_http_status(Some(200)), 502);
         assert_eq!(wxcc_upstream_http_status(Some(399)), 502);
         assert_eq!(wxcc_upstream_http_status(Some(600)), 502);
+    }
+}
+
+
+#[cfg(test)]
+mod crm_manager_cache_tests {
+    use super::{
+        crm_manager_cache_entry_is_fresh, crm_manager_cache_group,
+        crm_manager_cache_invalidation_group, CRM_MANAGER_CACHE_TTL_SECONDS,
+    };
+
+    #[test]
+    fn all_expected_crm_manager_cache_groups_are_registered() {
+        assert_eq!(
+            crm_manager_cache_group("crm-master-menus-list"),
+            Some("master-menus")
+        );
+        assert_eq!(
+            crm_manager_cache_group("crm-assignment-rules-list"),
+            Some("assignment-rules")
+        );
+        assert_eq!(
+            crm_manager_cache_group("crm-call-event-options"),
+            Some("call-event-options")
+        );
+        assert_eq!(crm_manager_cache_group("crm-tickets-list"), None);
+    }
+
+    #[test]
+    fn assignment_rule_mutations_invalidate_only_assignment_rule_cache() {
+        assert_eq!(
+            crm_manager_cache_invalidation_group("crm-assignment-rule-create"),
+            Some("assignment-rules")
+        );
+        assert_eq!(
+            crm_manager_cache_invalidation_group("crm-assignment-rule-update"),
+            Some("assignment-rules")
+        );
+        assert_eq!(
+            crm_manager_cache_invalidation_group("crm-ticket-bulk-update"),
+            None
+        );
+    }
+
+    #[test]
+    fn cache_entries_expire_after_exactly_48_hours() {
+        let now = 1_800_000_000;
+        assert!(crm_manager_cache_entry_is_fresh(
+            now - CRM_MANAGER_CACHE_TTL_SECONDS,
+            now
+        ));
+        assert!(!crm_manager_cache_entry_is_fresh(
+            now - CRM_MANAGER_CACHE_TTL_SECONDS - 1,
+            now
+        ));
+        assert!(crm_manager_cache_entry_is_fresh(now + 60, now));
     }
 }
