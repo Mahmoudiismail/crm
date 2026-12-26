@@ -400,3 +400,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Create a persistent tokio::time::Interval outside the loop and select on interval.tick(), with an explicit missed-tick policy. Keep command handling responsive without resetting the scheduler clock.
 - **Regression test:** Start the scheduler with a short poll interval and a task due soon; send unrelated RunnerCommand messages more frequently than the interval. Assert the scheduled task still runs within the expected bounded delay.
 
+
+### R-050 — A panicking Runner task worker is never removed from the execution manager's running state
+- **Classification:** Confirmed worker-supervision resilience defect.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/engine/dispatcher/lifecycle.rs stores each spawned worker JoinHandle in running_tasks and relies exclusively on the worker sending ExecutionManagerCommand::TaskFinished after run_task_inner_at returns. If run_task_inner_at panics, the send is never reached; no JoinHandle monitor observes the panic or sends a completion/failure command. The manager therefore retains the task ID in running_tasks and RunnerStatus.running_task_ids indefinitely.
+- **Trigger:** Any Rust panic in run_task_inner_at or a function it awaits.
+- **Impact:** The task remains permanently marked as running, future manual/scheduled runs are rejected as duplicates, and the status UI reports a task that is no longer executing.
+- **Correction:** Supervise worker JoinHandles and convert join failures/panics into a TaskFinished failure event. Ensure status cleanup happens exactly once for normal completion, panic, and cancellation.
+- **Regression test:** Inject a worker future that panics; assert the manager removes the task from running state, records a failure, and permits a subsequent run.
+
