@@ -527,7 +527,7 @@ impl ApiClient {
                 let (items, reported_pages, reported_total) = self.list_page(path, page).await?;
                 page_totals.insert(page, reported_total);
                 if let Some(reported) = reported_pages {
-                    page_count = Some(reported);
+                    page_count = Some(page_count.unwrap_or(1).max(reported.max(1)));
                 } else if let Some(total) = reported_total {
                     page_count = Some(total.div_ceil(PAGE_SIZE).max(1));
                 }
@@ -612,7 +612,7 @@ impl ApiClient {
         if let Some(total) = reported_total {
             anyhow::ensure!(
                 raw_count == total && all.len() == total,
-                "Webex API pagination for {path} fetched {raw_count} raw and {} unique records, but the first page reported {total}",
+                "Webex API pagination for {path} fetched {raw_count} raw and {} unique records, but the maximum reported total was {total}",
                 all.len()
             );
         }
@@ -620,7 +620,7 @@ impl ApiClient {
             resource = path,
             pages = expected_pages,
             records = all.len(),
-            "Webex API parallel pagination completed"
+            "Webex API list pagination completed"
         );
         Ok(all)
     }
@@ -1768,7 +1768,7 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
     let mut page_totals = BTreeMap::new();
     pages.insert(0usize, first_users);
     page_totals.insert(0usize, first_total);
-    let mut page_count = first_total.map(|total| total.div_ceil(PAGE_SIZE));
+    let mut page_count = first_total.map(|total| total.div_ceil(PAGE_SIZE).max(1));
 
     if page_count.is_none() {
         if pages[&0].len() < PAGE_SIZE {
