@@ -90,6 +90,7 @@ Implemented on `audit/full-code-review-pr-quality-gate`:
 - **GitHub Actions run observed:** No. The branch has not yet been exercised by an Actions run.
 - **Required status check configured:** No. Repository rules/branch protection could not be read or changed with the available GitHub permissions. A repository administrator must add **PR Quality Gate** as a required check after the workflow is merged to the default branch.
 - **Merge protection active:** Not yet confirmed.
+- **Path-filter/required-check caveat:** If GitHub branch protection later requires the `PR Quality Gate` check unconditionally, a documentation-only PR that skips this entire workflow may have no check run to satisfy that requirement. Before enabling the required check, decide whether to keep the no-run behavior exactly as requested or allow a tiny always-on skip/summary check for non-project PRs. No required-check setting has been enabled.
 
 ### Required test matrix
 1. Documentation-only PR: no workflow run.
