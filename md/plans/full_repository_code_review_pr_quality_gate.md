@@ -89,16 +89,16 @@ Severity:
 
 ## Phase 6 — PR Quality Gate design and implementation
 Design the PR workflow around a single stable final gate:
-1. Trigger for every PR targeting `main`, including documentation/configuration/workflow-only changes. Avoid path filters that can leave a required check permanently pending or skipped.
-2. Run a deterministic format check (`cargo fmt --all -- --check`) without modifying or pushing commits to the PR branch.
+1. Trigger only for PRs that change project-impacting files. Skip documentation-only, Markdown-only, GitHub Actions workflow YAML-only, editor/devcontainer metadata-only, and other changes that do not affect the shipped project or its validation. Keep explicit positive path patterns for Rust/JS/PowerShell sources, Cargo/workspace/dependency manifests, application JSON/config templates, and CI helper scripts; keep negative exclusions at the end so they cannot be re-included by later patterns.
+2. Preserve the existing formatter behavior as an intentional workflow capability; the user explicitly rejected treating its write permission as a risk. Validate fork-originated PR behavior separately because GitHub restricts the base-repository token from pushing to a fork. Do not change the formatter's write behavior solely on least-privilege grounds.
 3. Validate JavaScript syntax and relevant Node tests when applicable.
 4. Parse/validate PowerShell scripts on Windows when applicable.
 5. Detect affected Cargo packages correctly, including root/shared code, workspace manifests, lockfile, build scripts, and workflow/script changes.
 6. Run affected-package Clippy with warnings denied and affected-package tests/builds using `--locked`; run full workspace checks when dependency/shared changes require it.
 7. Run dependency/security policy checks (advisories, licenses, bans) with explicit documented exceptions.
 8. Ensure every conditional job has a deterministic outcome and the final gate fails on any required failure or skipped mandatory check.
-9. Use least-privilege permissions, safe checkout behavior, concurrency cancellation, and cache keys that are reusable across PRs but cannot let untrusted PRs poison trusted builds.
-10. Keep the workflow maintainable and avoid unnecessary parallel Windows runners if a sequential job materially improves cache reuse and cost.
+9. Preserve the approved formatter permission model, use safe checkout behavior, concurrency cancellation, and cache keys that are reusable across PRs without cross-run cache poisoning. Pin validation jobs to the immutable commit/merge SHA rather than a mutable branch name.
+10. Use the preferred single sequential Windows job on one machine: format → PowerShell/JavaScript validation → affected app builds → affected Clippy → affected tests. This keeps one live target/cache directory and avoids unnecessary parallel Windows runners.
 11. Document the exact required status-check name and the repository settings that an administrator must enable.
 
 The workflow must not pretend to perform semantic AI code review. Automated static analysis and tests complement, but do not replace, human review.
@@ -120,6 +120,12 @@ The workflow must not pretend to perform semantic AI code review. Automated stat
 
 ## Confirmed PR trigger scope
 
-The user confirmed that the required PR Quality Gate must run on every pull request targeting `main`, including documentation-only and Markdown-only changes. The implementation removes only the `pull_request.paths` filter; the main-branch `push.paths` filter remains for efficiency. Conditional language/package checks are skipped only when their detector says they are not applicable. A stable final job named **PR Quality Gate** aggregates all results.
+The user's latest clarification supersedes the earlier "every PR including docs" interpretation:
+- Run the workflow for every PR targeting `main` **only when at least one project-impacting file changes**.
+- Do not run it for documentation/Markdown-only changes, GitHub Actions workflow YAML-only changes, editor/devcontainer metadata-only changes, or other files that do not affect the shipped project or its validation.
+- Keep the `pull_request.paths` filter aligned with the `push.paths` filter. Positive source/config patterns come first; negative editor/devcontainer exclusions come last.
+- The current project-impacting set includes Rust, JavaScript, PowerShell, JSON/JSONC, TOML, Cargo manifests/lockfile, application config template, and CI helper scripts. Workflow YAML and documentation are excluded.
+- Because docs-only PRs do not produce a `PR Quality Gate` check, GitHub branch protection cannot safely make that check globally required for every PR without also blocking docs-only merges. Do not claim universal merge protection; resolve the required-check policy separately with the user/repository administrator.
+- The final architecture should be one sequential Windows job on one machine: format → PowerShell/JavaScript validation → affected app builds → affected Clippy → affected tests. The current workflow still has separate jobs and is not yet at that target.
 
 Only one PR is currently open (#555). Respect the repository's one-open-PR preference; do not open a second PR until #555 is closed/merged. Continue work on this branch without creating another PR. Do not merge automatically.
