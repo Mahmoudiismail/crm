@@ -532,3 +532,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Verify archive entries using streaming hashes or chunk-by-chunk comparison instead of two full Vec allocations. Consider a bounded total archive size and report an explicit skip/failure for oversized diagnostic files.
 - **Regression test:** Verify a large synthetic log file with bounded memory usage; assert the archive is still byte-identical and the update pipeline is not blocked by a memory spike.
 
+
+### R-061 — Failure to delete an archived log file aborts the updater before the update phase
+- **Classification:** Confirmed update-pipeline coupling defect.
+- **Severity:** P2.
+- **Evidence:** apps/crm_updater/src/crm_updater/logs.rs:45-67 returns an error if any original log/diagnostic file cannot be removed after the ZIP has already been created and verified. apps/crm_updater/src/main.rs:101-106 treats any log-collection error as fatal and returns immediately, so the default run_all path never reaches process_update_pipeline. This includes ordinary cleanup failures such as a file held open by another process or an antivirus scanner.
+- **Trigger:** The diagnostic ZIP is valid, but one original log file cannot be deleted because it is locked, permission-restricted, or concurrently accessed.
+- **Impact:** A non-essential post-archive cleanup failure prevents CRM Updater from applying an otherwise valid application update.
+- **Correction:** Treat archive creation/verification as the success criterion for log collection. Retain undeletable originals, log their paths, and continue to the update phase; keep strict failure only for inability to create or verify the archive when logs are explicitly required.
+- **Regression test:** Create a verified archive and simulate one original-file deletion failure; assert the logs step reports retained files but the default run_all flow still invokes the update pipeline.
+
