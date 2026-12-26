@@ -14,6 +14,8 @@ on:
       - '**/*.ps1'
       - '**/*.json'
       - '**/*.jsonc'
+      - '!.devcontainer/**'
+      - '!.vscode/**'
       - '**/*.toml'
       - 'Cargo.lock'
       - '**/Cargo.lock'
