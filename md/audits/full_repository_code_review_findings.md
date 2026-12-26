@@ -19,8 +19,8 @@ The report distinguishes confirmed defects from optional reliability improvement
 
 ### R-015 — Unreadable configured Tasker email template can result in a blank email
 - **Severity:** P2.
-- **Evidence:** `apps/tasker/src/tasker/email/client.rs:461-470` reads an existing configured template with `read_to_string`, logs a read error, and substitutes an empty string. The normal flow continues to `send_email_fn` (approximately lines 560-650). `apps/tasker/src/tasker/email/outlook_mail.ps1` assigns the resulting HTML body without rejecting an empty body.
-- **Trigger:** A configured template exists but cannot be read due to access or I/O failure.
+- **Evidence:** `apps/tasker/src/tasker/email/client.rs:461-470` reads an existing configured template with `read_to_string`, logs a read error, and substitutes an empty string. It also accepts a successfully read but empty template without validation. The normal flow continues to `send_email_fn` (approximately lines 560-650). `apps/tasker/src/tasker/email/outlook_mail.ps1` assigns the resulting HTML body without rejecting an empty body.
+- **Trigger:** A configured non-Call-Center template exists but cannot be read due to access/I/O failure, or it is present but empty.
 - **Impact:** Tasker can continue with a blank email instead of failing or deliberately using the built-in template.
 - **Correction:** Propagate the read error with path context, or explicitly fall back to the built-in template. Do not silently turn a read failure into an empty body.
 - **Regression test:** Inject a template reader that returns an I/O error; assert the send callback is not invoked unless the documented fallback is used.
