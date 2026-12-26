@@ -491,3 +491,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Preserve primary rows independently and surface the lookup failure separately. Disable only operations that truly require the missing lookup values.
 - **Regression test:** Mock a successful rules/forms response and a failed master-menu response; assert the records still render and the auxiliary lookup state shows an error.
 
+
+### R-059 — CRM signed-URL downloader marks empty or non-CSV HTTP 200 responses as successful downloads
+- **Classification:** Confirmed download validation gap.
+- **Severity:** P2.
+- **Evidence:** apps/crm/src/crm/downloader.rs:45-133 checks only HTTP success, streams all response bytes to a temporary file, renames it to the final .csv path, logs outcome success, and returns Ok(filename). It does not reject zero-byte files or verify that the response is CSV. By contrast, the Base64 payload path in the same module performs strict CSV parsing before saving.
+- **Trigger:** The signed URL returns HTTP 200 with an empty body, HTML error page, JSON error payload, or another non-CSV representation.
+- **Impact:** The CRM download stage reports success and leaves a misleading .csv file; downstream Tasker processing fails later or consumes invalid content.
+- **Correction:** Require a non-empty body and validate the downloaded file as CSV before the final rename. Where Content-Type is unreliable, use a bounded content sniff plus the CSV parser and report-specific required headers. Keep the temp file uncommitted until validation succeeds.
+- **Regression test:** Mock 200 empty, 200 text/html, 200 JSON, and valid CSV responses; only the valid CSV should be renamed into the download directory and reported as successful.
+
