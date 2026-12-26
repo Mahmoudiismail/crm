@@ -148,6 +148,29 @@ Severity:
 - **Evidence:** Rulesets endpoint returned an empty list; branch-protection endpoint returned 403 due the connected GitHub integration lacking administration permission.
 - **Action:** After workflow implementation, a repository administrator must configure the final stable gate as a required status check and verify direct pushes are restricted. Do not claim branch protection is absent.
 
+
+### R-013 — Update packages are not cryptographically authenticated
+- **Severity:** P1 release blocker (also documented by the repository)
+- **Evidence:** `apps/crm_updater/src/crm_updater/update.rs:62` decrypts ZIPs using the fixed embedded password `123456`; no signed manifest or trusted signature verification is performed before replacement. `md/PRODUCTION_READINESS.md` explicitly records that the updater has no trusted signature/independently authenticated digest and that the password does not authenticate the package.
+- **Scenario:** A package is replaced or tampered with before the updater applies it; the embedded ZIP password is public in the source and is not an authenticity control.
+- **Impact:** The updater cannot prove that executable files came from the trusted release pipeline.
+- **Recommended fix:** Design a signed release manifest (or enforced Authenticode publisher verification) with a trust anchor embedded in the updater. Verify the signature and every binary digest before stopping applications or extracting into trusted staging. Do not treat a digest delivered inside the same untrusted ZIP as authenticity.
+- **Required tests:** Reject modified manifest, modified executable, unknown signer, missing signature, expired/revoked key policy as applicable, and confirm no target process/file is touched before verification.
+- **Disposition:** Keep as a release blocker until a trusted signing/verification design is implemented. Do not change the existing ZIP password as a substitute for signing.
+
+### R-014 — Runner process-tree cleanup can synchronously block a Tokio worker during cancellation
+- **Severity:** P2
+- **Evidence:** `apps/runner/src/runner/engine/process.rs` implements `Drop` for `ProcessTreeGuard`; on Windows it invokes `std::process::Command::status()` for `taskkill /F /T` (approximately lines 169-194). The guard is armed after child spawn and disarmed only on the normal completion/explicit timeout path.
+- **Scenario:** The async `run_process` future is cancelled/dropped while a child process is active; the guard's destructor synchronously waits for `taskkill` on the runtime thread.
+- **Impact:** Cancellation cleanup can block a Tokio worker for the duration of the OS process-tree termination command. This is especially undesirable during shutdown or multiple simultaneous cancellations.
+- **Recommended fix:** Keep the child kill-on-drop fallback, but move process-tree supervision/termination to a dedicated blocking worker or an explicit supervisor lifecycle that can await cleanup. Preserve the guarantee that descendants are terminated.
+- **Required tests:** Abort a running task with a child/grandchild process and verify the tree is gone while unrelated Tokio tasks continue making progress.
+
+## Additional CI hardening recommendations
+- Pin third-party GitHub Actions to immutable full commit SHAs (with Dependabot updates) where practical; mutable major-version tags are a supply-chain hardening gap, not a confirmed compromise.
+- Add workflow lint/security validation (for example actionlint and an Actions security scanner) to catch invalid expressions, unsafe permissions, untrusted expression interpolation, and dangerous triggers.
+- Consider adding `#![forbid(unsafe_code)]` to each independent application crate root. The shared root crate already forbids unsafe code; this lint does not automatically apply to workspace member crates. No production unsafe block was confirmed in the targeted scan.
+
 ## Additional observations (not yet classified as defects)
 - The workspace/package separation is explicit and generally appropriate for the six independent executables.
 - Runner process execution has bounded stdout/stderr capture and timeout/process-tree cleanup paths; do not re-report old unbounded-output or unbounded-queue claims without fresh evidence.
