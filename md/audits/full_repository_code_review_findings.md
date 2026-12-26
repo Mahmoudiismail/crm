@@ -351,3 +351,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Handle the valid-empty case explicitly: either skip sending with a clear “no records” task result or generate a concise no-data message. Keep malformed JSON as an error (R-017).
 - **Regression test:** Pass an empty dataset and assert the chosen no-data behavior; assert that no blank email is sent.
 
+
+### R-044 — Tasker Excel cleanup can terminate an unrelated Excel process when PID discovery falls back to the newest process
+- **Classification:** Confirmed process-ownership defect with potential unsaved-work loss.
+- **Severity:** P2.
+- **Evidence:** apps/tasker/src/tasker/scripts/department_split.ps1:182-187 attempts to map Excel.Application.Hwnd to a process by MainWindowHandle; if no match is found, it falls back to the newest EXCEL process by StartTime. Its finally block at approximately lines 426-430 calls Kill() on that PID. apps/tasker/src/tasker/crm_open_sohail/slicer_extract.ps1:29-34 has a similar fallback to the newest EXCEL process on PID lookup exceptions, then unconditionally calls Stop-Process for that PID in its finally block around lines 381-385.
+- **Trigger:** The hidden Excel COM instance's Hwnd cannot be matched to MainWindowHandle (or the lookup throws), and another Excel process is newer or process creation is concurrent.
+- **Impact:** Cleanup can kill a user's unrelated Excel session, potentially discarding unsaved workbook changes, or terminate another Tasker's Excel automation process.
+- **Correction:** Resolve the PID directly from the COM instance's Hwnd using GetWindowThreadProcessId. Never substitute the newest EXCEL process when ownership cannot be proven. Prefer Excel.Quit() and COM release; only force-kill the exact PID proven to belong to this COM instance.
+- **Regression test:** Run Tasker while a separate Excel process holds an unsaved workbook; simulate an Hwnd-to-PID lookup failure and verify cleanup leaves the user's Excel process alive. Test concurrent Tasker Excel automation instances separately.
+
