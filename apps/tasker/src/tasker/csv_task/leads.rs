@@ -82,6 +82,11 @@ pub fn generate_lead_result(
     let mut team_idx = None;
     let mut seen_leads = HashSet::new();
     let mut output_records = Vec::new();
+    let mut preserved_gui_teams = 0usize;
+    let mut mapped_assignee_teams = 0usize;
+    let mut missing_assignees = 0usize;
+    let mut unknown_assignees = 0usize;
+    let mut known_assignees_without_team = 0usize;
 
     for file_path in &target_files {
         let bytes = std::fs::read(file_path)
@@ -159,12 +164,33 @@ pub fn generate_lead_result(
                 .unwrap_or("")
                 .trim();
             let team = if is_gui_export && !existing_team.is_empty() {
+                preserved_gui_teams += 1;
                 existing_team
             } else {
-                assignee_map
-                    .get(&assignee)
-                    .and_then(|user| user.first_position.as_deref())
-                    .unwrap_or("")
+                match assignee_map.get(&assignee) {
+                    Some(user) => match user
+                        .first_position
+                        .as_deref()
+                        .filter(|team| !team.trim().is_empty())
+                    {
+                        Some(team) => {
+                            mapped_assignee_teams += 1;
+                            team
+                        }
+                        None => {
+                            known_assignees_without_team += 1;
+                            ""
+                        }
+                    },
+                    None if assignee.is_empty() => {
+                        missing_assignees += 1;
+                        ""
+                    }
+                    None => {
+                        unknown_assignees += 1;
+                        ""
+                    }
+                }
             };
 
             let mut output = StringRecord::new();
@@ -209,12 +235,37 @@ pub fn generate_lead_result(
         .iter()
         .filter(|record| record.get(team_column_idx).unwrap_or("").trim().is_empty())
         .count();
+    if missing_assignees > 0 {
+        warn!("Lead team resolution: {} records have no assignee.", missing_assignees);
+    }
+    if unknown_assignees > 0 {
+        warn!(
+            "Lead team resolution: {} records have an assignee absent from the Users export.",
+            unknown_assignees
+        );
+    }
+    if known_assignees_without_team > 0 {
+        warn!(
+            "Lead team resolution: {} records have a known assignee with no primary team.",
+            known_assignees_without_team
+        );
+    }
     if unassigned > 0 {
         warn!(
             "Lead result contains {} records without a resolved assignee team.",
             unassigned
         );
     }
+    info!(
+        "Lead team resolution summary: total={} preserved_gui_team={} mapped_from_assignee={} missing_assignee={} unknown_assignee={} known_assignee_without_team={} unresolved={}",
+        output_records.len(),
+        preserved_gui_teams,
+        mapped_assignee_teams,
+        missing_assignees,
+        unknown_assignees,
+        known_assignees_without_team,
+        unassigned
+    );
     info!(
         "Wrote {} enriched lead records to {}",
         output_records.len(),
