@@ -602,3 +602,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** When `totalResults` is present, use it as the authoritative termination condition and continue with `startIndex += count` until the total is reached or an empty page is returned. Use `count < PAGE_SIZE` only when totalResults is absent.
 - **Regression test:** Mock a first page with 50 resources, `count=100`, and `totalResults=250`; assert the client requests subsequent pages and returns all 250 users.
 
+
+### R-068 — Webex SCIM user pages are fetched sequentially despite a known total count
+- **Classification:** Confirmed pagination performance/requirements gap, not a data-integrity defect by itself.
+- **Severity:** P2 performance improvement.
+- **Evidence:** apps/wxcc_handler/src/wxcc/data.rs:1490-1540 uses a sequential loop that awaits each SCIM page before calculating and requesting the next startIndex. The response provides totalResults, and the page size is known or can be derived from the first response, so the remaining offset pages can be scheduled concurrently with a bounded in-flight limit.
+- **Trigger:** Organizations with multiple pages of Webex users.
+- **Impact:** Total inventory latency grows approximately linearly with page count and network round-trip time, contrary to the project's stated preference to fetch independently addressable pages concurrently.
+- **Correction:** Fetch the first page to determine totalResults/effective page size, then fetch remaining startIndex pages concurrently with a bounded concurrency window. Preserve R-067's rule that totalResults is authoritative and merge pages in startIndex order.
+- **Regression test:** Mock a multi-page SCIM directory with delayed responses; assert pages overlap in flight, the configured concurrency limit is respected, and all users are returned in deterministic order.
+
