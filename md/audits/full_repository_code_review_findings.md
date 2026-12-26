@@ -441,3 +441,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Use the acknowledged QueueTaskWithReply path for scheduled admissions too. Commit last_run_at/next_run only after the execution manager confirms admission, or use a reservation/transaction protocol that atomically couples admission and schedule advancement.
 - **Regression test:** Race two queue requests for the same due task and simulate queue-channel closure; assert the schedule advances only for an admitted execution and rejected requests remain due or produce an explicit error.
 
+
+### R-054 — OPD history parser silently interprets ambiguous DD/MM dates as MM/DD
+- **Classification:** Confirmed date-interpretation ambiguity; impact depends on the legacy CUS date convention.
+- **Severity:** P2.
+- **Evidence:** apps/tasker/src/tasker/opd_task/csv_history.rs:14-19 tries date formats in this order: YYYY-MM-DD, MM/DD/YYYY, then DD/MM/YYYY. For any date where both the first and second numeric components are 1–12 (for example 04/05/2026), the MM/DD parser succeeds first, so the DD/MM parser is never attempted. The resulting date is used to merge historical rows and determine the latest archived date.
+- **Trigger:** A legacy CUS history uses DD/MM/YYYY and contains an ambiguous date such as 04/05/2026.
+- **Impact:** Historical rows can be assigned to the wrong day/month, causing incorrect aggregation, duplicate dates, or skipped source data around the incremental processing boundary.
+- **Correction:** Make the legacy date convention explicit in configuration or migrate legacy dates to ISO-8601 before merging. If format cannot be determined reliably, reject ambiguous values rather than guessing.
+- **Regression test:** Test 04/05/2026 under both configured conventions and assert it maps to the expected date; verify ISO-8601 output remains unambiguous.
+
