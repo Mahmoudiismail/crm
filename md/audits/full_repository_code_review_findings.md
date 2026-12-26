@@ -641,5 +641,5 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Trigger:** A WxCC user has no email, a different email from the Webex identity, or no corresponding Webex organization identity.
 - **Impact:** The WxCC user is absent from the Users & Agents table and cannot be inspected, edited, suspended, or otherwise managed through the CRM Manager UI.
 - **Correction:** Build a full outer join: preserve all Webex identities, merge matching WxCC agents using stable identifiers where possible, and append unmatched WxCC users as WxCC-only rows. Keep the source identity and WxCC ID distinct.
-- **Regression test:** Provide two Webex users and three WxCC agents, including one unmatched agent and one with a missing email; assert all five distinct identities/agents are represented and matching pairs are merged exactly once.
+- **Regression test:** Provide two Webex users and three WxCC agents, including one unmatched agent and one with a missing email; assert four rows are rendered (one merged pair plus three unmatched rows) and all five source records are represented exactly once.
 
