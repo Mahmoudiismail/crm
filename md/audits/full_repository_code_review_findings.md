@@ -471,3 +471,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Preserve parallel page retrieval but use a bounded concurrency window (for example, a small configurable limit) and retain deterministic page ordering, total-count validation, and deduplication.
 - **Regression test:** Mock a multi-page result larger than the concurrency limit; assert all pages are eventually fetched, maximum in-flight requests never exceeds the configured cap, and records remain complete and ordered.
 
+
+### R-057 — CRM Manager hides Webex directory data when the independent WxCC inventory request fails
+- **Classification:** Confirmed partial-availability defect.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:738-749 loads /api/webex/users and /api/wxcc/inventory using one Promise.all. State assignment occurs only after both promises resolve. If either request fails (for example, a WxCC 403/502 while Webex directory access is healthy), the catch path reports one tab-level error and neither result is committed to the UI.
+- **Trigger:** One service is available and the other is unavailable or lacks the required scope.
+- **Impact:** A temporary WxCC API failure prevents the user from seeing otherwise successfully loaded Webex identities; conversely, a Webex directory failure hides a valid WxCC inventory.
+- **Correction:** Load the two sources independently with Promise.allSettled or separate status/error states. Preserve successful data and disable only actions/columns that depend on the failed source.
+- **Regression test:** Mock Webex users success plus WxCC inventory failure, then the reverse; assert the successful dataset remains visible and the failed source has a clear independent error.
+
