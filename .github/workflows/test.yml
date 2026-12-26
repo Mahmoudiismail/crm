@@ -132,7 +132,7 @@ jobs:
           cache-on-failure: true
 
       - name: Format Rust files
-        run: cargo fmt
+        run: cargo fmt --all
 
       - name: Commit formatting changes when needed
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -152,7 +152,7 @@ jobs:
           fi
 
       - name: Verify formatting
-        run: cargo fmt -- --check
+        run: cargo fmt --all -- --check
 
   clippy:
     name: Clippy Lints
@@ -298,7 +298,7 @@ jobs:
         run: cargo install cargo-deny --locked
 
       - name: Check configured advisory policy
-        run: cargo deny check advisories
+        run: cargo deny check
 
   quality-gate:
     name: PR Quality Gate
