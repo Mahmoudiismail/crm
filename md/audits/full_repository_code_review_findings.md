@@ -199,3 +199,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Include `calls` in the record-tab branch (or use a shared `RECORD_TABS` set for tickets, leads, and calls).
 - **Regression test:** Set `mainTab = "calls"` and `activeTab = "crm"`; invoke `refresh()` and assert that `loadTab("calls", true)` is called and `loadTab("crm", true)` is not.
 
+
+### R-029 — WxCC bulk-update branch is unreachable from the CRM Manager UI
+- **Classification:** Confirmed UI functional defect.
+- **Severity:** P2.
+- **Evidence:** The only visible Bulk Update button in `apps/runner/src/runner/gui/templates.rs:1511-1517` calls `openBulkEdit()`. That method in `apps/runner/src/runner/assets/js/crm-manager.js` sets `bulkTargetTab = this.activeTab`; the only active-tab values are `crm` and `webex`, and the button is shown only for `activeTab === "webex"`. The template contains WxCC-specific bulk fields behind `x-show="bulkTargetTab==='wxcc'"` at approximately lines 1668-1694, but no control or caller ever sets `bulkTargetTab` to `"wxcc"`.
+- **Related ID issue:** The selected-user list stores the Webex directory identity ID (`user.id`/ `user.userId`) in `toggleAllVisible()`; a WxCC bulk update must instead use the matched `wxccUserId` from the merged inventory. Simply exposing the hidden panel would send the wrong identifier for many users.
+- **Impact:** Users cannot reach the WxCC bulk-edit form through the UI; the WxCC branch in `runBulkUpdate()` is effectively dead code.
+- **Correction:** Add an explicit Webex/WxCC target selector for the bulk operation, filter selected rows to those with a matched WxCC user, map them to `wxccUserId`, and show the corresponding fields. Keep Webex directory IDs for Webex identity updates.
+- **Regression tests:** Verify the Webex target uses Webex IDs and identity fields; verify the WxCC target is reachable, excludes users without a WxCC identity, and submits the corresponding WxCC IDs and only WxCC fields.
+
