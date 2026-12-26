@@ -543,3 +543,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Do not delete active log files during the pre-update collection phase. Copy/verify them and retain originals, or rotate/close the logging writer before deleting. Cleanup failures must not block the update once a valid archive exists.
 - **Regression test:** Run updater log collection while a second process continuously writes to its log file; assert the update phase proceeds, the original active log remains writable/visible, and log entries written after the archive snapshot are preserved in a new file.
 
+
+### R-062 — Updater diagnostic ZIP archives have no retention or size-based cleanup
+- **Classification:** Confirmed disk-growth reliability issue.
+- **Severity:** P2.
+- **Evidence:** apps/crm_updater/src/crm_updater/logs.rs:22-44 creates a new uniquely named diagnostics_YYYYMMDD_HHMMSS[_n].zip under collected_logs for every collection run. The module never enumerates or removes older archives, and the collection source filter does not include or rotate existing archives. md/CRM_UPDATER.md documents that archives remain local and are not emailed.
+- **Trigger:** Repeated normal updater/log-collection runs over weeks or months.
+- **Impact:** Diagnostic archives accumulate without bound and can eventually consume the application drive, potentially affecting log writes and update staging.
+- **Correction:** Add an explicit retention policy (age and/or total-size cap), preserve the newest archives, and log which older archives are removed. Make the retention default conservative and configurable if operators need long-term retention.
+- **Regression test:** Seed archives older than the configured retention and a set within retention; run collection and assert only eligible old archives are removed while the newest archives remain.
+
