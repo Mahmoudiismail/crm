@@ -673,6 +673,8 @@ mod tests {
         assert!(script.contains("$StagedPath = Join-Path"));
         assert!(script.contains("$BackupPath = Join-Path"));
         assert!(script.contains("Staged file verification failed"));
+        assert!(script.contains("function Get-Sha256Hash"));
+        assert!(!script.contains("Get-FileHash"));
         assert!(script.contains("$ReplacementPhaseComplete = $true"));
         assert!(script.contains("if (-not $ReplacementPhaseComplete)"));
         assert!(script.contains("Stopped newly started process"));
@@ -762,7 +764,7 @@ mod tests {
         }
 
         fn run_scenario(directory: &Path, autostart: bool) {
-            let old_executable = build_helper(directory, "app", &"c".repeat(40));
+            let old_executable = build_helper(directory, "crm-updater-rollback-fixture", &"c".repeat(40));
             let source_executable = build_helper(directory, "update", &"b".repeat(40));
             let original_bytes = std::fs::read(&old_executable).unwrap();
             let missing_executable = directory.join("missing.exe");
@@ -776,7 +778,7 @@ mod tests {
                     "destination_path": old_executable
                 }],
                 "apps_to_stop": [{
-                    "process_name": "app",
+                    "process_name": "crm-updater-rollback-fixture",
                     "target_paths": [old_executable]
                 }],
                 "restart_apps": [
@@ -862,7 +864,7 @@ mod tests {
             }
 
             // Remove any process restarted by the rollback before the next scenario.
-            let cleanup = "Get-Process -Name app -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue";
+            let cleanup = "Get-Process -Name crm-updater-rollback-fixture -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue";
             let _ = Command::new("powershell.exe")
                 .args(["-NoProfile", "-NonInteractive", "-Command", cleanup])
                 .status();
