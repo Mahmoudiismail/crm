@@ -216,3 +216,14 @@ Severity:
 - **Smallest safe correction:** Propagate the template read error with the path in context, or explicitly fall back to the built-in template. Do not silently replace a read failure with an empty body.
 - **Regression test:** Use an existing but unreadable template fixture (or inject a template-reader function that returns an I/O error); assert the send callback is not invoked unless the documented fallback is used.
 
+
+## PR Quality Gate implementation status on review branch
+
+The following workflow changes have been committed on `audit/full-code-review-pr-quality-gate`:
+- Removed `pull_request.paths` filtering; all PRs targeting `main` now trigger the workflow, including documentation-only PRs.
+- Added the stable aggregate job name **PR Quality Gate**. It always evaluates required job results and fails on failure/cancellation; change-specific validation jobs may be skipped when the detector marks them inapplicable.
+- Changed formatting to `cargo fmt --all` and `cargo fmt --all -- --check` so every workspace member is included.
+- Changed dependency policy validation from `cargo deny check advisories` to `cargo deny check`, which evaluates the configured cargo-deny checks rather than advisories alone.
+
+These changes are implemented but have **not yet been exercised by a GitHub Actions run**. They are not yet configured as a required merge status check. The branch-protection/ruleset setting remains an administrator action.
+
