@@ -633,3 +633,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Return a structured per-call result with independent contact_created/contact_linked/event_created flags and step-specific errors. Preserve successful earlier-step outcomes when a later dependent step fails; make retries explicitly idempotent.
 - **Regression test:** Mock contact link success followed by event POST failure; assert the result reports linked=true and event_created=false with an event-specific error, and the aggregate counts reflect the partial success.
 
+
+### R-071 — CRM Manager's merged Webex/WxCC user list drops WxCC agents without a matching Webex email
+- **Classification:** Confirmed user-inventory completeness defect.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:224-255 builds webexUsersWithAgentData by iterating only this.webexUsers and looking up a WxCC agent by normalized email. When no matching email is found, it returns the Webex identity unchanged; it never appends unmatched WxCC agents from this.wxccUsers collection.
+- **Trigger:** A WxCC user has no email, a different email from the Webex identity, or no corresponding Webex organization identity.
+- **Impact:** The WxCC user is absent from the Users & Agents table and cannot be inspected, edited, suspended, or otherwise managed through the CRM Manager UI.
+- **Correction:** Build a full outer join: preserve all Webex identities, merge matching WxCC agents using stable identifiers where possible, and append unmatched WxCC users as WxCC-only rows. Keep the source identity and WxCC ID distinct.
+- **Regression test:** Provide two Webex users and three WxCC agents, including one unmatched agent and one with a missing email; assert all five distinct identities/agents are represented and matching pairs are merged exactly once.
+
