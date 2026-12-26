@@ -84,6 +84,7 @@ Implemented on `audit/full-code-review-pr-quality-gate`:
 - Added a stable aggregate job named **PR Quality Gate**. It always evaluates upstream results, requires detection and formatting to succeed, fails on failure/cancellation, and accepts a conditional job as skipped when the detector says it is not applicable.
 - Changed formatting to `cargo fmt --all` and `cargo fmt --all -- --check`, covering every workspace member.
 - Changed dependency policy validation from `cargo deny check advisories` to `cargo deny check`, so the configured cargo-deny checks are evaluated.
+- The existing validation jobs are still split across separate jobs/runners. The user's preferred final architecture—a single sequential Windows job on one machine (format → PowerShell/JavaScript validation → affected app builds → affected Clippy → affected tests)—has **not** yet been implemented. Keep this as remaining workflow work rather than treating the aggregate job alone as completion.
 
 ### Verification status
 - **Implemented:** Yes, on the review branch.
