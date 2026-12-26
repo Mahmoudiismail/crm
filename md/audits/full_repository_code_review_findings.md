@@ -410,3 +410,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Supervise worker JoinHandles and convert join failures/panics into a TaskFinished failure event. Ensure status cleanup happens exactly once for normal completion, panic, and cancellation.
 - **Regression test:** Inject a worker future that panics; assert the manager removes the task from running state, records a failure, and permits a subsequent run.
 
+
+### R-051 — WxCC OAuth callback read timeout is per chunk, not an absolute request deadline
+- **Classification:** Confirmed local callback availability defect.
+- **Severity:** P2.
+- **Evidence:** apps/wxcc_handler/src/wxcc/auth.rs:258-270 wraps each individual stream.read() in a fresh 10-second timeout. The listener accepts only one connection before calling read_callback; it does not return to accept() until that request is complete or fails. The 16 KiB request-size limit bounds bytes but not total elapsed time.
+- **Trigger:** Another local process connects to the configured loopback callback port before the browser callback and sends a partial HTTP request slowly, keeping each read under ten seconds.
+- **Impact:** The OAuth flow remains occupied by the incomplete connection and cannot accept the legitimate browser callback; the flow may remain stalled for an arbitrarily long period.
+- **Correction:** Apply one absolute deadline to the entire callback request (including header read), or track a single deadline and use the remaining duration for each read. Optionally reject unexpected remote endpoints/requests before accepting a second connection.
+- **Regression test:** Use a local TCP client that sends one byte just before each per-read timeout; assert the callback reader exits at the absolute deadline and the OAuth flow can be retried.
+
