@@ -612,3 +612,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Fetch the first page to determine totalResults/effective page size, then fetch remaining startIndex pages concurrently with a bounded concurrency window. Preserve R-067's rule that totalResults is authoritative and merge pages in startIndex order.
 - **Regression test:** Mock a multi-page SCIM directory with delayed responses; assert pages overlap in flight, the configured concurrency limit is respected, and all users are returned in deterministic order.
 
+
+### R-069 — WxCC edit modal keeps the previous user's form active when loading the next user's details fails
+- **Classification:** Confirmed UI data-integrity defect.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:1615-1638 sets wxccEditOpen=true and starts loading the selected user's full details, but does not clear wxccEditForm before the request. On failure, the catch only sets operationError; the previous form and user_id remain. In apps/runner/src/runner/gui/templates.rs:1721-1763, the form becomes visible again when wxccEditLoading is false, and Save Assignments is not disabled by operationError or a failed-load state.
+- **Trigger:** Successfully open user A's edit form, then open user B whose detail request fails with 403/502/timeout.
+- **Impact:** The modal displays stale user A assignments after the failed attempt to edit B. The user can still submit and update A while believing they are editing B.
+- **Correction:** Clear the form at the start of each open, retain the requested target ID separately, and keep the form hidden/Save disabled unless details for that exact target were loaded successfully. Clear stale operation errors only after a successful load.
+- **Regression test:** Load A successfully, then force B's detail request to fail; assert the modal has no saveable form and that saveWxccUser cannot issue a mutation for A.
+
