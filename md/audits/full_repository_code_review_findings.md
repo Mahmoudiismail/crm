@@ -329,3 +329,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Preserve the image on failure and remove it only after Send-OutlookMail returns successfully; include the preserved path in the failure diagnostic.
 - **Regression test:** Simulate a failed Outlook helper and assert the JPG remains; simulate successful send and assert cleanup occurs.
 
+
+### R-041 — CRM Open Sohail custom email template can silently omit the entire report
+- **Classification:** Confirmed report-delivery correctness defect.
+- **Severity:** P2.
+- **Evidence:** apps/tasker/src/tasker/crm_open_sohail/reports.rs reads body_template_file when it exists and uses the contents as-is. It then performs body_template.replace("{sections}", &sections_html). If the configured file is empty or does not contain the {sections} placeholder, the generated branch/month tables are not included in the email body; an empty file produces a blank body. No validation or fallback is applied for these cases.
+- **Trigger:** Configure body_template_file to an empty file or a template that omits the {sections} placeholder.
+- **Impact:** The report generation succeeds, but the email can be blank or omit all report tables.
+- **Correction:** Validate that the custom template is non-empty and contains exactly the required {sections} placeholder; otherwise fail before sending or deliberately fall back to the built-in template. Include the path in the validation error.
+- **Regression test:** Empty template and missing-placeholder template must not produce a successful blank report; valid template must include all generated sections.
+
