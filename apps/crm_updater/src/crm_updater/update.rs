@@ -837,8 +837,14 @@ mod tests {
             let _ = original_process.wait();
             let log = std::fs::read_to_string(&log_path).unwrap_or_default();
             let restored = std::fs::read(&old_executable).unwrap();
-            assert!(!result.status.success(), "the deliberate restart failure must fail the update");
-            assert_eq!(restored, original_bytes, "rollback must restore the original executable bytes");
+            assert!(
+                !result.status.success(),
+                "the deliberate restart failure must fail the update"
+            );
+            assert_eq!(
+                restored, original_bytes,
+                "rollback must restore the original executable bytes"
+            );
             assert!(
                 log.contains("Rollback restarted original executable"),
                 "rollback must restore the app's previous running state; log:\n{log}"

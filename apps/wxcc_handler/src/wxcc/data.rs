@@ -3375,7 +3375,6 @@ mod wxcc_user_update_tests {
     }
 }
 
-
 #[cfg(test)]
 mod pagination_http_integration_tests {
     use super::ApiClient;
@@ -3485,11 +3484,7 @@ mod pagination_http_integration_tests {
             while workers.join_next().await.is_some() {}
         });
 
-        (
-            format!("http://{address}"),
-            task,
-            max_active,
-        )
+        (format!("http://{address}"), task, max_active)
     }
 
     fn client(base_url: String) -> ApiClient {

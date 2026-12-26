@@ -2904,9 +2904,11 @@ mod crm_manager_cache_tests {
             serde_json::from_str::<serde_json::Value>(&cached).unwrap(),
             serde_json::from_str::<serde_json::Value>(response).unwrap()
         );
-        assert!(super::cached_crm_manager_response(&path, "assignment-rules")
-            .await
-            .is_none());
+        assert!(
+            super::cached_crm_manager_response(&path, "assignment-rules")
+                .await
+                .is_none()
+        );
     }
 
     #[test]
