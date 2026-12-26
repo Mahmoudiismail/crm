@@ -316,7 +316,7 @@ jobs:
 
   quality-gate:
     name: PR Quality Gate
-    if: always()
+    if: always() && github.event_name == 'pull_request'
     needs:
       - detect-packages
       - format
