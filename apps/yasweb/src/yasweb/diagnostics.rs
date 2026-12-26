@@ -142,8 +142,8 @@ pub fn redact_json(value: &Value) -> Value {
 fn redact_json_in_context(value: &Value, inherited_patient_context: bool) -> Value {
     match value {
         Value::Object(object) => {
-            let patient_context = inherited_patient_context
-                || object.keys().any(|key| is_patient_context_key(key));
+            let patient_context =
+                inherited_patient_context || object.keys().any(|key| is_patient_context_key(key));
             let mut redacted = Map::new();
             for (key, value) in object {
                 let normalized_key = key
@@ -151,8 +151,8 @@ fn redact_json_in_context(value: &Value, inherited_patient_context: bool) -> Val
                     .filter(|character| character.is_ascii_alphanumeric())
                     .flat_map(char::to_lowercase)
                     .collect::<String>();
-                let generic_patient_field = patient_context
-                    && (normalized_key == "name" || normalized_key == "id");
+                let generic_patient_field =
+                    patient_context && (normalized_key == "name" || normalized_key == "id");
                 let safe_value = if is_sensitive_key(key) || generic_patient_field {
                     Value::String(REDACTED.to_string())
                 } else if normalized_key == "url" || normalized_key == "documenturl" {

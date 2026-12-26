@@ -452,8 +452,8 @@ fn redact_value(value: &mut Value) {
 fn redact_value_in_context(value: &mut Value, inherited_patient_context: bool) {
     match value {
         Value::Object(object) => {
-            let patient_context = inherited_patient_context
-                || object.keys().any(|key| patient_context_key(key));
+            let patient_context =
+                inherited_patient_context || object.keys().any(|key| patient_context_key(key));
             let user_like = object.keys().any(|key| {
                 let normalized = key
                     .chars()
@@ -475,7 +475,10 @@ fn redact_value_in_context(value: &mut Value, inherited_patient_context: bool) {
             for (key, child) in object.iter_mut() {
                 let generic_patient_field = patient_context
                     && (key.eq_ignore_ascii_case("name") || key.eq_ignore_ascii_case("id"));
-                if sensitive_key(key) || generic_patient_field || (user_like && key.eq_ignore_ascii_case("id")) {
+                if sensitive_key(key)
+                    || generic_patient_field
+                    || (user_like && key.eq_ignore_ascii_case("id"))
+                {
                     if !child.is_null() {
                         *child = Value::String("[REDACTED]".to_string());
                     }
@@ -604,8 +607,14 @@ mod tests {
         redact_event(&mut event);
         assert_eq!(event["response_body"]["patient"]["name"], "[REDACTED]");
         assert_eq!(event["response_body"]["patient"]["id"], "[REDACTED]");
-        assert_eq!(event["response_body"]["patient"]["related"][0]["name"], "[REDACTED]");
-        assert_eq!(event["response_body"]["patient"]["related"][0]["id"], "[REDACTED]");
+        assert_eq!(
+            event["response_body"]["patient"]["related"][0]["name"],
+            "[REDACTED]"
+        );
+        assert_eq!(
+            event["response_body"]["patient"]["related"][0]["id"],
+            "[REDACTED]"
+        );
         assert_eq!(event["response_body"]["team"]["name"], "Support Team");
         assert_eq!(event["response_body"]["team"]["id"], "team-123");
     }
