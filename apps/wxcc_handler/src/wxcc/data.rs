@@ -3374,3 +3374,152 @@ mod wxcc_user_update_tests {
         assert!(apply_wxcc_user_update(&mut user, &payload).is_err());
     }
 }
+
+
+#[cfg(test)]
+mod pagination_http_integration_tests {
+    use super::ApiClient;
+    use serde_json::{json, Value};
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    };
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    async fn mock_server(
+        expected_requests: usize,
+        fail_page: Option<usize>,
+        rate_limit_page_once: Option<usize>,
+    ) -> (String, tokio::task::JoinHandle<()>, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let seen_rate_limit = Arc::new(Mutex::new(false));
+        let active = Arc::new(AtomicUsize::new(0));
+        let max_active = Arc::new(AtomicUsize::new(0));
+        let server_seen = Arc::clone(&seen_rate_limit);
+        let server_active = Arc::clone(&active);
+        let server_max_active = Arc::clone(&max_active);
+
+        let task = tokio::spawn(async move {
+            let mut workers = tokio::task::JoinSet::new();
+            for _ in 0..expected_requests {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let seen = Arc::clone(&server_seen);
+                let active = Arc::clone(&server_active);
+                let max_active = Arc::clone(&server_max_active);
+                workers.spawn(async move {
+                    let current = active.fetch_add(1, Ordering::SeqCst) + 1;
+                    max_active.fetch_max(current, Ordering::SeqCst);
+                    let mut request = Vec::new();
+                    let mut chunk = [0u8; 1024];
+                    loop {
+                        let count = stream.read(&mut chunk).await.unwrap();
+                        if count == 0 {
+                            break;
+                        }
+                        request.extend_from_slice(&chunk[..count]);
+                        if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                            break;
+                        }
+                    }
+                    let request = String::from_utf8_lossy(&request);
+                    let page = request
+                        .lines()
+                        .next()
+                        .and_then(|line| line.split_whitespace().nth(1))
+                        .and_then(|target| target.split("page=").nth(1))
+                        .and_then(|value| value.split('&').next())
+                        .and_then(|value| value.parse::<usize>().ok())
+                        .unwrap_or(0);
+
+                    let rate_limited = if rate_limit_page_once == Some(page) {
+                        let mut seen = seen.lock().unwrap();
+                        if !*seen {
+                            *seen = true;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    let status = if rate_limited {
+                        429
+                    } else if fail_page == Some(page) {
+                        500
+                    } else {
+                        200
+                    };
+                    let body = if status == 200 {
+                        let count = if page == 2 { 50 } else { 100 };
+                        let items = (0..count)
+                            .map(|index| json!({"id": format!("{}-{}", page, index)}))
+                            .collect::<Vec<Value>>();
+                        json!({
+                            "meta": {"totalPages": 3, "totalRecords": 250},
+                            "data": items
+                        })
+                        .to_string()
+                    } else {
+                        json!({"error": "mock failure"}).to_string()
+                    };
+                    let reason = match status {
+                        200 => "OK",
+                        429 => "Too Many Requests",
+                        _ => "Internal Server Error",
+                    };
+                    let response = format!(
+                        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nRetry-After: 0\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(response.as_bytes()).await;
+                    let _ = stream.shutdown().await;
+                    active.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+            while workers.join_next().await.is_some() {}
+        });
+
+        (
+            format!("http://{address}"),
+            task,
+            max_active,
+        )
+    }
+
+    fn client(base_url: String) -> ApiClient {
+        ApiClient {
+            client: reqwest::Client::new(),
+            base_url,
+            org_id: "test-org".to_string(),
+            access_token: "test-token".to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn concurrently_fetches_all_pages_and_retries_a_rate_limited_page() {
+        let (base_url, server, max_active) = mock_server(4, None, Some(1)).await;
+        let records = client(base_url).list("v2/users").await.unwrap();
+        server.await.unwrap();
+
+        assert_eq!(records.len(), 250);
+        assert_eq!(records[0]["id"], "0-0");
+        assert_eq!(records[100]["id"], "1-0");
+        assert_eq!(records[249]["id"], "2-49");
+        assert!(max_active.load(Ordering::SeqCst) >= 2);
+    }
+
+    #[tokio::test]
+    async fn fails_closed_when_any_advertised_page_returns_server_error() {
+        let (base_url, server, _) = mock_server(3, Some(2), None).await;
+        let result = client(base_url).list("v2/users").await;
+        server.await.unwrap();
+
+        assert!(result.is_err());
+        assert!(format!("{:#}", result.unwrap_err()).contains("HTTP 500"));
+    }
+}
