@@ -510,7 +510,9 @@ impl ApiClient {
 
         let (first_items, first_page_count, first_total) = self.list_page(path, 0).await?;
         let mut pages = BTreeMap::new();
+        let mut page_totals = BTreeMap::new();
         pages.insert(0usize, first_items);
+        page_totals.insert(0usize, first_total);
         let mut page_count = first_page_count
             .or_else(|| first_total.map(|total| total.div_ceil(PAGE_SIZE)));
 
@@ -523,6 +525,7 @@ impl ApiClient {
             }
             for page in 1..MAX_PAGES {
                 let (items, reported_pages, reported_total) = self.list_page(path, page).await?;
+                page_totals.insert(page, reported_total);
                 if let Some(reported) = reported_pages {
                     page_count = Some(reported);
                 } else if let Some(total) = reported_total {
@@ -563,6 +566,7 @@ impl ApiClient {
                 let (page, result) = joined.context("WxCC pagination worker panicked")?;
                 let (items, reported_pages, reported_total) = result?;
                 pages.insert(page, items);
+                page_totals.insert(page, reported_total);
 
                 if let Some(reported) = reported_pages {
                     page_count = Some(page_count.unwrap_or(1).max(reported));
@@ -604,11 +608,7 @@ impl ApiClient {
             }
         }
 
-        let reported_total = if first_total.is_some() {
-            Some(first_total.unwrap_or_default())
-        } else {
-            None
-        };
+        let reported_total = page_totals.values().filter_map(|total| *total).max();
         if let Some(total) = reported_total {
             anyhow::ensure!(
                 raw_count == total && all.len() == total,
@@ -664,6 +664,37 @@ fn response_total_records(value: &Value) -> Option<usize> {
             "/total",
         ],
     )
+}
+
+#[cfg(test)]
+mod pagination_metadata_tests {
+    use super::{response_total_pages, response_total_records};
+    use serde_json::json;
+
+    #[test]
+    fn reads_wxcc_pagination_metadata_from_supported_envelopes() {
+        let response = json!({
+            "meta": {"totalPages": 9, "totalRecords": 824},
+            "data": []
+        });
+        assert_eq!(response_total_pages(&response), Some(9));
+        assert_eq!(response_total_records(&response), Some(824));
+
+        let alternate = json!({
+            "total_pages": "3",
+            "total_records": "250",
+            "items": []
+        });
+        assert_eq!(response_total_pages(&alternate), Some(3));
+        assert_eq!(response_total_records(&alternate), Some(250));
+    }
+
+    #[test]
+    fn missing_pagination_metadata_is_not_guessed() {
+        let response = json!({"data": [{"id": "one"}]});
+        assert_eq!(response_total_pages(&response), None);
+        assert_eq!(response_total_records(&response), None);
+    }
 }
 
 fn response_resource(value: Value) -> Value {
