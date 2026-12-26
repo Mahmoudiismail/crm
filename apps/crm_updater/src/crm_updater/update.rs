@@ -674,7 +674,9 @@ mod tests {
         assert!(script.contains("$BackupPath = Join-Path"));
         assert!(script.contains("Staged file verification failed"));
         assert!(script.contains("$ReplacementPhaseComplete = $true"));
-        assert!(script.contains("if (-not $ReplacementPhaseComplete -and $AppliedReplacements)"));
+        assert!(script.contains("if (-not $ReplacementPhaseComplete)"));
+        assert!(script.contains("Stopped newly started process"));
+        assert!(script.contains("Rollback restarted original executable"));
         assert!(script.contains("Rollback restored"));
         assert!(script.contains("Destination verification failed"));
         let replacement_phase = script
@@ -683,7 +685,15 @@ mod tests {
         let restart_phase = script
             .find("if ($Config.restart_apps)")
             .expect("restart phase should exist");
+        let completion_phase = script
+            .find("# A successful restart is the commit point for the update.")
+            .expect("restart success must be the update commit point");
+        let backup_cleanup = script
+            .find("# Backups are retained until all requested processes have started.")
+            .expect("backups must be retained through process restart");
         assert!(replacement_phase < restart_phase);
+        assert!(restart_phase < completion_phase);
+        assert!(completion_phase < backup_cleanup);
     }
 
     #[test]
