@@ -430,3 +430,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Carry the source Outlook message's stable EntryID/StoreID or InternetMessageId through the workflow and reply to that exact item. If the source identity is unavailable, require a unique exact-match selection and fail on ambiguity rather than silently choosing the newest prefix match.
 - **Regression test:** Seed two messages with the same sender and subject prefix but different EntryIDs/recipients; assert the workflow replies only to the source message identifier and rejects ambiguous prefix-only selection.
 
+
+### R-053 — Runner advances a scheduled task before atomic queue admission is confirmed
+- **Classification:** Confirmed scheduling race / false-success defect.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/engine/dispatcher/task_commands.rs:190-229 updates last_run_at and advances due schedules inside modify_config before sending ExecutionManagerCommand::QueueTask. The pre-check uses a snapshot of queued_ids/running_ids, but the execution manager performs the authoritative duplicate check later when it handles QueueTask. If another command queues/runs the same task between those operations, the manager rejects the duplicate while the caller has already advanced the schedule and returns Ok because QueueTask has no admission reply. The separate run_task_by_id_confirmed path uses QueueTaskWithReply, demonstrating that an admission acknowledgement is available but not used by this path.
+- **Trigger:** Two scheduler/manual requests for the same task race between the status snapshot and execution-manager queue admission.
+- **Impact:** A scheduled occurrence can be marked as run and its next_run advanced even though the execution manager rejects the task; the occurrence is lost without an error reaching the scheduler.
+- **Correction:** Use the acknowledged QueueTaskWithReply path for scheduled admissions as well. Commit last_run_at/next_run only after the execution manager confirms admission, or use a reservation/transaction protocol that atomically couples admission and schedule advancement.
+- **Regression test:** Race two concurrent queue requests for the same due task; assert exactly one is admitted and the schedule is advanced only for the admitted execution, with the rejected request reported explicitly.
+
