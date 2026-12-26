@@ -420,3 +420,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Apply one absolute deadline to the entire callback request (including header read), or track a single deadline and use the remaining duration for each read. Optionally reject unexpected remote endpoints/requests before accepting a second connection.
 - **Regression test:** Use a local TCP client that sends one byte just before each per-read timeout; assert the callback reader exits at the absolute deadline and the OAuth flow can be retried.
 
+
+### R-052 — Tasker CRM Open Sohail ReplyAll can attach the report to the wrong Outlook conversation
+- **Classification:** Confirmed message-selection correctness gap; impact depends on duplicate matching messages.
+- **Severity:** P2.
+- **Evidence:** apps/tasker/src/tasker/email/outlook_mail.ps1:27-42 sorts the entire Inbox/Sent Items folder by ReceivedTime/SentOn descending and returns the first message whose subject merely starts with SubjectPrefix and whose sender matches SenderAccount. It does not match an EntryID/InternetMessageId, exact subject, attachment identity, recipient, or report date. The CRM Open Sohail caller supplies only SenderAccount and SubjectPrefix to the shared ReplyAll helper.
+- **Trigger:** More than one message in Inbox or Sent Items matches the same sender and subject prefix, and the report being processed is not the newest matching message.
+- **Impact:** The report can be sent as a ReplyAll to a different conversation, exposing report content to recipients of the wrong thread and failing to reply to the intended source message.
+- **Correction:** Carry the source Outlook message's stable EntryID/StoreID or InternetMessageId through the workflow and reply to that exact item. If the source identity is unavailable, require a unique exact-match selection and fail on ambiguity rather than silently choosing the newest prefix match.
+- **Regression test:** Seed two messages with the same sender and subject prefix but different EntryIDs/recipients; assert the workflow replies only to the source message identifier and rejects ambiguous prefix-only selection.
+
