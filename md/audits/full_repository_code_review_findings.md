@@ -150,3 +150,14 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Do not skip `.js`/`.ps1` files in affected-package selection. Map `apps/{package}/...` to that package; treat shared/root script assets as shared changes. Keep the dedicated JavaScript and PowerShell syntax checks as additional validations.
 - **Regression tests:** Change the detector tests so Runner JS selects Runner, Tasker PS selects Tasker, Yasweb browser JS selects Yasweb, and shared root JS/PS selects all packages. Add a workflow test confirming the Rust matrix runs for each app-owned script-only PR.
 
+
+### R-024 — Updater treats process creation as successful application restart
+- **Classification:** Confirmed update verification defect.
+- **Severity:** P2.
+- **Evidence:** `apps/crm_updater/src/crm_updater/scripts/apply_update.ps1:282-309` starts each application with `Start-Process -PassThru`, checks only that a process object with a positive PID was returned, logs “Started ... successfully”, and continues. It does not wait for initialization, confirm the process remains alive, inspect an early exit code, or probe application readiness. The script then logs overall update success.
+- **Related recovery gap:** Backups are deleted and `$ReplacementPhaseComplete` is set before the restart loop (approximately lines 270-280), so a restart failure cannot restore the previous binaries through the existing catch path.
+- **Trigger:** An updated executable can be created but exits immediately after launch (for example, due to a missing runtime dependency, invalid configuration, or startup exception), or a later application fails to start after earlier apps have already restarted.
+- **Impact:** The updater can report a successful update while one or more applications are not actually running; a later restart failure also leaves the new binaries installed without their previous backups.
+- **Correction:** Define an application readiness contract. At minimum, wait a bounded startup interval and verify the process is still alive; preferably use an app-specific health/readiness probe. Retain backups until every configured autostart application passes readiness. On failure, restore prior binaries and restart the previous versions, or clearly report a partial update without claiming success.
+- **Regression test:** Use a test executable that exits immediately and another that stays alive; assert immediate exit is detected. Simulate failure starting the second app and verify backup retention/rollback and service restoration.
+
