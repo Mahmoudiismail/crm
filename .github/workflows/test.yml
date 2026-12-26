@@ -17,6 +17,8 @@ on:
       - '!.devcontainer/**'
       - '!.vscode/**'
       - '**/*.toml'
+      - 'Cargo.toml'
+      - '**/Cargo.toml'
       - 'Cargo.lock'
       - '**/Cargo.lock'
       - '.github/scripts/**'
