@@ -533,12 +533,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Regression test:** Verify a large synthetic log file with bounded memory usage; assert the archive is still byte-identical and the update pipeline is not blocked by a memory spike.
 
 
-### R-061 — Failure to delete an archived log file aborts the updater before the update phase
-- **Classification:** Confirmed update-pipeline coupling defect.
+
+### R-061 — Updater deletes active application log files before stopping the applications
+- **Classification:** Confirmed log-loss/update-pipeline coupling defect.
 - **Severity:** P2.
-- **Evidence:** apps/crm_updater/src/crm_updater/logs.rs:45-67 returns an error if any original log/diagnostic file cannot be removed after the ZIP has already been created and verified. apps/crm_updater/src/main.rs:101-106 treats any log-collection error as fatal and returns immediately, so the default run_all path never reaches process_update_pipeline. This includes ordinary cleanup failures such as a file held open by another process or an antivirus scanner.
-- **Trigger:** The diagnostic ZIP is valid, but one original log file cannot be deleted because it is locked, permission-restricted, or concurrently accessed.
-- **Impact:** A non-essential post-archive cleanup failure prevents CRM Updater from applying an otherwise valid application update.
-- **Correction:** Treat archive creation/verification as the success criterion for log collection. Retain undeletable originals, log their paths, and continue to the update phase; keep strict failure only for inability to create or verify the archive when logs are explicitly required.
-- **Regression test:** Create a verified archive and simulate one original-file deletion failure; assert the logs step reports retained files but the default run_all flow still invokes the update pipeline.
+- **Evidence:** apps/crm_updater/src/crm_updater/logs.rs:190-205 collects root-level .log files from each application directory, including the currently active logs. process_and_collect_logs() then removes every collected original after archive verification (approximately lines 45-67). The default updater run performs this log collection before process_update_pipeline() (apps/crm_updater/src/main.rs:101-106), while the applications have not yet been stopped. Shared logging setup in src/utils.rs:214-228 uses tracing_appender::rolling::never and holds a WorkerGuard/file writer open for the process lifetime; most apps use this non-reopening writer, while Runner has a special ReopenLogFile path.
+- **Trigger:** Default updater run while CRM, Tasker, YASWEB, WxCC Handler, or CRM Updater is still writing to its root-level log file.
+- **Impact:** On Windows, deletion of an open log may fail, which currently aborts the updater before the update phase; if deletion succeeds, the existing writer can continue writing to a file that no longer has a directory entry, so logs produced after the snapshot—including update failures—may be lost. Runner's special reopen behavior does not protect the other applications.
+- **Correction:** Do not delete active log files during the pre-update collection phase. Copy/verify them and retain originals, or rotate/close the logging writer before deleting. Cleanup failures must not block the update once a valid archive exists.
+- **Regression test:** Run updater log collection while a second process continuously writes to its log file; assert the update phase proceeds, the original active log remains writable/visible, and log entries written after the archive snapshot are preserved in a new file.
 
