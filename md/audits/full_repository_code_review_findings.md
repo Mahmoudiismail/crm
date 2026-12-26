@@ -688,3 +688,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Return per-step outcomes (user_updated, agent_profile_updated) and aggregate counts separately. Preserve successful step results when a later step fails, and make retry behavior idempotent.
 - **Regression test:** Mock user update success and agent-profile update failure; assert the result reports user_updated=true, agent_profile_updated=false, and aggregate counts reflect the partial success.
 
+
+### R-077 — CRM Manager renders the complete filtered dataset into the DOM without row virtualization
+- **Classification:** Confirmed UI scalability gap.
+- **Severity:** P2 performance improvement for large datasets.
+- **Evidence:** apps/runner/src/runner/gui/templates.rs renders users and record tables with Alpine `x-for` loops over `visibleUsers`/`visibleRecords` and other full filtered arrays. The backend deliberately loads all pages, and the UI has no server-side pagination or virtual scrolling layer; every matching row becomes a DOM subtree at once.
+- **Trigger:** Large CRM organizations or broad date filters return thousands to tens of thousands of users/tickets/leads/calls.
+- **Impact:** Large DOM trees increase memory use, layout/reflow cost, filter/sort latency, and can freeze the Runner GUI even though the API requests complete successfully.
+- **Correction:** Preserve the full in-memory dataset and record counts, but render only the visible viewport using row virtualization or a client-side paginated view. Keep sorting/filtering over the full dataset and ensure export still includes all filtered rows.
+- **Regression test:** Load a synthetic 20,000-row dataset; assert the DOM contains only a bounded viewport plus overscan, filtering/sorting remains correct, and CSV export includes all matching records.
+
