@@ -572,3 +572,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Add Windows integration tests that run the script against temporary directories and controlled dummy executables/processes. Assert file hashes, backup restoration, process stop/restart state, and behavior when a later replacement or restart fails. Keep source-contract tests as fast supplemental checks, not the only rollback verification.
 - **Regression test:** Execute the update script in a disposable test environment, force failure after the first replacement and during restart, and verify the exact on-disk binaries and process state.
 
+
+### R-065 — Tasker Department Split corrupts extended UNC paths when normalizing paths for Excel
+- **Classification:** Confirmed network-path compatibility defect.
+- **Severity:** P2 when configured paths are on a network share; otherwise not applicable.
+- **Evidence:** apps/tasker/src/tasker/department_split.rs:9-10 strips the generic `\\?\` prefix from every extended Windows path. For an extended UNC path such as `\\?\UNC\server\share\report.xlsx`, this produces `UNC\server\share\report.xlsx` rather than a valid UNC path beginning with `\\server\share`. The function is applied to canonicalized dashboard and output-directory paths at approximately lines 80 and 95; Windows canonicalization can return the extended UNC form for network shares.
+- **Trigger:** Department Split is configured to read or write files on a UNC/network share.
+- **Impact:** Excel/PowerShell receives an invalid path and cannot open the dashboard or write the split output, despite the original network path being valid.
+- **Correction:** Handle extended UNC paths separately: convert `\\?\UNC\server\share\...` to `\\server\share\...`; retain the current stripping behavior only for extended drive-letter paths such as `\\?\C:\...`.
+- **Regression test:** Add tests for drive-letter extended paths, ordinary UNC paths, and extended UNC paths; assert all normalize to valid Excel-compatible paths.
+
