@@ -4,13 +4,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use tracing::{debug, info};
 
 use crate::crm::config::AppConfig;
-
-static CRM_API_LOG_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
 
 async fn write_crm_api_log(
     method: &str,
@@ -19,13 +16,6 @@ async fn write_crm_api_log(
     duration_ms: u128,
     response_bytes: u64,
 ) {
-    let Ok(directory) = crm_tool::utils::executable_dir() else {
-        return;
-    };
-    let log_dir = directory.join("logs");
-    if tokio::fs::create_dir_all(&log_dir).await.is_err() {
-        return;
-    }
     let endpoint = reqwest::Url::parse(url)
         .map(|parsed| parsed.path().to_string())
         .unwrap_or_else(|_| "/".to_string());
@@ -38,21 +28,14 @@ async fn write_crm_api_log(
         "duration_ms": duration_ms,
         "response_bytes": response_bytes
     });
-    let Ok(mut line) = serde_json::to_vec(&event) else {
-        return;
-    };
-    line.push(b'\n');
-    let lock = CRM_API_LOG_LOCK.get_or_init(|| Mutex::const_new(()));
-    let _guard = lock.lock().await;
-    let Ok(mut file) = tokio::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(log_dir.join("crm_api.log"))
-        .await
-    else {
-        return;
-    };
-    let _ = file.write_all(&line).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("crm", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "CRM API summary diagnostics task failed"))
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "CRM API summary diagnostics write failed"))
+    });
 }
 
 const TICKET_PAGE_SIZE: usize = 1000;
