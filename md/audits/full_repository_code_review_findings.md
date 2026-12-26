@@ -161,3 +161,12 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Define an application readiness contract. At minimum, wait a bounded startup interval and verify the process is still alive; preferably use an app-specific health/readiness probe. Retain backups until every configured autostart application passes readiness. On failure, restore prior binaries and restart the previous versions, or clearly report a partial update without claiming success.
 - **Regression test:** Use a test executable that exits immediately and another that stays alive; assert immediate exit is detected. Simulate failure starting the second app and verify backup retention/rollback and service restoration.
 
+
+### R-025 — Runner process-tree cleanup performs synchronous process execution from an async future destructor
+- **Classification:** Reliability improvement; not a confirmed data-loss or security defect.
+- **Evidence:** `apps/runner/src/runner/engine/process.rs:157-195` implements `ProcessTreeGuard::drop`; when the async `run_process` future is cancelled while a child is still active, Drop invokes synchronous `std::process::Command::status()` to run `taskkill /F /T` (or `kill` on Unix). Normal timeout handling uses the asynchronous `terminate_process_tree` path.
+- **Operational effect:** Cancellation can block the Tokio worker thread that happens to drop the future while the external process-tree termination command runs.
+- **Recommendation:** Keep descendant cleanup reliable, but move cancellation cleanup to a dedicated blocking/supervisor path or ensure process ownership is handled by a supervisor task that can await termination. Do not simply remove tree cleanup.
+- **Regression test:** Abort a task running a long-lived child and grandchild while unrelated Tokio tasks continue; assert process-tree termination completes and unrelated tasks are not stalled.
+- **Status:** Optional reliability improvement.
+
