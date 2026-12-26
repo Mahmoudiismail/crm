@@ -238,3 +238,13 @@ These changes are implemented but have **not yet been exercised by a GitHub Acti
 - **Smallest safe correction:** Reject invalid JSON with HTTP 400. For toggle, require an explicit boolean `is_enabled`. For branch assignment, distinguish an explicitly supplied `null` (if clearing is supported) from a missing property, and validate the type before dispatch.
 - **Regression tests:** Invalid JSON and missing/wrong-type `is_enabled` must return 400 and never invoke the backend operation; missing `branch_id` must be rejected, while explicit `null` may clear only if that is the documented API contract.
 
+
+### R-017 — CRM Open Sohail converts malformed PowerShell output into an empty report and continues to email
+- **Classification:** Confirmed functional defect.
+- **Severity:** P2.
+- **Evidence:** `apps/tasker/src/tasker/crm_open_sohail/powershell.rs` parses the PowerShell-generated JSON into `Vec<ExtractedSlicerDataset>`; on deserialization failure it logs the error and returns `Vec::new()` instead of propagating the error. `apps/tasker/src/tasker/crm_open_sohail/mod.rs` then passes that empty vector to `process_extracted_data`, generates the HTML report, and proceeds to `reply_all_email` unless the test-only HTML setting is enabled. `reports.rs` generates an empty report body when there are no datasets.
+- **Trigger:** PowerShell exits successfully but writes malformed/truncated JSON (for example, partial output, an unexpected schema, or a file-write interruption).
+- **Impact:** The task can send a blank CRM Open Sohail report instead of failing and preserving the previous/expected report.
+- **Smallest safe correction:** Propagate JSON deserialization errors with the output path and a bounded diagnostic excerpt. Decide explicitly whether a valid empty array is acceptable; if not, reject it before email generation.
+- **Regression test:** Extract JSON parsing into a pure helper and assert malformed/truncated JSON returns an error; assert the caller does not invoke the email sender on parse failure. Keep a separate test for the documented valid-empty-data behavior.
+
