@@ -110,10 +110,40 @@ fn redact_text(text: &str) -> String {
     }
 }
 
-/// Recursively redacts credentials from JSON while preserving all other fields and structure.
+fn is_patient_context_key(key: &str) -> bool {
+    let normalized = key
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect::<String>();
+    [
+        "mrn",
+        "mrno",
+        "medicalrecordno",
+        "medicalrecordnumber",
+        "medicalrecordid",
+        "patientid",
+        "uhid",
+        "patientname",
+        "patientdob",
+        "dateofbirth",
+        "birthdate",
+        "dob",
+    ]
+    .iter()
+    .any(|needle| normalized.contains(needle))
+}
+
+/// Recursively redacts credentials and patient-identifying fields while preserving safe structure.
 pub fn redact_json(value: &Value) -> Value {
+    redact_json_in_context(value, false)
+}
+
+fn redact_json_in_context(value: &Value, inherited_patient_context: bool) -> Value {
     match value {
         Value::Object(object) => {
+            let patient_context = inherited_patient_context
+                || object.keys().any(|key| is_patient_context_key(key));
             let mut redacted = Map::new();
             for (key, value) in object {
                 let normalized_key = key
@@ -121,14 +151,16 @@ pub fn redact_json(value: &Value) -> Value {
                     .filter(|character| character.is_ascii_alphanumeric())
                     .flat_map(char::to_lowercase)
                     .collect::<String>();
-                let safe_value = if is_sensitive_key(key) {
+                let generic_patient_field = patient_context
+                    && (normalized_key == "name" || normalized_key == "id");
+                let safe_value = if is_sensitive_key(key) || generic_patient_field {
                     Value::String(REDACTED.to_string())
                 } else if normalized_key == "url" || normalized_key == "documenturl" {
                     value
                         .as_str()
                         .and_then(|url| reqwest::Url::parse(url).ok())
                         .map(|url| Value::String(redact_url(&url)))
-                        .unwrap_or_else(|| redact_json(value))
+                        .unwrap_or_else(|| redact_json_in_context(value, patient_context))
                 } else if normalized_key == "postdata"
                     || normalized_key == "payloaddata"
                     || (normalized_key == "data" && value.is_string())
@@ -138,24 +170,30 @@ pub fn redact_json(value: &Value) -> Value {
                         .and_then(|body| serde_json::from_str::<Value>(body).ok())
                     {
                         Some(body) => Value::String(
-                            serde_json::to_string(&redact_json(&body)).unwrap_or_else(|_| {
-                                "[JSON BODY COULD NOT BE FORMATTED]".to_string()
-                            }),
+                            serde_json::to_string(&redact_json_in_context(&body, patient_context))
+                                .unwrap_or_else(|_| {
+                                    "[JSON BODY COULD NOT BE FORMATTED]".to_string()
+                                }),
                         ),
                         None if value.is_string() => Value::String(format!(
                             "[NON-JSON PAYLOAD OMITTED; {} chars]",
                             value.as_str().map_or(0, str::len)
                         )),
-                        _ => redact_json(value),
+                        _ => redact_json_in_context(value, patient_context),
                     }
                 } else {
-                    redact_json(value)
+                    redact_json_in_context(value, patient_context)
                 };
                 redacted.insert(key.clone(), safe_value);
             }
             Value::Object(redacted)
         }
-        Value::Array(values) => Value::Array(values.iter().map(redact_json).collect()),
+        Value::Array(values) => Value::Array(
+            values
+                .iter()
+                .map(|value| redact_json_in_context(value, inherited_patient_context))
+                .collect(),
+        ),
         Value::String(text) => Value::String(redact_text(text)),
         _ => value.clone(),
     }
@@ -252,6 +290,26 @@ mod tests {
         assert!(!actual.to_string().contains("plain-secret"));
         assert!(actual["postData"].as_str().unwrap().contains("employee-1"));
         assert_eq!(actual["headersText"], "[REDACTED]");
+    }
+
+    #[test]
+    fn redacts_generic_name_and_id_only_within_patient_context() {
+        let input = json!({
+            "patient": {
+                "MRNO": "MR-123",
+                "name": "Private Patient",
+                "id": "patient-123",
+                "related": [{"name": "Private Related Name", "id": "related-123"}]
+            },
+            "team": {"name": "Support Team", "id": "team-123"}
+        });
+        let actual = redact_json(&input);
+        assert_eq!(actual["patient"]["name"], REDACTED);
+        assert_eq!(actual["patient"]["id"], REDACTED);
+        assert_eq!(actual["patient"]["related"][0]["name"], REDACTED);
+        assert_eq!(actual["patient"]["related"][0]["id"], REDACTED);
+        assert_eq!(actual["team"]["name"], "Support Team");
+        assert_eq!(actual["team"]["id"], "team-123");
     }
 
     #[test]
