@@ -257,3 +257,20 @@ These changes are implemented but have **not yet been exercised by a GitHub Acti
 - **Recommendation:** Define service-appropriate connect and total request deadlines for CRM Manager and the two WxCC OAuth requests. Keep the existing 60-second WxCC data-client timeout. Test timeout propagation using a local server that never completes a response.
 - **Status:** Optional reliability improvement; do not block merge solely on this item without an agreed timeout policy.
 
+
+### R-019 — Working-hours editor inserts stored profile values into HTML without context escaping
+- **Classification:** Confirmed HTML output-encoding defect.
+- **Severity:** P2 (local Runner GUI; exploitability depends on who can supply/import Runner configuration).
+- **Evidence:** `apps/runner/src/runner/gui/handlers.rs:645-674` accepts the profile ID and day start/end strings from the form without validating their character set or time format, and `profile_commands.rs` persists them without additional validation. In `apps/runner/src/runner/gui/templates.rs`, `render_wh_edit_page` builds `action_url` from the stored profile ID and inserts it directly into a single-quoted HTML `action` attribute. It also inserts stored `start` and `end` strings directly into single-quoted `value` attributes in `days_html`. These values are not escaped at the HTML-attribute sink.
+- **Impact:** A profile imported from a crafted config, or created through a crafted form submission, can break out of the attribute context and inject markup/script into the local Runner GUI when the profile is edited.
+- **Smallest safe correction:** Validate profile IDs as a constrained path-safe identifier; validate time values as `HH:MM`; HTML-escape every dynamic attribute value, including `action_url`, `start`, and `end`. URL-encode IDs when constructing route paths.
+- **Regression tests:** Render a profile containing quotes, ampersands, angle brackets, and invalid time strings; assert the output remains a single form/action and no injected attributes/elements are created. Assert invalid IDs/times are rejected at the handler/dispatcher boundary.
+
+### R-020 — Working-hours update ignores the route ID and trusts the posted hidden ID
+- **Classification:** Confirmed functional/API correctness defect.
+- **Severity:** P2.
+- **Evidence:** `apps/runner/src/runner/gui/routes.rs:370-374` extracts the target profile ID from `/working-hours/update/{id}` and passes it to `handle_wh_update`. The handler signature names that argument `_id` and ignores it; instead, it reads `id` from the request body and constructs the profile to update. `profile_commands.rs` then selects the profile to replace using that body-supplied ID.
+- **Impact:** A request addressed to one profile can overwrite a different profile if the posted `id` differs from the route ID. A stale or modified form can therefore update the wrong profile.
+- **Smallest safe correction:** Use the route ID as the authoritative update target. Reject a body ID that differs, or remove the ID field from the update body entirely.
+- **Regression test:** POST to `/working-hours/update/A` with body `id=B`; assert the request is rejected and profile B remains unchanged.
+
