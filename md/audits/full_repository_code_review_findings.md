@@ -654,3 +654,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Guard all WxCC-only actions on the presence of wxccUserId. For Webex-only rows, provide a Webex-specific details/edit flow or hide those actions. Never substitute an ID from a different identity system.
 - **Regression test:** Provide a Webex-only identity with no wxccUserId; assert WxCC Details/Edit/CC actions are unavailable and no `/api/wxcc/users/{webexId}` request can be issued.
 
+
+### R-073 — CRM Users Updated column/filter prefers the agent-profile timestamp over the CRM user timestamp
+- **Classification:** Confirmed date-field precedence inconsistency; whether the displayed semantic is wrong should be aligned with the CRM Users column contract.
+- **Severity:** P2 if Updated is intended to represent the CRM user record's updated_at.
+- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:345-347 computes the Updated date filter from `profile.updated_at || record.updated_at || record.created_at`. The sort value at approximately line 378 uses the same agent-profile-first precedence. If an agent profile has any updated_at value, a newer CRM user record.updated_at is ignored.
+- **Trigger:** A CRM user has an agent profile whose updated_at is older than the CRM user record's updated_at.
+- **Impact:** The Updated column, sorting, and Updated From/To filters can show/classify the user using the older agent-profile timestamp, hiding a recently updated CRM user from the selected date range.
+- **Correction:** Confirm the column contract. If it is CRM user Updated, use record.updated_at. If it is intended to show the latest change across both records, compare both timestamps and use the maximum; otherwise expose separate CRM User Updated and Agent Profile Updated fields.
+- **Regression test:** Provide a user record updated yesterday and an agent profile updated last month; assert the chosen documented semantics are reflected consistently in display, sorting, and date filters.
+
