@@ -364,26 +364,26 @@ try {
     if (-not $ReplacementPhaseComplete) {
         if ($AppliedReplacements) {
             for ($Index = $AppliedReplacements.Count - 1; $Index -ge 0; $Index--) {
-            $Applied = $AppliedReplacements[$Index]
-            try {
-                if ($Applied.HadOriginal -and (Test-Path -LiteralPath $Applied.Backup -PathType Leaf)) {
-                    if (Test-Path -LiteralPath $Applied.Destination) {
+                $Applied = $AppliedReplacements[$Index]
+                try {
+                    if ($Applied.HadOriginal -and (Test-Path -LiteralPath $Applied.Backup -PathType Leaf)) {
+                        if (Test-Path -LiteralPath $Applied.Destination) {
+                            Remove-Item -LiteralPath $Applied.Destination -Force -ErrorAction Stop
+                        }
+                        Move-Item -LiteralPath $Applied.Backup -Destination $Applied.Destination -ErrorAction Stop
+                        Write-Log "Rollback restored '$($Applied.Destination)'."
+                    } elseif (-not $Applied.HadOriginal -and (Test-Path -LiteralPath $Applied.Destination)) {
                         Remove-Item -LiteralPath $Applied.Destination -Force -ErrorAction Stop
+                        Write-Log "Rollback removed newly created '$($Applied.Destination)'."
                     }
-                    Move-Item -LiteralPath $Applied.Backup -Destination $Applied.Destination -ErrorAction Stop
-                    Write-Log "Rollback restored '$($Applied.Destination)'."
-                } elseif (-not $Applied.HadOriginal -and (Test-Path -LiteralPath $Applied.Destination)) {
-                    Remove-Item -LiteralPath $Applied.Destination -Force -ErrorAction Stop
-                    Write-Log "Rollback removed newly created '$($Applied.Destination)'."
+                } catch {
+                    Write-Log "ROLLBACK FAILURE for '$($Applied.Destination)': $_"
+                    $RollbackFailed = $true
                 }
-            } catch {
-                Write-Log "ROLLBACK FAILURE for '$($Applied.Destination)': $_"
-                $RollbackFailed = $true
             }
         }
-        }
         # Restore the original run state for applications that were running
-        # before the update. Apps configured with autostart=false stay stopped.
+        # before the update, regardless of their normal autostart setting.
         if ($Config -and $Config.restart_apps) {
             foreach ($App in $Config.restart_apps) {
                 $WasRunning = $false
@@ -397,7 +397,7 @@ try {
                         break
                     }
                 }
-                if ($WasRunning -and $App.autostart -and (Test-Path -LiteralPath $App.destination_path -PathType Leaf)) {
+                if ($WasRunning -and (Test-Path -LiteralPath $App.destination_path -PathType Leaf)) {
                     try {
                         $RollbackArgs = @($App.restart_args)
                         if ($RollbackArgs -and $RollbackArgs.Count -gt 0) {
