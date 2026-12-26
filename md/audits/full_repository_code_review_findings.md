@@ -643,3 +643,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Build a full outer join: preserve all Webex identities, merge matching WxCC agents using stable identifiers where possible, and append unmatched WxCC users as WxCC-only rows. Keep the source identity and WxCC ID distinct.
 - **Regression test:** Provide two Webex users and three WxCC agents, including one unmatched agent and one with a missing email; assert four rows are rendered (one merged pair plus three unmatched rows) and all five source records are represented exactly once.
 
+
+### R-072 — CRM Manager sends a Webex identity ID to the WxCC detail endpoint for users without an agent record
+- **Classification:** Confirmed UI action/identifier mismatch.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:231-237 returns a Webex identity unchanged when no WxCC agent matches it, so the row has no wxccUserId. openUserDetails() around lines 645-655 nevertheless builds `/api/wxcc/users/` using `user.wxccUserId || user.id || user.userId`, which falls back to the Webex SCIM identity ID. The backend route expects a WxCC user ID and calls the WxCC user-detail API.
+- **Trigger:** The user opens Details for a Webex organization identity that has no matching WxCC agent record.
+- **Impact:** The CRM Manager requests a WxCC user using an unrelated Webex SCIM ID and the details action fails or returns the wrong resource.
+- **Correction:** If wxccUserId exists, call the WxCC detail endpoint; otherwise show the Webex identity already loaded or call a dedicated Webex detail endpoint. Never substitute an ID from a different identity system.
+- **Regression test:** Provide a Webex-only identity with no wxccUserId; assert Details uses local/Webex data and does not call `/api/wxcc/users/{webexId}`.
+
