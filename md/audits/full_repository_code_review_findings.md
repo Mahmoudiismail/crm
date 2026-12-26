@@ -431,12 +431,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Regression test:** Seed two messages with the same sender and subject prefix but different EntryIDs/recipients; assert the workflow replies only to the source message identifier and rejects ambiguous prefix-only selection.
 
 
-### R-053 — Runner advances a scheduled task before atomic queue admission is confirmed
+
+### R-053 — Runner advances scheduled tasks before atomic queue admission is confirmed
 - **Classification:** Confirmed scheduling race / false-success defect.
 - **Severity:** P2.
-- **Evidence:** apps/runner/src/runner/engine/dispatcher/task_commands.rs:190-229 updates last_run_at and advances due schedules inside modify_config before sending ExecutionManagerCommand::QueueTask. The pre-check uses a snapshot of queued_ids/running_ids, but the execution manager performs the authoritative duplicate check later when it handles QueueTask. If another command queues/runs the same task between those operations, the manager rejects the duplicate while the caller has already advanced the schedule and returns Ok because QueueTask has no admission reply. The separate run_task_by_id_confirmed path uses QueueTaskWithReply, demonstrating that an admission acknowledgement is available but not used by this path.
-- **Trigger:** Two scheduler/manual requests for the same task race between the status snapshot and execution-manager queue admission.
-- **Impact:** A scheduled occurrence can be marked as run and its next_run advanced even though the execution manager rejects the task; the occurrence is lost without an error reaching the scheduler.
-- **Correction:** Use the acknowledged QueueTaskWithReply path for scheduled admissions as well. Commit last_run_at/next_run only after the execution manager confirms admission, or use a reservation/transaction protocol that atomically couples admission and schedule advancement.
-- **Regression test:** Race two concurrent queue requests for the same due task; assert exactly one is admitted and the schedule is advanced only for the admitted execution, with the rejected request reported explicitly.
+- **Evidence:** apps/runner/src/runner/engine/dispatcher/task_commands.rs:40-69 (run_due_tasks) advances each due task's next_run inside modify_config before sending ExecutionManagerCommand::QueueTask. The manager performs the authoritative duplicate check later, but this path uses the unacknowledged QueueTask variant. The same pattern exists in run_task_by_id around lines 190-229: it advances last_run_at/next_run before QueueTask admission, relying on a status snapshot that can become stale. In contrast, run_all_tasks_now and run_task_by_id_confirmed use QueueTaskWithReply and update config only after admission is confirmed.
+- **Trigger:** The execution-manager queue rejects a due task because it became queued/running after the caller's status snapshot, or the queue channel closes after the schedule has been advanced.
+- **Impact:** A scheduled occurrence can be marked as handled and its next_run advanced even though no execution was admitted; the occurrence is lost without a clear scheduler error.
+- **Correction:** Use the acknowledged QueueTaskWithReply path for scheduled admissions too. Commit last_run_at/next_run only after the execution manager confirms admission, or use a reservation/transaction protocol that atomically couples admission and schedule advancement.
+- **Regression test:** Race two queue requests for the same due task and simulate queue-channel closure; assert the schedule advances only for an admitted execution and rejected requests remain due or produce an explicit error.
 
