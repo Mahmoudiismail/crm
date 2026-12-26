@@ -856,11 +856,9 @@ mod tests {
             }
 
             // Remove any process restarted by the rollback before the next scenario.
-            let cleanup = format!(
-                "Get-Process -Name app -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"
-            );
+            let cleanup = "Get-Process -Name app -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue";
             let _ = Command::new("powershell.exe")
-                .args(["-NoProfile", "-NonInteractive", "-Command", &cleanup])
+                .args(["-NoProfile", "-NonInteractive", "-Command", cleanup])
                 .status();
         }
 
