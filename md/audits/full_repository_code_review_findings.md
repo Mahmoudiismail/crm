@@ -390,3 +390,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Generate IDs with UUID/ULID or another collision-resistant identifier and enforce uniqueness in create_registered_app under the config mutation lock.
 - **Regression test:** Submit two concurrent create operations with a deterministic identical ID generator; assert the second is rejected or receives a distinct ID.
 
+
+### R-049 — Runner scheduler polling interval resets whenever a command arrives
+- **Classification:** Confirmed scheduler timing defect.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/engine/dispatcher/lifecycle.rs constructs tokio::time::sleep(Duration::from_secs(poll_interval)) directly inside the tokio::select! loop. When rx.recv() wins, the sleep future is dropped; the next loop iteration creates a fresh full-duration sleep. The scheduled-task scan therefore runs only after a full poll interval with no incoming RunnerCommand messages.
+- **Trigger:** Runner receives commands more frequently than poll_interval_seconds (for example, repeated manual task actions or configuration commands).
+- **Impact:** Scheduled tasks can be delayed beyond their configured polling interval and, under a continuous command stream, starved from being checked at all.
+- **Correction:** Create a persistent tokio::time::Interval outside the loop and select on interval.tick(), with an explicit missed-tick policy. Keep command handling responsive without resetting the scheduler clock.
+- **Regression test:** Start the scheduler with a short poll interval and a task due soon; send unrelated RunnerCommand messages more frequently than the interval. Assert the scheduled task still runs within the expected bounded delay.
+
