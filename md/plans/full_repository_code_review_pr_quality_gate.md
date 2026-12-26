@@ -20,7 +20,7 @@
 - Keep changes minimal and evidence-driven. No speculative rewrites, abstractions, or file splits.
 - Do not use local/Jules tests as a substitute for repository CI; report exactly which checks were actually run and their outcomes.
 - Use the existing affected-package detection where it is correct, and ensure shared-library/root/config changes trigger all dependent checks.
-- Keep CI least-privilege, avoid write permissions for validation jobs, pin action versions consistently with repository policy, and prevent untrusted PR code from receiving secrets or write tokens.
+- Preserve the formatter's existing write permission as an intentional capability; do not classify it as a finding solely because it is present. Keep unrelated validation jobs read-only where applicable, prevent untrusted PR code from receiving secrets, and pin action versions consistently with repository policy.
 - Preserve the Windows target for application-specific build/test behavior.
 
 ## Phase 1 — Baseline and repository inventory
@@ -93,7 +93,7 @@ Design the PR workflow around a single stable final gate:
 2. Preserve the existing formatter behavior as an intentional workflow capability; the user explicitly rejected treating its write permission as a risk. Validate fork-originated PR behavior separately because GitHub restricts the base-repository token from pushing to a fork. Do not change the formatter's write behavior solely on least-privilege grounds.
 3. Validate JavaScript syntax and relevant Node tests when applicable.
 4. Parse/validate PowerShell scripts on Windows when applicable.
-5. Detect affected Cargo packages correctly, including root/shared code, workspace manifests, lockfile, build scripts, and workflow/script changes.
+5. Detect affected Cargo packages correctly, including root/shared code, workspace manifests, lockfile, build scripts, and CI helper scripts. Workflow YAML files are excluded from CI triggers by the approved scope.
 6. Run affected-package Clippy with warnings denied and affected-package tests/builds using `--locked`; run full workspace checks when dependency/shared changes require it.
 7. Run dependency/security policy checks (advisories, licenses, bans) with explicit documented exceptions.
 8. Ensure every conditional job has a deterministic outcome and the final gate fails on any required failure or skipped mandatory check.
@@ -112,8 +112,8 @@ The workflow must not pretend to perform semantic AI code review. Automated stat
 6. Report remaining limitations, external/manual setup required, and any unresolved findings.
 
 ## Initial observations (not final findings)
-- The existing `.github/workflows/test.yml` currently has a format job that runs `cargo fmt` and may commit/push formatting changes to same-repository PR branches; the proposed PR gate should be check-only.
-- The existing test workflow uses path filters. Their completeness and their effect on required-check behavior need verification.
+- The existing `.github/workflows/test.yml` format job runs `cargo fmt` and may commit/push formatting changes to same-repository PR branches. The user accepts this capability; the remaining functional limitation is that fork-originated PRs cannot be pushed by the base repository token.
+- The existing test workflow uses path filters. Preserve the intended scope: project-impacting PR changes only; documentation-only and workflow-YAML-only changes must not trigger CI. Verify path coverage and required-check behavior.
 - The existing dependency workflow/check invocation needs inspection to confirm whether advisories, licenses, and bans are all enforced.
 - `deny.toml` currently contains advisory ignores and license/bans configuration; each exception must be reviewed for justification and expiry.
 - The current `main` head at planning time is `95a12932a2ef65e1cc3b92ec9ee075570fa3f31a`. PR #555 is separate and was open with CI in progress at the time of initial inspection; it is not silently included in this baseline.
