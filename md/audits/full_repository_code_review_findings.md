@@ -66,10 +66,10 @@ The report distinguishes confirmed defects from optional reliability improvement
 
 ## PR Quality Gate
 
-The user confirmed that the gate must run on **every PR targeting `main`**, including Markdown-only and Documentation-only PRs.
+The user clarified that the gate must run only for PRs that change project-affecting files. Documentation-only, workflow-YAML-only, editor/devcontainer metadata-only, and unrelated metadata-only PRs must not trigger it. See `md/plans/pr_quality_gate_every_pr_scope.md` for the exact path policy.
 
 Implemented on `audit/full-code-review-pr-quality-gate`:
-- Removed `pull_request.paths` filtering while retaining the existing `push.paths` filter for main-branch CI.
+- Added `pull_request.paths` and aligned `push.paths` to project-affecting source, app configuration, dependency, and CI detector files. Documentation-only, workflow-YAML-only, editor/devcontainer metadata-only, and unrelated metadata-only changes are excluded.
 - Added a stable aggregate job named **PR Quality Gate**. It always evaluates upstream results, requires detection and formatting to succeed, fails on failure/cancellation, and accepts a conditional job as skipped when the detector says it is not applicable.
 - Changed formatting to `cargo fmt --all` and `cargo fmt --all -- --check`, covering every workspace member.
 - Changed dependency policy validation from `cargo deny check advisories` to `cargo deny check`, so the configured cargo-deny checks are evaluated.
@@ -81,16 +81,19 @@ Implemented on `audit/full-code-review-pr-quality-gate`:
 - **Merge protection active:** Not yet confirmed.
 
 ### Required test matrix
-1. Documentation-only PR: only applicable checks run; aggregate gate succeeds.
-2. Rust-only PR: affected packages run format, Clippy, tests, and release build.
-3. JavaScript-only PR: JavaScript syntax validation runs; Runner JS tests run when applicable.
-4. PowerShell-only PR: PowerShell parser validation runs.
-5. Dependency-manifest PR: Rust checks plus `cargo audit` and full `cargo deny check`.
-6. Shared-root-code or workflow change: all affected packages are selected.
-7. Deliberately failing applicable check: **PR Quality Gate** fails.
-8. Fork-originated PR: checkout and validations use the fork head.
+1. Documentation-only PR: no workflow run.
+2. Workflow YAML-only PR: no workflow run.
+3. Rust-only PR: affected packages run format, Clippy, tests, and release build.
+4. JavaScript-only PR: owning app package must run Rust checks plus JS validation; current detector defect CI-008 is recorded below.
+5. PowerShell-only PR: owning app package must run Rust checks plus PowerShell validation; current detector defect CI-008 is recorded below.
+6. Dependency-manifest PR: Rust checks plus `cargo audit` and full `cargo deny check`.
+7. Shared detector script change: all affected packages and detector tests.
+8. Deliberately failing applicable check: **PR Quality Gate** fails.
+9. Fork-originated PR: checkout and validations use the fork head.
 
 The gate is deterministic CI validation; it does not replace human semantic code review.
+
+**Known gap:** CI-008 shows that the affected-package detector currently skips `.js` and `.ps1` assets when selecting Rust packages. Script syntax checks still run, but the owning app's Rust tests/build do not. This must be corrected before completion.
 
 ## Items awaiting verification
 
