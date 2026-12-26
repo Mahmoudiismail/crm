@@ -206,3 +206,13 @@ Severity:
 4. Finalize severity and report only confirmed findings.
 5. Resolve the PR trigger-scope conflict with the user.
 6. Implement the approved PR quality gate and documentation on this branch; keep a single open PR and do not merge automatically.
+
+### R-015 — Unreadable configured Tasker email template is silently converted to an empty email body
+- **Classification:** Confirmed functional defect (not a security-risk claim).
+- **Severity:** P2.
+- **Evidence:** `apps/tasker/src/tasker/email/client.rs:461-470` calls `read_to_string` for an existing configured template, logs the I/O error, and substitutes an empty string. The normal rendering path then wraps that empty content as an HTML body and continues to `send_email_fn` (`client.rs`, approximately lines 560-650). The Outlook script assigns the supplied HTML file content to `$mail.HTMLBody` without rejecting an empty body (`apps/tasker/src/tasker/email/outlook_mail.ps1`, HTML body loading section).
+- **Trigger:** A configured template path exists but becomes unreadable (for example, access denied, transient I/O failure, or a file-system error).
+- **Impact:** Tasker can report successful email processing after sending or displaying a blank email, rather than failing before delivery or deliberately using the built-in default template.
+- **Smallest safe correction:** Propagate the template read error with the path in context, or explicitly fall back to the built-in template. Do not silently replace a read failure with an empty body.
+- **Regression test:** Use an existing but unreadable template fixture (or inject a template-reader function that returns an I/O error); assert the send callback is not invoked unless the documented fallback is used.
+
