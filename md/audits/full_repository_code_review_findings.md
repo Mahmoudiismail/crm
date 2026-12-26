@@ -116,3 +116,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Track the exact processes/targets stopped by this update. On failure, restore binaries first, then attempt to restart the original executables using their original working directories and arguments; log restart failures distinctly and return a failed result if service restoration fails.
 - **Regression test:** Use temporary executable fixtures and a controlled stop/restart harness. Force a failure on the second replacement after the first app has stopped; assert original file hashes are restored and every previously stopped app is restarted. Also test a failure during the first stage and a failure while stopping a later app.
 
+
+### R-022 — Tasker silently skips malformed source CSV files
+- **Classification:** Confirmed data-completeness defect.
+- **Severity:** P2.
+- **Evidence:** `apps/tasker/src/tasker/csv_task/reader.rs:16-37` treats both an empty header and any error returned by `rdr.headers()` as `Ok(None)`. Both schema discovery and the actual processing loops in `apps/tasker/src/tasker/csv_task/processing.rs:90-111` and the later per-file loop skip `None` and continue. A malformed source file can therefore be silently excluded while Tasker still produces a report from the remaining files.
+- **Trigger:** One of the discovered ticket CSV files has an invalid/malformed header (for example, an unterminated quoted field or invalid encoding) alongside otherwise valid input files.
+- **Impact:** The generated report can be incomplete without the task failing; downstream email/dashboard output may appear successful despite missing source records.
+- **Correction:** Keep the explicit empty-file behavior if intended, but propagate malformed-header errors with the file path. Consider making the distinction explicit: zero-byte/empty CSV may return `None`; parse/encoding errors must return `Err`.
+- **Regression test:** Supply one valid CSV and one malformed-header CSV; assert `process_files` fails and does not produce a success report. Keep a separate test proving a genuinely empty file is handled according to the intended policy.
+
