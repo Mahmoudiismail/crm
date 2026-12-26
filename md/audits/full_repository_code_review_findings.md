@@ -170,3 +170,12 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Regression test:** Abort a task running a long-lived child and grandchild while unrelated Tokio tasks continue; assert process-tree termination completes and unrelated tasks are not stalled.
 - **Status:** Optional reliability improvement.
 
+
+### R-026 — Failed YASWEB API exports can leave invocation-specific temporary output behind
+- **Classification:** Resource-cleanup improvement; not a confirmed data-integrity or security defect.
+- **Evidence:** `apps/yasweb/src/main.rs` creates a dedicated `yasweb_api_downloads_tmp_...` directory in the API branch, writes the CSV/XLSX there with `spawn_blocking`, and only removes that directory through `finalize_download` after a successful export. The `TempDownloadDirGuard` created earlier in the report task owns a different browser-download directory (`yasweb_downloads_tmp_...`), so it does not clean the API directory if report serialization or finalization returns an error.
+- **Operational effect:** Repeated failed API exports can leave partial/complete temporary files in the executable directory and consume disk space.
+- **Recommendation:** Attach a cleanup guard to the API-specific temporary directory and disarm it only after successful finalization. Keep any output that has already been successfully moved to the final destination.
+- **Regression test:** Force CSV/XLSX serialization and finalization failures; assert the API temporary directory is removed while a successful final output remains intact.
+- **Status:** Optional cleanup improvement.
+
