@@ -481,3 +481,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Load the two sources independently with Promise.allSettled or separate status/error states. Preserve successful data and disable only actions/columns that depend on the failed source.
 - **Regression test:** Mock Webex users success plus WxCC inventory failure, then the reverse; assert the successful dataset remains visible and the failed source has a clear independent error.
 
+
+### R-058 — CRM Manager hides Assignment Rules and Facebook Forms when master-menu enrichment fails
+- **Classification:** Confirmed partial-availability defect.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:723-733 loads the primary Assignment Rules/Facebook Forms endpoint and ensureMasterMenus() in a shared Promise.all. The primary rows are assigned only after both promises resolve. A master-menu failure therefore prevents successfully fetched rules/forms from being displayed.
+- **Trigger:** The rules/forms endpoint succeeds but the independent master-menu lookup request fails or times out.
+- **Impact:** Users cannot view or work with existing rules/forms because auxiliary lookup data is unavailable, even though the primary data request succeeded.
+- **Correction:** Preserve primary rows independently and surface the lookup failure separately. Disable only operations that truly require the missing lookup values.
+- **Regression test:** Mock a successful rules/forms response and a failed master-menu response; assert the records still render and the auxiliary lookup state shows an error.
+
