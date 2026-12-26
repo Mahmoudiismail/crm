@@ -505,6 +505,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn diagnostics_file_lock_is_exclusive_across_independent_file_handles() {
+        let directory = tempfile::tempdir().unwrap();
+        let first = acquire_diagnostics_file_lock(directory.path()).unwrap();
+        let lock_path = directory.path().join(".http-diagnostics.lock");
+        let second = std::fs::OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock_path)
+            .unwrap();
+
+        assert!(FileExt::try_lock_exclusive(&second).is_err());
+        drop(first);
+        FileExt::try_lock_exclusive(&second).unwrap();
+        FileExt::unlock(&second).unwrap();
+    }
+
+    #[test]
     fn http_exchange_log_redacts_credentials_and_personal_fields() {
         let mut event = serde_json::json!({
             "method": "POST",
