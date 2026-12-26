@@ -118,8 +118,8 @@ The workflow must not pretend to perform semantic AI code review. Automated stat
 - `deny.toml` currently contains advisory ignores and license/bans configuration; each exception must be reviewed for justification and expiry.
 - The current `main` head at planning time is `95a12932a2ef65e1cc3b92ec9ee075570fa3f31a`. PR #555 is separate and was open with CI in progress at the time of initial inspection; it is not silently included in this baseline.
 
-## Planning decision requiring user clarification
-- The current root `AGENTS.md` contains a repository memory stating that `test.yml` should trigger on PRs only when Rust source, `Cargo.toml`, or `Cargo.lock` changes.
-- The user's current request asks for a review before every PR is merged. These scopes differ for documentation-only and other non-code PRs.
-- Do not silently override either instruction. Keep the trigger-scope decision open until the user confirms whether the required gate must run for every PR (including docs-only) or only code/dependency PRs.
-- Only one PR is currently open (#555). Respect the repository's one-open-PR preference; do not open a second PR until #555 is closed/merged. Continue the audit branch without creating another PR.
+## Confirmed PR trigger scope
+
+The user confirmed that the required PR Quality Gate must run on every pull request targeting `main`, including documentation-only and Markdown-only changes. The implementation removes only the `pull_request.paths` filter; the main-branch `push.paths` filter remains for efficiency. Conditional language/package checks are skipped only when their detector says they are not applicable. A stable final job named **PR Quality Gate** aggregates all results.
+
+Only one PR is currently open (#555). Respect the repository's one-open-PR preference; do not open a second PR until #555 is closed/merged. Continue work on this branch without creating another PR. Do not merge automatically.
