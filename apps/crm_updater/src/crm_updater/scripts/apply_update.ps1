@@ -29,6 +29,9 @@ $ScriptProcessId = $PID
 $UpdateFailed = $false
 $ReplacementPhaseComplete = $false
 $AppliedReplacements = New-Object 'System.Collections.Generic.List[object]'
+$StartedProcesses = New-Object 'System.Collections.Generic.List[object]'
+$StoppedTargetPaths = New-Object 'System.Collections.Generic.List[string]'
+$RollbackFailed = $false
 
 try {
     Write-Log "DETACHED SCRIPT BOOTSTRAP: apply_update.ps1 started; pid=$ScriptProcessId; log_path=$LogPath"
@@ -185,7 +188,8 @@ try {
                             Write-Log "FAILURE: Process '$ProcessName' (PID: $($Proc.Id)) failed to terminate after $TimeoutSeconds seconds."
                             throw "Process termination timeout"
                         } else {
-                            Write-Log "Process '$ProcessName' (PID: $($Proc.Id)) terminated successfully."
+                            $StoppedTargetPaths.Add($ProcPath)
+                        Write-Log "Process '$ProcessName' (PID: $($Proc.Id)) terminated successfully."
                         }
                     } else {
                         Write-Log "Process '$ProcessName' (PID: $($Proc.Id)) is running at a different path ($ProcPath). Skipping termination."
@@ -267,18 +271,7 @@ try {
         }
     }
 
-    $ReplacementPhaseComplete = $true
-
-    # All replacements verified; backups are no longer needed.
-    foreach ($Applied in $AppliedReplacements) {
-        if ($Applied.HadOriginal -and (Test-Path -LiteralPath $Applied.Backup -PathType Leaf)) {
-            try {
-                Remove-Item -LiteralPath $Applied.Backup -Force -ErrorAction Stop
-            } catch {
-                Write-Log "WARNING: Updated files are verified, but backup cleanup failed for '$($Applied.Backup)': $_"
-            }
-        }
-    }
+    # Keep every original executable backup until all requested restarts succeed.
 
     if ($Config.restart_apps) {
         foreach ($App in $Config.restart_apps) {
@@ -298,6 +291,7 @@ try {
                     if (-not $StartedProcess -or $StartedProcess.Id -le 0) {
                         throw "Start-Process did not return a valid process for '$DstPath'."
                     }
+                    $StartedProcesses.Add($StartedProcess)
                     Write-Log "Started '$DstPath' successfully; process_id=$($StartedProcess.Id)."
                 } else {
                     throw "Updated executable is missing and cannot be restarted: '$DstPath'."
@@ -308,12 +302,31 @@ try {
         }
     }
 
+    # A successful restart is the commit point for the update. Until here,
+    # any failure must stop new processes and restore every original binary.
+    $ReplacementPhaseComplete = $true
+
+    # Backups are retained until all requested processes have started.
+    foreach ($Applied in $AppliedReplacements) {
+        if ($Applied.HadOriginal -and (Test-Path -LiteralPath $Applied.Backup -PathType Leaf)) {
+            try {
+                Remove-Item -LiteralPath $Applied.Backup -Force -ErrorAction Stop
+            } catch {
+                Write-Log "WARNING: Update succeeded, but backup cleanup failed for '$($Applied.Backup)': $_"
+            }
+        }
+    }
+
     if ($Config.file_replacements) {
         foreach ($Item in $Config.file_replacements) {
             $SrcPath = $Item.source_path
             if (Test-Path -LiteralPath $SrcPath) {
-                Remove-Item -LiteralPath $SrcPath -Force
-                Write-Log "Cleaned up source file '$SrcPath'."
+                try {
+                    Remove-Item -LiteralPath $SrcPath -Force -ErrorAction Stop
+                    Write-Log "Cleaned up source file '$SrcPath'."
+                } catch {
+                    Write-Log "WARNING: Update succeeded, but source cleanup failed for '$SrcPath': $_"
+                }
             }
         }
     }
@@ -322,7 +335,24 @@ try {
 } catch {
     Write-Log "FAILURE: An error occurred during the update process: $_"
 
-    # If the replacement phase did not finish, restore every previously replaced file.
+    # If any replacement or restart failed, stop newly launched binaries before
+    # restoring files. A running process can keep the new executable locked.
+    if (-not $ReplacementPhaseComplete) {
+        for ($Index = $StartedProcesses.Count - 1; $Index -ge 0; $Index--) {
+            $StartedProcess = $StartedProcesses[$Index]
+            try {
+                if (Get-Process -Id $StartedProcess.Id -ErrorAction SilentlyContinue) {
+                    Stop-Process -Id $StartedProcess.Id -Force -ErrorAction Stop
+                    Write-Log "Stopped newly started process $($StartedProcess.Id) before rollback."
+                }
+            } catch {
+                Write-Log "ROLLBACK WARNING: Could not stop newly started process $($StartedProcess.Id): $_"
+                $RollbackFailed = $true
+            }
+        }
+    }
+
+    # Restore every previously replaced file in reverse order.
     if (-not $ReplacementPhaseComplete -and $AppliedReplacements) {
         for ($Index = $AppliedReplacements.Count - 1; $Index -ge 0; $Index--) {
             $Applied = $AppliedReplacements[$Index]
@@ -342,8 +372,45 @@ try {
                 $RollbackFailed = $true
             }
         }
+        # Restore the original run state for applications that were running
+        # before the update. Apps configured with autostart=false stay stopped.
+        if ($Config -and $Config.restart_apps) {
+            foreach ($App in $Config.restart_apps) {
+                $WasRunning = $false
+                foreach ($StoppedPath in $StoppedTargetPaths) {
+                    if ([string]::Equals(
+                        $StoppedPath.Trim(),
+                        ([string]$App.destination_path).Trim(),
+                        [System.StringComparison]::OrdinalIgnoreCase
+                    )) {
+                        $WasRunning = $true
+                        break
+                    }
+                }
+                if ($WasRunning -and $App.autostart -and (Test-Path -LiteralPath $App.destination_path -PathType Leaf)) {
+                    try {
+                        $RollbackArgs = @($App.restart_args)
+                        if ($RollbackArgs -and $RollbackArgs.Count -gt 0) {
+                            $RestoredProcess = Start-Process -FilePath $App.destination_path -WorkingDirectory $App.working_directory -ArgumentList $RollbackArgs -PassThru -ErrorAction Stop
+                        } else {
+                            $RestoredProcess = Start-Process -FilePath $App.destination_path -WorkingDirectory $App.working_directory -PassThru -ErrorAction Stop
+                        }
+                        if (-not $RestoredProcess -or $RestoredProcess.Id -le 0) {
+                            throw "Start-Process did not return a valid process."
+                        }
+                        Write-Log "Rollback restarted original executable '$($App.destination_path)' with process_id=$($RestoredProcess.Id)."
+                    } catch {
+                        Write-Log "ROLLBACK FAILURE: Could not restart original executable '$($App.destination_path)': $_"
+                        $RollbackFailed = $true
+                    }
+                }
+            }
+        }
     }
 
+    if ($RollbackFailed) {
+        Write-Log "ROLLBACK FAILURE: One or more processes or files could not be fully restored."
+    }
     $UpdateFailed = $true
 } finally {
     if (Test-Path -LiteralPath $ReplacementMapPath) {
