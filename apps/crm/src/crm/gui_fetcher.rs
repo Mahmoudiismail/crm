@@ -2144,65 +2144,155 @@ async fn fetch_all_pages(
         total
     );
 
-    let remaining = futures_util::future::try_join_all((1..page_count).map(|page| {
-        let offset = page * page_size;
-        fetch_gui_page(
-            client,
-            context,
-            &url,
-            account_id,
-            application_id,
-            timezone,
-            endpoint,
-            page_size,
-            &base_query,
-            offset,
-        )
-    }))
-    .await
-    .with_context(|| format!("One or more parallel pages failed for {}", endpoint))?;
+    let mut pages = BTreeMap::new();
+    pages.insert(0usize, first);
 
-    let mut records = Vec::with_capacity(total);
-    let mut seen_ids = HashSet::new();
-    append_unique_records(&first.0, &mut records, &mut seen_ids);
-    let mut fetched = first_count;
-    for (page_index, (items, page_total)) in remaining.into_iter().enumerate() {
-        let expected_offset = (page_index + 1) * page_size;
-        if let Some(reported_total) = page_total {
-            anyhow::ensure!(
-                reported_total == total,
-                "{} reported inconsistent totals across pages: {} and {}",
+    // Page totals can change while parallel requests are in flight. Reconcile
+    // using the largest observed total, fetch newly required pages, and retry
+    // pages whose lengths no longer match that total before failing closed.
+    let mut stable_total = total;
+    let mut pagination_stable = false;
+    for reconciliation_round in 0..3 {
+        let observed_total = pages
+            .values()
+            .filter_map(|(_, page_total)| *page_total)
+            .max()
+            .unwrap_or(stable_total);
+        stable_total = stable_total.max(observed_total);
+        let required_pages = stable_total.div_ceil(page_size);
+        anyhow::ensure!(
+            required_pages <= MAX_PAGES,
+            "{} requires {} pages after total reconciliation, exceeding the safety limit of {}",
+            endpoint,
+            required_pages,
+            MAX_PAGES
+        );
+
+        let missing_pages = (1..required_pages)
+            .filter(|page| !pages.contains_key(page))
+            .collect::<Vec<_>>();
+        if !missing_pages.is_empty() {
+            let fetched_pages = futures_util::future::try_join_all(missing_pages.iter().map(|page| {
+                let offset = page * page_size;
+                fetch_gui_page(
+                    client,
+                    context,
+                    &url,
+                    account_id,
+                    application_id,
+                    timezone,
+                    endpoint,
+                    page_size,
+                    &base_query,
+                    offset,
+                )
+            }))
+            .await
+            .with_context(|| format!("One or more parallel pages failed for {}", endpoint))?;
+            for (page, result) in missing_pages.into_iter().zip(fetched_pages) {
+                pages.insert(page, result);
+            }
+        }
+
+        let latest_total = pages
+            .values()
+            .filter_map(|(_, page_total)| *page_total)
+            .max()
+            .unwrap_or(stable_total);
+        if latest_total > stable_total {
+            stable_total = latest_total;
+            continue;
+        }
+
+        let invalid_pages = (0..required_pages)
+            .filter(|page| {
+                let expected = stable_total
+                    .saturating_sub(page.saturating_mul(page_size))
+                    .min(page_size);
+                pages
+                    .get(page)
+                    .is_none_or(|(items, _)| items.len() != expected)
+            })
+            .collect::<Vec<_>>();
+
+        if invalid_pages.is_empty() {
+            pagination_stable = true;
+            break;
+        }
+        if reconciliation_round == 2 {
+            let details = invalid_pages
+                .iter()
+                .map(|page| {
+                    let actual = pages.get(page).map_or(0, |(items, _)| items.len());
+                    let expected = stable_total
+                        .saturating_sub(page.saturating_mul(page_size))
+                        .min(page_size);
+                    format!("page {page}: {actual}/{expected}")
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            anyhow::bail!(
+                "{} pagination remained inconsistent after retries (total={}): {}",
                 endpoint,
-                total,
-                reported_total
+                stable_total,
+                details
             );
         }
-        let expected_count = total.saturating_sub(expected_offset).min(page_size);
-        anyhow::ensure!(
-            items.len() == expected_count,
-            "{} page at offset {} returned {} records; expected {} from reported total {}",
-            endpoint,
-            expected_offset,
-            items.len(),
-            expected_count,
-            total
-        );
+
+        let refreshed = futures_util::future::try_join_all(invalid_pages.iter().map(|page| {
+            let offset = page * page_size;
+            fetch_gui_page(
+                client,
+                context,
+                &url,
+                account_id,
+                application_id,
+                timezone,
+                endpoint,
+                page_size,
+                &base_query,
+                offset,
+            )
+        }))
+        .await
+        .with_context(|| format!("Failed to reconcile changing totals for {}", endpoint))?;
+        for (page, result) in invalid_pages.into_iter().zip(refreshed) {
+            pages.insert(page, result);
+        }
+    }
+
+    anyhow::ensure!(
+        pagination_stable,
+        "{} pagination did not reach a stable total after reconciliation",
+        endpoint
+    );
+
+    let required_pages = stable_total.div_ceil(page_size);
+    let mut records = Vec::with_capacity(stable_total);
+    let mut seen_ids = HashSet::new();
+    let mut fetched = 0usize;
+    for page in 0..required_pages {
+        let (items, _) = pages
+            .get(&page)
+            .with_context(|| format!("{} pagination is missing page {}", endpoint, page))?;
         fetched = fetched.saturating_add(items.len());
-        append_unique_records(&items, &mut records, &mut seen_ids);
+        append_unique_records(items, &mut records, &mut seen_ids);
     }
     anyhow::ensure!(
-        fetched == total,
-        "{} pagination fetched {} records but API reported {}",
+        fetched == stable_total && records.len() == stable_total,
+        "{} pagination fetched {} raw records and {} unique records but the reconciled total is {}",
         endpoint,
         fetched,
-        total
+        records.len(),
+        stable_total
     );
     info!(
-        "GUI API parallel pagination completed {} pages={} fetched={} unique_records={}",
+        "GUI API parallel pagination completed {} pages={} fetched={} unique_records={} reconciled_total={}",
         endpoint,
-        page_count,
+        required_pages,
         fetched,
-        records.len()
+        records.len(),
+        stable_total
     );
     Ok(records)
 }
