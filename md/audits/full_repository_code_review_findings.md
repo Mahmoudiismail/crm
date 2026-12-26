@@ -676,3 +676,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Parse both boundaries using one explicit timezone policy. For browser-local filters, construct both local midnight and local end-of-day dates from numeric components; alternatively compare normalized date strings in the intended timezone.
 - **Regression test:** In a non-UTC test timezone, include records just after local midnight and just before local end-of-day; assert both boundaries include the intended local calendar date.
 
+
+### R-075 — CRM bulk user update hides successful user changes when the agent-profile step fails
+- **Classification:** Confirmed partial-success reporting defect.
+- **Severity:** P2.
+- **Evidence:** apps/crm/src/main.rs:447-492 executes `update_crm_user()` and `update_crm_agent_profile()` as independent sequential operations, but increments `updated` only when the combined `errors` vector is empty. If the CRM user update succeeds and the agent-profile update fails, the result reports the whole user as failed and does not expose that the CRM user fields were already committed.
+- **Trigger:** A bulk item contains both user_update and agent_profile_update; the first API call succeeds and the second fails.
+- **Impact:** The bulk result under-reports committed changes and does not tell the operator which part succeeded, making retries and reconciliation ambiguous.
+- **Correction:** Return per-step outcomes (user_updated, agent_profile_updated) and aggregate counts separately. Preserve successful step results when a later step fails, and make retry behavior idempotent.
+- **Regression test:** Mock user update success and agent-profile update failure; assert the result reports user_updated=true, agent_profile_updated=false, and aggregate counts reflect the partial success.
+
