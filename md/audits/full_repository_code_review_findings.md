@@ -136,3 +136,14 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Add one shared CSV-safe text-cell encoder that neutralizes formula-leading values (including leading whitespace/control characters before formula markers) while preserving the original business value as much as possible. Apply it to all user-controlled text fields in CSV exports; do not alter numeric cells or identifiers that are intentionally numeric.
 - **Regression tests:** Export cells beginning with `=`, `+`, `-`, `@`, tab, carriage return, and leading spaces before formula markers; verify the resulting CSV opens as literal text in Excel-compatible parsers and retains ordinary values unchanged.
 
+
+### CI-008 — JavaScript and PowerShell app-source changes skip the affected Rust package build/test matrix
+- **Classification:** Confirmed CI coverage defect.
+- **Severity:** P2.
+- **Evidence:** `.github/scripts/detect_affected_packages.py:18-20` skips every `.js` and `.ps1` path before mapping it to its owning app. Its test `.github/scripts/test_detect_affected_packages.py` explicitly asserts that Runner JavaScript, Tasker PowerShell, and shared JavaScript changes select no Rust packages. In `.github/workflows/test.yml:167-233`, Clippy and the Rust test/release-build matrix both run only when the detected package list is non-empty. JavaScript/PowerShell validation jobs run, but they do not rebuild the application that embeds these scripts.
+- **Why this affects shipped binaries:** The repository's managed-script rule requires application-owned JavaScript and PowerShell assets to be embedded at build time with `include_str!` and installed through `ScriptManager`. Yasweb also loads managed browser scripts from embedded source. A script change therefore changes the application binary's embedded assets, not just the standalone script syntax.
+- **Trigger:** A PR changes only an application-owned `.js` or `.ps1` asset (for example, Runner forms JavaScript or Tasker/Yasweb PowerShell).
+- **Impact:** The PR Quality Gate can pass without running Clippy, tests, or a release build for the application binary whose embedded script changed.
+- **Correction:** Do not skip `.js`/`.ps1` files in affected-package selection. Map `apps/{package}/...` to that package; treat shared/root script assets as shared changes. Keep the dedicated JavaScript and PowerShell syntax checks as additional validations.
+- **Regression tests:** Change the detector tests so Runner JS selects Runner, Tasker PS selects Tasker, Yasweb browser JS selects Yasweb, and shared root JS/PS selects all packages. Add a workflow test confirming the Rust matrix runs for each app-owned script-only PR.
+
