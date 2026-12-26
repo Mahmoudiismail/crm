@@ -502,3 +502,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Require a non-empty body and validate the downloaded file as CSV before the final rename. Where Content-Type is unreliable, use a bounded content sniff plus the CSV parser and report-specific required headers. Keep the temp file uncommitted until validation succeeds.
 - **Regression test:** Mock 200 empty, 200 text/html, 200 JSON, and valid CSV responses; only the valid CSV should be renamed into the download directory and reported as successful.
 
+
+### CI-010 — Auto-format commit cannot push changes to a fork-originated PR branch
+- **Classification:** Confirmed CI correctness limitation for fork PRs that require formatting changes.
+- **Severity:** P2.
+- **Evidence:** .github/workflows/test.yml format job checks out the PR head repository/ref, runs cargo fmt, and attempts to push formatting changes back to that head branch. GitHub restricts the base repository GITHUB_TOKEN to read-only for fork-originated pull_request workflows, so the push step cannot update the fork branch even though the job requests contents: write.
+- **Trigger:** A fork PR contains Rust formatting differences and the formatter attempts to push the modified files.
+- **Impact:** The format job fails on the push step, which can block downstream jobs and the PR Quality Gate even though the formatting itself succeeded.
+- **Correction:** Either make formatting validation check-only for all PRs and provide a separate maintainer-approved formatting action, or handle fork PRs with a non-mutating check and report the required formatting changes. Preserve the current auto-format behavior for same-repository PRs only if that is the intended policy.
+- **Regression test:** Open a fork PR with a deliberately unformatted Rust file; assert the workflow reports a clear formatting failure/check without failing on an impossible push attempt.
+
