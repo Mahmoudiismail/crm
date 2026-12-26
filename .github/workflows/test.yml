@@ -8,6 +8,18 @@ concurrency:
 on:
   pull_request:
     branches: [main]
+    paths:
+      - '**/*.rs'
+      - '**/*.js'
+      - '**/*.ps1'
+      - '**/*.json'
+      - '**/*.jsonc'
+      - '**/*.toml'
+      - 'Cargo.lock'
+      - '**/Cargo.lock'
+      - '.github/scripts/**'
+      - '.dockerignore'
+      - 'tasker_config.json.example'
   push:
     branches: [main]
     paths:
@@ -16,18 +28,12 @@ on:
       - '**/*.ps1'
       - '**/*.json'
       - '**/*.jsonc'
-      - 'Cargo.toml'
-      - '**/Cargo.toml'
+      - '**/*.toml'
       - 'Cargo.lock'
       - '**/Cargo.lock'
-      - '.github/workflows/test.yml'
-      - '.github/workflows/auto-format.yml'
-      - '.github/workflows/release.yml'
-      - '.github/workflows/dependabot-automerge.yml'
-      - '.github/dependabot.yml'
       - '.github/scripts/**'
-      - '.gitignore'
-      - 'deny.toml'
+      - '.dockerignore'
+      - 'tasker_config.json.example'
   workflow_dispatch:
 
 permissions:
