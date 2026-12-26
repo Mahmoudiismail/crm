@@ -2206,12 +2206,14 @@ async fn fetch_all_pages(
 
         let invalid_pages = (0..required_pages)
             .filter(|page| {
-                let expected = stable_total
-                    .saturating_sub(page.saturating_mul(page_size))
-                    .min(page_size);
-                pages
-                    .get(page)
-                    .is_none_or(|(items, _)| items.len() != expected)
+                pages.get(page).is_none_or(|(items, _)| {
+                    !page_matches_reconciled_total(
+                        stable_total,
+                        page_size,
+                        *page,
+                        items.len(),
+                    )
+                })
             })
             .collect::<Vec<_>>();
 
@@ -2224,9 +2226,7 @@ async fn fetch_all_pages(
                 .iter()
                 .map(|page| {
                     let actual = pages.get(page).map_or(0, |(items, _)| items.len());
-                    let expected = stable_total
-                        .saturating_sub(page.saturating_mul(page_size))
-                        .min(page_size);
+                    let expected = expected_page_record_count(stable_total, page_size, *page);
                     format!("page {page}: {actual}/{expected}")
                 })
                 .collect::<Vec<_>>()
@@ -2653,6 +2653,43 @@ async fn has_recent_gui_download(download_dir: &Path, prefix: &str, window_secon
         }
     }
     false
+}
+
+fn expected_page_record_count(total: usize, page_size: usize, page_index: usize) -> usize {
+    total
+        .saturating_sub(page_index.saturating_mul(page_size))
+        .min(page_size)
+}
+
+fn page_matches_reconciled_total(
+    total: usize,
+    page_size: usize,
+    page_index: usize,
+    actual_count: usize,
+) -> bool {
+    page_size > 0
+        && page_index < total.div_ceil(page_size)
+        && actual_count == expected_page_record_count(total, page_size, page_index)
+}
+
+#[cfg(test)]
+mod pagination_reconciliation_tests {
+    use super::{expected_page_record_count, page_matches_reconciled_total};
+
+    #[test]
+    fn recalculates_the_final_page_when_crm_total_changes_during_fetch() {
+        assert_eq!(expected_page_record_count(1433, 1000, 1), 433);
+        assert_eq!(expected_page_record_count(1434, 1000, 1), 434);
+        assert!(page_matches_reconciled_total(1434, 1000, 1, 434));
+        assert!(!page_matches_reconciled_total(1434, 1000, 1, 433));
+        assert!(!page_matches_reconciled_total(1434, 1000, 2, 0));
+    }
+
+    #[test]
+    fn page_validation_rejects_invalid_page_sizes_and_out_of_range_pages() {
+        assert!(!page_matches_reconciled_total(10, 0, 0, 10));
+        assert!(!page_matches_reconciled_total(10, 5, 2, 0));
+    }
 }
 
 fn append_unique_records(
