@@ -1788,7 +1788,11 @@ pub async fn collect_webex_org_users(config_path: &Path, mut config: WxccConfig)
             let short_page = users.len() < PAGE_SIZE;
             pages.insert(page, users);
             if let Some(total) = reported_total {
-                page_count = Some(total.div_ceil(PAGE_SIZE));
+                page_count = Some(
+                    page_count
+                        .unwrap_or(1)
+                        .max(total.div_ceil(PAGE_SIZE).max(1)),
+                );
             }
             if page_count.is_some_and(|expected| page + 1 >= expected)
                 || (page_count.is_none() && short_page)
