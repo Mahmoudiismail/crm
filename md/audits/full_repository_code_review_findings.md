@@ -371,3 +371,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Return structured discovery results that distinguish unrelated files from matching-but-invalid reports. Fail the run or explicitly mark the result partial when a matching report cannot be parsed or enumerated; do not silently report a partial set as complete.
 - **Regression test:** Place one valid and one matching-prefix workbook with an invalid date suffix in the download directory; assert the task reports a failure/partial status rather than silently sending the valid subset. Add a WalkDir error fixture where practical.
 
+
+### R-047 — Runner allows deleting a Registered App that is still referenced by task steps
+- **Classification:** Confirmed configuration-integrity defect.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/engine/dispatcher/app_commands.rs:28-34 removes the registered app from cfg.registered_apps with retain() and returns success without checking cfg.tasks. Task steps and post-run steps can still contain ActionSpec::ExternalApp entries referencing that app_id; application execution later resolves the ID through the registered-app catalog and fails when it is missing.
+- **Trigger:** Delete a Registered App that is used by one or more task steps or post-run steps.
+- **Impact:** Existing tasks remain enabled but become unexecutable at the affected step, producing runtime failures after the app has been removed.
+- **Correction:** Before deletion, collect all task IDs/names and step locations that reference the app. Reject deletion with that list, or require an explicit confirmed cascade that removes/rewrites those actions and validates the resulting tasks.
+- **Regression test:** Create a registered app referenced by a normal step and a post-run step; assert deletion is rejected with both references or that an explicit cascade removes them and leaves all tasks valid.
+
