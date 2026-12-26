@@ -227,3 +227,14 @@ The following workflow changes have been committed on `audit/full-code-review-pr
 
 These changes are implemented but have **not yet been exercised by a GitHub Actions run**. They are not yet configured as a required merge status check. The branch-protection/ruleset setting remains an administrator action.
 
+
+### R-016 — Malformed Facebook Forms PATCH bodies can trigger unintended CRM mutations
+- **Classification:** Confirmed functional defect.
+- **Severity:** P2.
+- **Evidence:** `apps/runner/src/runner/gui/routes.rs` parses PATCH bodies with `serde_json::from_str(...).unwrap_or_default()`. For `/api/crm/facebook/forms/{id}/toggle-enabled`, a malformed or empty body becomes JSON null; missing/invalid `is_enabled` is then converted to `false` with `unwrap_or(false)`. The route forwards that value to `crm-facebook-form-toggle`. `apps/crm/src/main.rs` requires a boolean and calls `toggle_crm_facebook_form`; `apps/crm/src/crm/gui_fetcher.rs:1607-1628` sends the resulting `is_enabled` value to the CRM PATCH endpoint. Therefore malformed input can actively disable a form.
+- **Related path:** For `/api/crm/facebook/forms/{id}/branch`, a malformed body becomes null, then missing `branch_id` becomes JSON null. `apps/crm/src/crm/gui_fetcher.rs:1630-1654` sends that null as the branch update, which can clear the existing branch assignment.
+- **Trigger:** A client sends an empty, malformed, or structurally invalid JSON body to either PATCH endpoint.
+- **Impact:** A request that should be rejected can instead disable a Facebook form or clear its branch assignment.
+- **Smallest safe correction:** Reject invalid JSON with HTTP 400. For toggle, require an explicit boolean `is_enabled`. For branch assignment, distinguish an explicitly supplied `null` (if clearing is supported) from a missing property, and validate the type before dispatch.
+- **Regression tests:** Invalid JSON and missing/wrong-type `is_enabled` must return 400 and never invoke the backend operation; missing `branch_id` must be rejected, while explicit `null` may clear only if that is the documented API contract.
+
