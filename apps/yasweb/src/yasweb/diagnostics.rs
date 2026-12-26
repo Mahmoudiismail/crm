@@ -257,7 +257,7 @@ pub fn redact_url(url: &reqwest::Url) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_body, redact_headers, redact_json, redact_url};
+    use super::{format_body, redact_headers, redact_json, redact_url, REDACTED};
     use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, COOKIE};
     use serde_json::{json, Value};
 
