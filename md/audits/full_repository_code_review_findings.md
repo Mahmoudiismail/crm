@@ -281,7 +281,7 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Regression tests:** Create a limiter with six permits, change the config to two and verify new admissions are capped at two after active permits drain. Test the reverse transition and the zero/unlimited transition.
 
 
-### R-036 — Tasker OPD history merge silently drops existing rows with unrecognized dates or a missing/misordered KSA Time column
+### R-036 — Tasker OPD history merge silently drops existing rows with unrecognized dates or a missing/renamed KSA Time header
 - **Classification:** Confirmed historical-data preservation defect.
 - **Severity:** P1 when the generated CUS file is the continuing history source; otherwise P2.
 - **Evidence:** `apps/tasker/src/tasker/opd_task/csv_history.rs:29-78` accepts any existing header without requiring `KSA Time` and stores rows even when their date cannot be parsed. `apps/tasker/src/tasker/opd_task/merging.rs:46-70` uses column index 0 as a fallback when `KSA Time` is missing, then silently skips every row for which `parse_ksa_date()` returns `None`. The merge continues and `opd_task::run()` exports the reduced dataset when new data exists.
