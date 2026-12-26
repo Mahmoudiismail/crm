@@ -319,3 +319,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Remove the PNG only after a successful send. On failure, preserve the file and include its path in the returned error/log so the user can retry.
 - **Regression test:** Inject a failing email sender and assert the PNG remains; inject a successful sender and assert cleanup occurs.
 
+
+### R-040 — OPD Analysis deletes the generated image even when Outlook sending fails
+- **Classification:** Confirmed retry/recovery defect.
+- **Severity:** P2.
+- **Evidence:** apps/tasker/src/tasker/opd_task/opd_analysis_email.ps1:192-218 creates the JPG, invokes Send-OutlookMail, and in an unconditional finally block removes $imagePath whenever it exists. If the shared Outlook helper throws or Outlook rejects the send, the image is still deleted.
+- **Trigger:** OPD workbook processing and image generation succeed, but Outlook delivery fails.
+- **Impact:** The generated attachment needed for manual retry or diagnosis is removed even though the email was not sent.
+- **Correction:** Preserve the image on failure and remove it only after Send-OutlookMail returns successfully; include the preserved path in the failure diagnostic.
+- **Regression test:** Simulate a failed Outlook helper and assert the JPG remains; simulate successful send and assert cleanup occurs.
+
