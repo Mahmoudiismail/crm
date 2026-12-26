@@ -496,14 +496,15 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Regression test:** Mock a successful rules/forms response and a failed master-menu response; assert the records still render and the auxiliary lookup state shows an error.
 
 
-### R-059 — CRM signed-URL downloader marks empty or non-CSV HTTP 200 responses as successful downloads
-- **Classification:** Confirmed download validation gap.
+
+### R-059 — CRM CSV ingestion paths can report success without validating the downloaded CSV content
+- **Classification:** Confirmed download/data-validation gap.
 - **Severity:** P2.
-- **Evidence:** apps/crm/src/crm/downloader.rs:45-133 checks only HTTP success, streams all response bytes to a temporary file, renames it to the final .csv path, logs outcome success, and returns Ok(filename). It does not reject zero-byte files or verify that the response is CSV. By contrast, the Base64 payload path in the same module performs strict CSV parsing before saving.
-- **Trigger:** The signed URL returns HTTP 200 with an empty body, HTML error page, JSON error payload, or another non-CSV representation.
-- **Impact:** The CRM download stage reports success and leaves a misleading .csv file; downstream Tasker processing fails later or consumes invalid content.
-- **Correction:** Require a non-empty body and validate the downloaded file as CSV before the final rename. Where Content-Type is unreliable, use a bounded content sniff plus the CSV parser and report-specific required headers. Keep the temp file uncommitted until validation succeeds.
-- **Regression test:** Mock 200 empty, 200 text/html, 200 JSON, and valid CSV responses; only the valid CSV should be renamed into the download directory and reported as successful.
+- **Evidence:** In apps/crm/src/crm/downloader.rs:45-133, the signed-URL path checks only HTTP success, streams all response bytes to a temporary file, renames it to the final .csv path, logs outcome success, and returns Ok(filename). It does not reject zero-byte files or verify CSV structure. The Base64 path in the same module also does not enforce CSV validity: it attempts to read headers with `if let Ok(headers)`, iterates records with `if let Ok(record)`, ignores parse errors, and saves the decoded bytes regardless. Neither path requires report-specific headers or validates all records before declaring success.
+- **Trigger:** The signed URL returns HTTP 200 with an empty body, HTML/JSON error page, or malformed CSV; or the Base64 payload decodes successfully but contains malformed CSV/header/record data.
+- **Impact:** CRM reports a successful download and leaves a misleading .csv file. Tasker may fail later or consume incomplete/invalid content, separating the actual source failure from the report-processing failure.
+- **Correction:** Validate both paths before publishing the final file. Require non-empty content, parse all records strictly, validate the expected report headers, and write to a temporary file followed by atomic rename only after validation succeeds. Do not ignore header/record parse errors.
+- **Regression test:** Mock 200 empty, 200 text/html, 200 JSON, malformed CSV, wrong headers, and valid CSV responses/payloads; only structurally valid CSV should be published and reported as successful.
 
 
 ### CI-010 — Auto-format commit cannot push changes to a fork-originated PR branch
