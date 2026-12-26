@@ -40,7 +40,7 @@ The report distinguishes confirmed defects from optional reliability improvement
 - **Severity:** P2.
 - **Evidence:** `apps/runner/src/runner/gui/routes.rs` parses PATCH bodies using `serde_json::from_str(...).unwrap_or_default()`. For `/api/crm/facebook/forms/{id}/toggle-enabled`, malformed/empty JSON becomes null and a missing or invalid `is_enabled` value is converted to `false`. The route dispatches `crm-facebook-form-toggle`; `apps/crm/src/main.rs` validates the boolean and calls `toggle_crm_facebook_form`; `apps/crm/src/crm/gui_fetcher.rs:1607-1628` sends that value to the CRM PATCH endpoint.
 - **Related path:** For `/api/crm/facebook/forms/{id}/branch`, malformed JSON becomes null and the missing `branch_id` is passed as JSON null. `gui_fetcher.rs:1630-1654` sends that branch update, potentially clearing the assignment.
-- **Trigger:** A client sends an empty, malformed, or structurally invalid JSON body, or omits Content-Length on a POST and the parser treats it as a zero-length body.
+- **Trigger:** A client sends an empty, malformed, or structurally invalid JSON body, or omits Content-Length on the PATCH request and the parser treats it as a zero-length body.
 - **Impact:** A request that should be rejected can instead disable a form or clear its branch assignment.
 - **Correction:** Return HTTP 400 for malformed JSON. Require an explicit boolean for `is_enabled`. For branch updates, distinguish an explicitly supplied null (if clearing is supported) from a missing property.
 - **Regression tests:** Invalid JSON and missing/wrong-type `is_enabled` must return 400 and never call the backend. Missing `branch_id` must be rejected; explicit null may clear only if that is the documented contract.
