@@ -637,7 +637,7 @@ The gate is deterministic CI validation; it does not replace human semantic code
 ### R-071 — CRM Manager's merged Webex/WxCC user list drops WxCC agents without a matching Webex email
 - **Classification:** Confirmed user-inventory completeness defect.
 - **Severity:** P2.
-- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:224-255 builds webexUsersWithAgentData by iterating only this.webexUsers and looking up a WxCC agent by normalized email. When no matching email is found, it returns the Webex identity unchanged; it never appends unmatched WxCC agents from this.wxccUsers collection.
+- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:224-255 builds webexUsersWithAgentData by iterating only this.webexUsers and looking up a WxCC agent by normalized email. For each Webex identity it considers only the primary email or first email entry, not every address in identity.emails. When no matching email is found, it returns the Webex identity unchanged; it never appends unmatched WxCC agents from this.wxccUsers collection.
 - **Trigger:** A WxCC user has no email, a different email from the Webex identity, or no corresponding Webex organization identity.
 - **Impact:** The WxCC user is absent from the Users & Agents table and cannot be inspected, edited, suspended, or otherwise managed through the CRM Manager UI.
 - **Correction:** Build a full outer join: preserve all Webex identities, merge matching WxCC agents using stable identifiers where possible, and append unmatched WxCC users as WxCC-only rows. Keep the source identity and WxCC ID distinct.
