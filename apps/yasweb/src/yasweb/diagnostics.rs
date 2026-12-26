@@ -33,6 +33,20 @@ fn is_sensitive_key(key: &str) -> bool {
         "sid",
         "privatekey",
         "headerstext",
+        "mrn",
+        "mrno",
+        "medicalrecordno",
+        "medicalrecordnumber",
+        "medicalrecordid",
+        "dob",
+        "dateofbirth",
+        "birthdate",
+        "birthyear",
+        "yearofbirth",
+        "patientdob",
+        "patientbirthdate",
+        "patientid",
+        "uhid",
     ]
     .iter()
     .any(|needle| normalized.contains(needle))
@@ -60,6 +74,13 @@ fn redact_text(text: &str) -> String {
         "apikey",
         "api_key",
         "secret",
+        "mrno",
+        "mrn",
+        "medicalrecordnumber",
+        "medical_record_number",
+        "dateofbirth",
+        "date_of_birth",
+        "dob",
     ];
     if credential_markers
         .iter()
@@ -213,6 +234,29 @@ mod tests {
         assert!(!actual.to_string().contains("plain-secret"));
         assert!(actual["postData"].as_str().unwrap().contains("employee-1"));
         assert_eq!(actual["headersText"], "[REDACTED]");
+    }
+
+    #[test]
+    fn redacts_patient_identifiers_and_birth_details_recursively() {
+        let input = json!({
+            "MRNO": "MR-123",
+            "medical_record_number": "MR-456",
+            "patient": {
+                "DOB": "1985-04-03",
+                "birth_year": 1985,
+                "items": [{"MRN": "MR-789", "status": "open"}]
+            },
+            "safeCount": 2
+        });
+        let actual = redact_json(&input);
+        assert_eq!(actual["MRNO"], "[REDACTED]");
+        assert_eq!(actual["medical_record_number"], "[REDACTED]");
+        assert_eq!(actual["patient"]["DOB"], "[REDACTED]");
+        assert_eq!(actual["patient"]["birth_year"], "[REDACTED]");
+        assert_eq!(actual["patient"]["items"][0]["MRN"], "[REDACTED]");
+        assert_eq!(actual["patient"]["items"][0]["status"], "open");
+        assert_eq!(actual["safeCount"], 2);
+        assert!(format_body(b"MRNO: MR-123 DOB: 1985-04-03", false).contains("TEXT REDACTED"));
     }
 
     #[test]
