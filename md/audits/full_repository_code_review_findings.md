@@ -381,3 +381,12 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Before deletion, collect all task IDs/names and step locations that reference the app. Reject deletion with that list, or require an explicit confirmed cascade that removes/rewrites those actions and validates the resulting tasks.
 - **Regression test:** Create a registered app referenced by a normal step and a post-run step; assert deletion is rejected with both references or that an explicit cascade removes them and leaves all tasks valid.
 
+
+### R-048 — Runner Registered App IDs can collide when concurrent create requests finish in the same millisecond
+- **Classification:** Confirmed identifier uniqueness gap; low-probability functional defect.
+- **Severity:** P3.
+- **Evidence:** apps/runner/src/runner/gui/handlers.rs:941-946 generates a RegisteredApp ID from SystemTime::now().duration_since(UNIX_EPOCH).as_millis(). apps/runner/src/runner/engine/dispatcher/app_commands.rs:11-14 blindly pushes the app into registered_apps without checking for an existing ID. Two concurrent create requests that reach ID generation in the same millisecond can therefore create duplicate IDs.
+- **Impact:** App lookup/update/delete resolves by ID and may target the first matching entry, making the duplicate entry ambiguous or inaccessible.
+- **Correction:** Generate IDs with UUID/ULID or another collision-resistant identifier and enforce uniqueness in create_registered_app under the config mutation lock.
+- **Regression test:** Submit two concurrent create operations with a deterministic identical ID generator; assert the second is rejected or receives a distinct ID.
+
