@@ -71,8 +71,8 @@ The report distinguishes confirmed defects from optional reliability improvement
 
 ### R-018 — CRM Manager and WxCC OAuth clients have no explicit request deadline
 - **Classification:** Reliability improvement, not a security-risk claim or confirmed functional defect.
-- **Evidence:** CRM Manager constructs clients in `apps/crm/src/main.rs` without setting `timeout` or `connect_timeout`. WxCC OAuth code exchange and refresh use `reqwest::Client::new()` in `apps/wxcc_handler/src/wxcc/auth.rs`. The main WxCC data client already has a 60-second timeout in `apps/wxcc_handler/src/wxcc/data.rs` and is not included in this observation. Reqwest 0.13.4 documents the default total request timeout as no timeout.
-- **Recommendation:** Define service-appropriate connect and total request deadlines for CRM Manager and WxCC OAuth. Preserve the existing 60-second WxCC data-client timeout. Verify timeout behavior with a local server that never completes a response.
+- **Evidence:** CRM Manager constructs clients in `apps/crm/src/main.rs` without setting `timeout` or `connect_timeout`; the Cognito SRP initiate/challenge/refresh flows also construct `reqwest::Client::new()` in `apps/crm/src/crm/auth.rs` (approximately lines 898-1125). WxCC OAuth code exchange and refresh use `reqwest::Client::new()` in `apps/wxcc_handler/src/wxcc/auth.rs`. The main WxCC data client already has a 60-second timeout in `apps/wxcc_handler/src/wxcc/data.rs` and is not included in this observation. Reqwest 0.13.4 documents the default total request timeout as no timeout.
+- **Recommendation:** Define service-appropriate connect and total request deadlines for CRM Manager, Cognito SRP/challenge/refresh, and WxCC OAuth. Preserve the existing 60-second WxCC data-client timeout. Verify timeout behavior with a local server that never completes a response.
 - **Status:** Optional improvement until an agreed timeout policy exists.
 
 ## PR Quality Gate
