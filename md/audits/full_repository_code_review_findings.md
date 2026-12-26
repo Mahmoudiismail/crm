@@ -133,7 +133,7 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Regression test:** Use temporary executable fixtures and a controlled stop/restart harness. Force a failure on the second replacement after the first app has stopped; assert original file hashes are restored and every previously stopped app is restarted. Also test a failure during the first stage and a failure while stopping a later app.
 
 
-### R-022 — Tasker silently skips malformed source CSV files
+### R-022 — Tasker skips malformed source CSV files and can still report a successful partial result
 - **Classification:** Confirmed data-completeness defect.
 - **Severity:** P2.
 - **Evidence:** `apps/tasker/src/tasker/csv_task/reader.rs:16-37` treats both an empty header and any error returned by `rdr.headers()` as `Ok(None)`. Both schema discovery and the actual processing loops in `apps/tasker/src/tasker/csv_task/processing.rs:90-111` and the later per-file loop skip `None` and continue. A malformed source file can therefore be silently excluded while Tasker still produces a report from the remaining files.
