@@ -179,3 +179,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Regression test:** Force CSV/XLSX serialization and finalization failures; assert the API temporary directory is removed while a successful final output remains intact.
 - **Status:** Optional cleanup improvement.
 
+
+### R-027 — CRM Manager creates a Webex identity before validating requested license and WxCC provisioning inputs
+- **Classification:** Confirmed multi-step workflow correctness defect.
+- **Severity:** P2.
+- **Evidence:** `apps/runner/src/runner/assets/js/crm-manager.js`, `createWebexUser()` (approximately lines 1950-2040), calls `/api/webex/users/create` before checking whether `license_ids` is empty and before validating the required WxCC Site, Skill Profile, Desktop/Agent Profile, and Multimedia Profile. The form in `apps/runner/src/runner/gui/templates.rs:1806-1858` does not mark those conditional fields as required and allows submission with no selected license.
+- **Trigger:** The user checks “Assign selected Webex licenses” or “Provision as a WxCC Agent” but leaves the license selection empty; or enables WxCC provisioning but leaves one or more required profiles/site unset.
+- **Impact:** The operation creates the Webex identity first, then reports an error. In the provisioning case it can also assign licenses before discovering that required WxCC configuration is missing. The UI therefore leaves a partially completed remote workflow after rejecting the user's requested operation.
+- **Correction:** Validate every conditionally required field before the first network mutation. If provisioning requires a Contact Center license, validate that a suitable license is selected before creating the identity. Keep post-mutation errors for genuine remote failures and display completed steps distinctly.
+- **Regression tests:** Stub the API and submit each invalid combination; assert that no create, license, or provisioning request is sent. Test the valid create-only, create-plus-license, and create-plus-WxCC paths separately.
+
