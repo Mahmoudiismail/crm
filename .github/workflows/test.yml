@@ -330,13 +330,13 @@ jobs:
       - name: Verify required and conditional job results
         shell: bash
         env:
-          DETECT_RESULT: ${{ needs.detect-packages.result }}
+          DETECT_RESULT: ${{ needs['detect-packages'].result }}
           FORMAT_RESULT: ${{ needs.format.result }}
           CLIPPY_RESULT: ${{ needs.clippy.result }}
           TEST_RESULT: ${{ needs.test.result }}
-          JAVASCRIPT_RESULT: ${{ needs.javascript-validation.result }}
-          POWERSHELL_RESULT: ${{ needs.powershell-validation.result }}
-          DEPENDENCY_RESULT: ${{ needs.dependency-audit.result }}
+          JAVASCRIPT_RESULT: ${{ needs['javascript-validation'].result }}
+          POWERSHELL_RESULT: ${{ needs['powershell-validation'].result }}
+          DEPENDENCY_RESULT: ${{ needs['dependency-audit'].result }}
         run: |
           set -euo pipefail
           failed=0
