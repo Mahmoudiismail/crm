@@ -106,3 +106,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - PR #555 is currently open. Respect the one-open-PR preference: do not open a second PR until #555 is closed or merged.
 - Do not merge automatically.
 - Do not claim tests, CI, or branch protection passed until their results are observed.
+
+### R-021 — A failed updater replacement leaves previously stopped applications stopped
+- **Classification:** Confirmed update-recovery functional defect.
+- **Severity:** P1 when the updater is responsible for automatically restoring service; otherwise P2.
+- **Evidence:** `apps/crm_updater/src/crm_updater/scripts/apply_update.ps1:126-197` stops each matching application before the replacement loop. If stopping a later application, staging a source file, verifying a hash, or replacing a file fails, control enters the catch block (approximately lines 314-341). That block restores replaced files when necessary but never restarts the applications that were stopped earlier. The restart loop exists only on the success path (approximately lines 282-310).
+- **Trigger:** Any failure after at least one target application has been stopped but before the script reaches the successful restart phase.
+- **Impact:** An update that correctly rolls back binaries can still leave Runner/CRM or other configured applications offline until a manual restart.
+- **Correction:** Track the exact processes/targets stopped by this update. On failure, restore binaries first, then attempt to restart the original executables using their original working directories and arguments; log restart failures distinctly and return a failed result if service restoration fails.
+- **Regression test:** Use temporary executable fixtures and a controlled stop/restart harness. Force a failure on the second replacement after the first app has stopped; assert original file hashes are restored and every previously stopped app is restarted. Also test a failure during the first stage and a failure while stopping a later app.
+
