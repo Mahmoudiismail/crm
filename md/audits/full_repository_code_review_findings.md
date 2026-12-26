@@ -289,3 +289,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Validate the required `KSA Time` column before processing. Parse and validate every existing history row; if a non-empty date is unrecognized, fail with row number and value rather than silently dropping the row. If legacy formats are expected, add them explicitly with tests.
 - **Regression tests:** Use a history file with one valid row and one unsupported date; assert the merge fails and does not replace the output. Test a missing `KSA Time` header separately.
 
+
+### R-037 — OPD history treats single-digit hour headers as both an hour and an “other” column
+- **Classification:** Confirmed CSV schema-generation defect for supported legacy hour formatting.
+- **Severity:** P2.
+- **Evidence:** `apps/tasker/src/tasker/opd_task/csv_history.rs:23-27` explicitly accepts both zero-padded and non-zero-padded hour headers (for example `08:00` and `8:00`), then normalizes them to `%H:00` when building `hour_columns`. In `apps/tasker/src/tasker/opd_task/merging.rs:29-33`, `other_cols` excludes a header only when its raw text exactly matches a normalized hour string. Therefore a supported header `8:00` is not equal to `08:00` and is incorrectly added to `other_cols`. `csv_export.rs` writes both `all_hours` and `other_cols`, producing a duplicate/blank `8:00` column alongside `08:00`.
+- **Trigger:** An existing CUS history uses one or more single-digit hour headers such as `8:00` or `9:00`.
+- **Impact:** The generated output contains duplicate logical time columns, with the raw-formatted column empty and the normalized column holding the values.
+- **Correction:** Normalize each header before classifying it as a time column, and compare normalized hour values rather than raw strings.
+- **Regression test:** Merge a history with headers `8:00` and `09:00`; assert the output contains only `08:00` and `09:00` once each and that values are preserved.
+
