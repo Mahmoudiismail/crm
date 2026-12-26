@@ -1461,6 +1461,10 @@ async fn read_crm_manager_cache(path: &std::path::Path) -> serde_json::Value {
     }
 }
 
+fn crm_manager_cache_entry_is_fresh(fetched_at: u64, now: u64) -> bool {
+    now.saturating_sub(fetched_at) <= CRM_MANAGER_CACHE_TTL_SECONDS
+}
+
 async fn cached_crm_manager_response(path: &std::path::Path, group: &str) -> Option<String> {
     let cache = read_crm_manager_cache(path).await;
     let entry = cache.get("groups")?.get(group)?;
@@ -1469,7 +1473,7 @@ async fn cached_crm_manager_response(path: &std::path::Path, group: &str) -> Opt
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
-    if now.saturating_sub(fetched_at) > CRM_MANAGER_CACHE_TTL_SECONDS {
+    if !crm_manager_cache_entry_is_fresh(fetched_at, now) {
         return None;
     }
     serde_json::to_string(entry.get("response")?).ok()
@@ -1548,22 +1552,7 @@ pub(crate) async fn handle_api_crm_cache_clear(
         .lock()
         .await;
     let mut cache = read_crm_manager_cache(&path).await;
-    let groups = cache
-        .get_mut("groups")
-        .and_then(serde_json::Value::as_object_mut);
-    let mut cleared = Vec::new();
-    if let Some(groups) = groups {
-        if clear_all {
-            cleared.extend(groups.keys().cloned());
-            groups.clear();
-        } else {
-            for group in requested {
-                if groups.remove(&group).is_some() {
-                    cleared.push(group);
-                }
-            }
-        }
-    }
+    let cleared = clear_crm_manager_cache_groups(&mut cache, &requested, clear_all);
     if path.exists() {
         let temporary = path.with_extension(format!("json.{}.tmp", std::process::id()));
         tokio::fs::write(&temporary, serde_json::to_vec_pretty(&cache)?).await?;
@@ -1600,6 +1589,28 @@ async fn invalidate_crm_manager_cache_group(handle: &RunnerHandle, group: &str) 
         tokio::fs::rename(&temporary, &path).await?;
     }
     Ok(())
+}
+
+fn clear_crm_manager_cache_groups(
+    cache: &mut serde_json::Value,
+    requested: &std::collections::HashSet<String>,
+    clear_all: bool,
+) -> Vec<String> {
+    let Some(groups) = cache
+        .get_mut("groups")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return Vec::new();
+    };
+    if clear_all {
+        let cleared = groups.keys().cloned().collect();
+        groups.clear();
+        return cleared;
+    }
+    requested
+        .iter()
+        .filter_map(|group| groups.remove(group).map(|_| group.clone()))
+        .collect()
 }
 
 fn crm_manager_cache_invalidation_group(operation: &str) -> Option<&'static str> {
@@ -2833,5 +2844,110 @@ mod wxcc_upstream_http_status_tests {
         assert_eq!(wxcc_upstream_http_status(Some(200)), 502);
         assert_eq!(wxcc_upstream_http_status(Some(399)), 502);
         assert_eq!(wxcc_upstream_http_status(Some(600)), 502);
+    }
+}
+
+#[cfg(test)]
+mod crm_manager_cache_tests {
+    use super::{
+        crm_manager_cache_entry_is_fresh, crm_manager_cache_group,
+        crm_manager_cache_invalidation_group, CRM_MANAGER_CACHE_TTL_SECONDS,
+    };
+
+    #[test]
+    fn all_expected_crm_manager_cache_groups_are_registered() {
+        assert_eq!(
+            crm_manager_cache_group("crm-master-menus-list"),
+            Some("master-menus")
+        );
+        assert_eq!(
+            crm_manager_cache_group("crm-assignment-rules-list"),
+            Some("assignment-rules")
+        );
+        assert_eq!(
+            crm_manager_cache_group("crm-call-event-options"),
+            Some("call-event-options")
+        );
+        assert_eq!(crm_manager_cache_group("crm-tickets-list"), None);
+    }
+
+    #[test]
+    fn assignment_rule_mutations_invalidate_only_assignment_rule_cache() {
+        assert_eq!(
+            crm_manager_cache_invalidation_group("crm-assignment-rule-create"),
+            Some("assignment-rules")
+        );
+        assert_eq!(
+            crm_manager_cache_invalidation_group("crm-assignment-rule-update"),
+            Some("assignment-rules")
+        );
+        assert_eq!(
+            crm_manager_cache_invalidation_group("crm-ticket-bulk-update"),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn cache_round_trip_returns_stored_json_without_rewriting_payload() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("crm-manager-cache.json");
+        let response = r#"{"success":true,"data":[{"id":"team-1"}]}"#;
+
+        super::store_crm_manager_response(&path, "master-menus", response)
+            .await
+            .unwrap();
+
+        let cached = super::cached_crm_manager_response(&path, "master-menus")
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&cached).unwrap(),
+            serde_json::from_str::<serde_json::Value>(response).unwrap()
+        );
+        assert!(
+            super::cached_crm_manager_response(&path, "assignment-rules")
+                .await
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn partial_and_full_cache_clear_remove_only_the_requested_groups() {
+        let mut cache = serde_json::json!({
+            "version": 1,
+            "groups": {
+                "master-menus": {"response": {"data": []}},
+                "assignment-rules": {"response": {"data": []}},
+                "call-event-options": {"response": {"data": []}}
+            }
+        });
+        let partial = std::collections::HashSet::from(["assignment-rules".to_string()]);
+        let cleared = super::clear_crm_manager_cache_groups(&mut cache, &partial, false);
+        assert_eq!(cleared, vec!["assignment-rules"]);
+        assert!(cache["groups"].get("master-menus").is_some());
+        assert!(cache["groups"].get("call-event-options").is_some());
+        assert!(cache["groups"].get("assignment-rules").is_none());
+
+        let cleared = super::clear_crm_manager_cache_groups(
+            &mut cache,
+            &std::collections::HashSet::new(),
+            true,
+        );
+        assert_eq!(cleared.len(), 2);
+        assert_eq!(cache["groups"].as_object().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn cache_entries_expire_after_exactly_48_hours() {
+        let now = 1_800_000_000;
+        assert!(crm_manager_cache_entry_is_fresh(
+            now - CRM_MANAGER_CACHE_TTL_SECONDS,
+            now
+        ));
+        assert!(!crm_manager_cache_entry_is_fresh(
+            now - CRM_MANAGER_CACHE_TTL_SECONDS - 1,
+            now
+        ));
+        assert!(crm_manager_cache_entry_is_fresh(now + 60, now));
     }
 }

@@ -5,11 +5,30 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::io::Write;
+use std::path::Path;
 use std::sync::{Mutex, OnceLock};
+
+use fs2::FileExt;
 
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 static SCHEMA_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static LOG_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+/// Acquire an operating-system lock shared by every process writing diagnostics
+/// into the same log directory. The returned file handle keeps the lock alive.
+fn acquire_diagnostics_file_lock(log_directory: &Path) -> Result<std::fs::File> {
+    let lock_path = log_directory.join(".http-diagnostics.lock");
+    let lock_file = std::fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+        .with_context(|| format!("Could not open diagnostics lock {}", lock_path.display()))?;
+    FileExt::lock_exclusive(&lock_file)
+        .with_context(|| format!("Could not acquire diagnostics lock {}", lock_path.display()))?;
+    Ok(lock_file)
+}
 
 /// Append one sanitized HTTP exchange event to the owning executable's API log.
 ///
@@ -63,6 +82,7 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
                 .get_or_init(|| Mutex::new(()))
                 .lock()
                 .map_err(|_| anyhow::anyhow!("HTTP schema diagnostics lock was poisoned"))?;
+            let _process_guard = acquire_diagnostics_file_lock(&log_directory)?;
             let mut schemas: BTreeMap<String, BTreeSet<String>> =
                 std::fs::read_to_string(&schema_path)
                     .ok()
@@ -70,7 +90,8 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
                     .unwrap_or_default();
             let changed = register_response_schema(&mut schemas, key, fingerprint.clone());
             if changed {
-                std::fs::write(&schema_path, serde_json::to_vec_pretty(&schemas)?)
+                let serialized = serde_json::to_string_pretty(&schemas)?;
+                crate::utils::atomic_write(&schema_path, &serialized)
                     .with_context(|| format!("Could not update {}", schema_path.display()))?;
             }
             changed
@@ -134,6 +155,7 @@ pub fn write_http_exchange_log(app_name: &str, mut event: Value) -> Result<()> {
         .get_or_init(|| Mutex::new(()))
         .lock()
         .map_err(|_| anyhow::anyhow!("HTTP diagnostics log lock was poisoned"))?;
+    let _process_guard = acquire_diagnostics_file_lock(&log_directory)?;
     let path = log_directory.join(format!("{safe_name}_api.log"));
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -272,7 +294,11 @@ fn schema_shape(value: &Value) -> Value {
 }
 
 fn sensitive_key(key: &str) -> bool {
-    let normalized = key.to_ascii_lowercase().replace(['-', '_'], "");
+    let normalized = key
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .map(|character| character.to_ascii_lowercase())
+        .collect::<String>();
     if normalized == "code" || normalized == "oauthcode" {
         return true;
     }
@@ -309,6 +335,16 @@ fn sensitive_key(key: &str) -> bool {
         "uhid",
         "dateofbirth",
         "birthdate",
+        "dob",
+        "birthyear",
+        "yearofbirth",
+        "patientdob",
+        "patientbirthdate",
+        "mrn",
+        "mrno",
+        "medicalrecordno",
+        "medicalrecordnumber",
+        "medicalrecordid",
         "address",
     ]
     .iter()
@@ -385,11 +421,45 @@ fn sanitize_endpoint(endpoint: &str) -> String {
     segments.join("/")
 }
 
+fn patient_context_key(key: &str) -> bool {
+    let normalized = key
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .map(|character| character.to_ascii_lowercase())
+        .collect::<String>();
+    [
+        "mrn",
+        "mrno",
+        "medicalrecordno",
+        "medicalrecordnumber",
+        "medicalrecordid",
+        "patientid",
+        "uhid",
+        "patientname",
+        "patientdob",
+        "dateofbirth",
+        "birthdate",
+        "dob",
+    ]
+    .iter()
+    .any(|needle| normalized.contains(needle))
+}
+
 fn redact_value(value: &mut Value) {
+    redact_value_in_context(value, false);
+}
+
+fn redact_value_in_context(value: &mut Value, inherited_patient_context: bool) {
     match value {
         Value::Object(object) => {
+            let patient_context =
+                inherited_patient_context || object.keys().any(|key| patient_context_key(key));
             let user_like = object.keys().any(|key| {
-                let normalized = key.to_ascii_lowercase().replace(['-', '_'], "");
+                let normalized = key
+                    .chars()
+                    .filter(|character| character.is_ascii_alphanumeric())
+                    .map(|character| character.to_ascii_lowercase())
+                    .collect::<String>();
                 [
                     "email",
                     "phone",
@@ -403,18 +473,23 @@ fn redact_value(value: &mut Value) {
                 .any(|needle| normalized.contains(needle))
             });
             for (key, child) in object.iter_mut() {
-                if sensitive_key(key) || (user_like && key.eq_ignore_ascii_case("id")) {
+                let generic_patient_field = patient_context
+                    && (key.eq_ignore_ascii_case("name") || key.eq_ignore_ascii_case("id"));
+                if sensitive_key(key)
+                    || generic_patient_field
+                    || (user_like && key.eq_ignore_ascii_case("id"))
+                {
                     if !child.is_null() {
                         *child = Value::String("[REDACTED]".to_string());
                     }
                 } else {
-                    redact_value(child);
+                    redact_value_in_context(child, patient_context);
                 }
             }
         }
         Value::Array(items) => {
             for item in items {
-                redact_value(item);
+                redact_value_in_context(item, inherited_patient_context);
             }
         }
         _ => {}
@@ -473,6 +548,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn diagnostics_file_lock_is_exclusive_across_independent_file_handles() {
+        let directory = tempfile::tempdir().unwrap();
+        let first = acquire_diagnostics_file_lock(directory.path()).unwrap();
+        let lock_path = directory.path().join(".http-diagnostics.lock");
+        let second = std::fs::OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock_path)
+            .unwrap();
+
+        assert!(FileExt::try_lock_exclusive(&second).is_err());
+        drop(first);
+        FileExt::try_lock_exclusive(&second).unwrap();
+        FileExt::unlock(&second).unwrap();
+    }
+
+    #[test]
     fn http_exchange_log_redacts_credentials_and_personal_fields() {
         let mut event = serde_json::json!({
             "method": "POST",
@@ -495,6 +589,80 @@ mod tests {
         assert_eq!(event["request_body"]["authorization"], "[REDACTED]");
         assert_eq!(event["request_body"]["enabled"], false);
         assert_eq!(event["response_body"]["id"], "user-123");
+    }
+
+    #[test]
+    fn redacts_generic_name_and_id_inside_patient_context_only() {
+        let mut event = serde_json::json!({
+            "response_body": {
+                "patient": {
+                    "MRN": "MR-123",
+                    "name": "Private Patient",
+                    "id": "patient-123",
+                    "related": [{"name": "Private Related Name", "id": "related-123"}]
+                },
+                "team": {"name": "Support Team", "id": "team-123"}
+            }
+        });
+        redact_event(&mut event);
+        assert_eq!(event["response_body"]["patient"]["name"], "[REDACTED]");
+        assert_eq!(event["response_body"]["patient"]["id"], "[REDACTED]");
+        assert_eq!(
+            event["response_body"]["patient"]["related"][0]["name"],
+            "[REDACTED]"
+        );
+        assert_eq!(
+            event["response_body"]["patient"]["related"][0]["id"],
+            "[REDACTED]"
+        );
+        assert_eq!(event["response_body"]["team"]["name"], "Support Team");
+        assert_eq!(event["response_body"]["team"]["id"], "team-123");
+    }
+
+    #[test]
+    fn http_exchange_log_redacts_medical_record_identifiers_and_birth_details() {
+        let mut event = serde_json::json!({
+            "request_body": {
+                "MRNO": "MR-12345",
+                "mr_no": "MR-67890",
+                "medical_record_number": "MR-24680",
+                "Medical Record Number": "MR-11223",
+                "MRN": "MR-13579",
+                "DOB": "1980-01-02",
+                "birth_year": 1980,
+                "patient": {
+                    "date_of_birth": "1980-01-02",
+                    "records": [{"medicalRecordId": "record-123", "status": "active"}]
+                }
+            },
+            "response_body": {
+                "data": [{"mrn": "MR-99999", "dob": "1990-03-04", "count": 1}]
+            }
+        });
+        redact_event(&mut event);
+
+        for key in [
+            "MRNO",
+            "mr_no",
+            "medical_record_number",
+            "Medical Record Number",
+            "MRN",
+            "DOB",
+            "birth_year",
+        ] {
+            assert_eq!(event["request_body"][key], "[REDACTED]", "field {key}");
+        }
+        assert_eq!(
+            event["request_body"]["patient"]["date_of_birth"],
+            "[REDACTED]"
+        );
+        assert_eq!(
+            event["request_body"]["patient"]["records"][0]["medicalRecordId"],
+            "[REDACTED]"
+        );
+        assert_eq!(event["response_body"]["data"][0]["mrn"], "[REDACTED]");
+        assert_eq!(event["response_body"]["data"][0]["dob"], "[REDACTED]");
+        assert_eq!(event["response_body"]["data"][0]["count"], 1);
     }
 
     #[test]

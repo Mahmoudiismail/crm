@@ -286,11 +286,12 @@ fn generate_csv_with_leads(
                 if cognito.is_empty() {
                     continue;
                 }
-                let positions: Vec<String> = if team_str.trim().is_empty() {
-                    Vec::new()
-                } else {
-                    team_str.split(',').map(|s| s.trim().to_string()).collect()
-                };
+                let positions: Vec<String> = team_str
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|team| !team.is_empty())
+                    .map(str::to_string)
+                    .collect();
                 let first_position = positions.first().cloned();
 
                 assignee_map.insert(

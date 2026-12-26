@@ -4,13 +4,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use tracing::{debug, info};
 
 use crate::crm::config::AppConfig;
-
-static CRM_API_LOG_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
 
 async fn write_crm_api_log(
     method: &str,
@@ -19,13 +16,6 @@ async fn write_crm_api_log(
     duration_ms: u128,
     response_bytes: u64,
 ) {
-    let Ok(directory) = crm_tool::utils::executable_dir() else {
-        return;
-    };
-    let log_dir = directory.join("logs");
-    if tokio::fs::create_dir_all(&log_dir).await.is_err() {
-        return;
-    }
     let endpoint = reqwest::Url::parse(url)
         .map(|parsed| parsed.path().to_string())
         .unwrap_or_else(|_| "/".to_string());
@@ -38,21 +28,14 @@ async fn write_crm_api_log(
         "duration_ms": duration_ms,
         "response_bytes": response_bytes
     });
-    let Ok(mut line) = serde_json::to_vec(&event) else {
-        return;
-    };
-    line.push(b'\n');
-    let lock = CRM_API_LOG_LOCK.get_or_init(|| Mutex::const_new(()));
-    let _guard = lock.lock().await;
-    let Ok(mut file) = tokio::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(log_dir.join("crm_api.log"))
-        .await
-    else {
-        return;
-    };
-    let _ = file.write_all(&line).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        crm_tool::http_diagnostics::write_http_exchange_log("crm", event)
+    })
+    .await
+    .map_err(|error| tracing::error!(%error, "CRM API summary diagnostics task failed"))
+    .and_then(|result| {
+        result.map_err(|error| tracing::error!(%error, "CRM API summary diagnostics write failed"))
+    });
 }
 
 const TICKET_PAGE_SIZE: usize = 1000;
@@ -2161,65 +2144,151 @@ async fn fetch_all_pages(
         total
     );
 
-    let remaining = futures_util::future::try_join_all((1..page_count).map(|page| {
-        let offset = page * page_size;
-        fetch_gui_page(
-            client,
-            context,
-            &url,
-            account_id,
-            application_id,
-            timezone,
-            endpoint,
-            page_size,
-            &base_query,
-            offset,
-        )
-    }))
-    .await
-    .with_context(|| format!("One or more parallel pages failed for {}", endpoint))?;
+    let mut pages = BTreeMap::new();
+    pages.insert(0usize, first);
 
-    let mut records = Vec::with_capacity(total);
-    let mut seen_ids = HashSet::new();
-    append_unique_records(&first.0, &mut records, &mut seen_ids);
-    let mut fetched = first_count;
-    for (page_index, (items, page_total)) in remaining.into_iter().enumerate() {
-        let expected_offset = (page_index + 1) * page_size;
-        if let Some(reported_total) = page_total {
-            anyhow::ensure!(
-                reported_total == total,
-                "{} reported inconsistent totals across pages: {} and {}",
+    // Page totals can change while parallel requests are in flight. Reconcile
+    // using the largest observed total, fetch newly required pages, and retry
+    // pages whose lengths no longer match that total before failing closed.
+    let mut stable_total = total;
+    let mut pagination_stable = false;
+    for reconciliation_round in 0..3 {
+        let observed_total = pages
+            .values()
+            .filter_map(|(_, page_total)| *page_total)
+            .max()
+            .unwrap_or(stable_total);
+        stable_total = stable_total.max(observed_total);
+        let required_pages = stable_total.div_ceil(page_size);
+        anyhow::ensure!(
+            required_pages <= MAX_PAGES,
+            "{} requires {} pages after total reconciliation, exceeding the safety limit of {}",
+            endpoint,
+            required_pages,
+            MAX_PAGES
+        );
+
+        let missing_pages = (1..required_pages)
+            .filter(|page| !pages.contains_key(page))
+            .collect::<Vec<_>>();
+        if !missing_pages.is_empty() {
+            let fetched_pages =
+                futures_util::future::try_join_all(missing_pages.iter().map(|page| {
+                    let offset = page * page_size;
+                    fetch_gui_page(
+                        client,
+                        context,
+                        &url,
+                        account_id,
+                        application_id,
+                        timezone,
+                        endpoint,
+                        page_size,
+                        &base_query,
+                        offset,
+                    )
+                }))
+                .await
+                .with_context(|| format!("One or more parallel pages failed for {}", endpoint))?;
+            for (page, result) in missing_pages.into_iter().zip(fetched_pages) {
+                pages.insert(page, result);
+            }
+        }
+
+        let latest_total = pages
+            .values()
+            .filter_map(|(_, page_total)| *page_total)
+            .max()
+            .unwrap_or(stable_total);
+        if latest_total > stable_total {
+            stable_total = latest_total;
+            continue;
+        }
+
+        let invalid_pages = (0..required_pages)
+            .filter(|page| {
+                pages.get(page).is_none_or(|(items, _)| {
+                    !page_matches_reconciled_total(stable_total, page_size, *page, items.len())
+                })
+            })
+            .collect::<Vec<_>>();
+
+        if invalid_pages.is_empty() {
+            pagination_stable = true;
+            break;
+        }
+        if reconciliation_round == 2 {
+            let details = invalid_pages
+                .iter()
+                .map(|page| {
+                    let actual = pages.get(page).map_or(0, |(items, _)| items.len());
+                    let expected = expected_page_record_count(stable_total, page_size, *page);
+                    format!("page {page}: {actual}/{expected}")
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            anyhow::bail!(
+                "{} pagination remained inconsistent after retries (total={}): {}",
                 endpoint,
-                total,
-                reported_total
+                stable_total,
+                details
             );
         }
-        let expected_count = total.saturating_sub(expected_offset).min(page_size);
-        anyhow::ensure!(
-            items.len() == expected_count,
-            "{} page at offset {} returned {} records; expected {} from reported total {}",
-            endpoint,
-            expected_offset,
-            items.len(),
-            expected_count,
-            total
-        );
+
+        let refreshed = futures_util::future::try_join_all(invalid_pages.iter().map(|page| {
+            let offset = page * page_size;
+            fetch_gui_page(
+                client,
+                context,
+                &url,
+                account_id,
+                application_id,
+                timezone,
+                endpoint,
+                page_size,
+                &base_query,
+                offset,
+            )
+        }))
+        .await
+        .with_context(|| format!("Failed to reconcile changing totals for {}", endpoint))?;
+        for (page, result) in invalid_pages.into_iter().zip(refreshed) {
+            pages.insert(page, result);
+        }
+    }
+
+    anyhow::ensure!(
+        pagination_stable,
+        "{} pagination did not reach a stable total after reconciliation",
+        endpoint
+    );
+
+    let required_pages = stable_total.div_ceil(page_size);
+    let mut records = Vec::with_capacity(stable_total);
+    let mut seen_ids = HashSet::new();
+    let mut fetched = 0usize;
+    for page in 0..required_pages {
+        let (items, _) = pages
+            .get(&page)
+            .with_context(|| format!("{} pagination is missing page {}", endpoint, page))?;
         fetched = fetched.saturating_add(items.len());
-        append_unique_records(&items, &mut records, &mut seen_ids);
+        append_unique_records(items, &mut records, &mut seen_ids);
     }
     anyhow::ensure!(
-        fetched == total,
-        "{} pagination fetched {} records but API reported {}",
+        fetched == stable_total && records.len() == stable_total,
+        "{} pagination fetched {} raw records and {} unique records but the reconciled total is {}",
         endpoint,
         fetched,
-        total
+        records.len(),
+        stable_total
     );
     info!(
-        "GUI API parallel pagination completed {} pages={} fetched={} unique_records={}",
+        "GUI API parallel pagination completed {} pages={} fetched={} unique_records={} reconciled_total={}",
         endpoint,
-        page_count,
+        required_pages,
         fetched,
-        records.len()
+        records.len(),
+        stable_total
     );
     Ok(records)
 }
@@ -2580,6 +2649,43 @@ async fn has_recent_gui_download(download_dir: &Path, prefix: &str, window_secon
         }
     }
     false
+}
+
+fn expected_page_record_count(total: usize, page_size: usize, page_index: usize) -> usize {
+    total
+        .saturating_sub(page_index.saturating_mul(page_size))
+        .min(page_size)
+}
+
+fn page_matches_reconciled_total(
+    total: usize,
+    page_size: usize,
+    page_index: usize,
+    actual_count: usize,
+) -> bool {
+    page_size > 0
+        && page_index < total.div_ceil(page_size)
+        && actual_count == expected_page_record_count(total, page_size, page_index)
+}
+
+#[cfg(test)]
+mod pagination_reconciliation_tests {
+    use super::{expected_page_record_count, page_matches_reconciled_total};
+
+    #[test]
+    fn recalculates_the_final_page_when_crm_total_changes_during_fetch() {
+        assert_eq!(expected_page_record_count(1433, 1000, 1), 433);
+        assert_eq!(expected_page_record_count(1434, 1000, 1), 434);
+        assert!(page_matches_reconciled_total(1434, 1000, 1, 434));
+        assert!(!page_matches_reconciled_total(1434, 1000, 1, 433));
+        assert!(!page_matches_reconciled_total(1434, 1000, 2, 0));
+    }
+
+    #[test]
+    fn page_validation_rejects_invalid_page_sizes_and_out_of_range_pages() {
+        assert!(!page_matches_reconciled_total(10, 0, 0, 10));
+        assert!(!page_matches_reconciled_total(10, 5, 2, 0));
+    }
 }
 
 fn append_unique_records(

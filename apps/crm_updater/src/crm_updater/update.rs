@@ -673,8 +673,17 @@ mod tests {
         assert!(script.contains("$StagedPath = Join-Path"));
         assert!(script.contains("$BackupPath = Join-Path"));
         assert!(script.contains("Staged file verification failed"));
+        assert!(script.contains("function Get-Sha256Hash"));
+        assert!(!script.contains("Get-FileHash"));
         assert!(script.contains("$ReplacementPhaseComplete = $true"));
-        assert!(script.contains("if (-not $ReplacementPhaseComplete -and $AppliedReplacements)"));
+        assert!(script.contains("if (-not $ReplacementPhaseComplete)"));
+        assert!(script.contains("Stopped newly started process"));
+        assert!(script.contains("Rollback restarted original executable"));
+        // Rollback restores the previous runtime state, independent of autostart policy.
+        assert!(script.contains(
+            "if ($WasRunning -and (Test-Path -LiteralPath $App.destination_path -PathType Leaf))"
+        ));
+        assert!(!script.contains("$WasRunning -and $App.autostart"));
         assert!(script.contains("Rollback restored"));
         assert!(script.contains("Destination verification failed"));
         let replacement_phase = script
@@ -683,7 +692,15 @@ mod tests {
         let restart_phase = script
             .find("if ($Config.restart_apps)")
             .expect("restart phase should exist");
+        let completion_phase = script
+            .find("# A successful restart is the commit point for the update.")
+            .expect("restart success must be the update commit point");
+        let backup_cleanup = script
+            .find("# Backups are retained until all requested processes have started.")
+            .expect("backups must be retained through process restart");
         assert!(replacement_phase < restart_phase);
+        assert!(restart_phase < completion_phase);
+        assert!(completion_phase < backup_cleanup);
     }
 
     #[test]
@@ -706,6 +723,161 @@ mod tests {
         assert!(script.contains("-PassThru -ErrorAction Stop"));
         assert!(script.contains("process_id=$($StartedProcess.Id)"));
         assert!(script.contains("Updated executable is missing and cannot be restarted"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn updater_restores_running_app_after_restart_failure_for_both_autostart_modes() {
+        use std::process::{Child, Command, Stdio};
+        use std::time::Duration;
+
+        fn build_helper(directory: &Path, name: &str, commit: &str) -> std::path::PathBuf {
+            let source = directory.join(format!("{name}.rs"));
+            let executable = directory.join(format!("{name}.exe"));
+            let code = format!(
+                r###"
+                use std::time::Duration;
+                const COMMIT: &str = "{commit}";
+                fn main() {{
+                    if std::env::args().nth(1).as_deref() == Some("--build-info") {{
+                        println!(r#"{{{{"build_commit":"{{}}"}}}}"#, COMMIT);
+                        return;
+                    }}
+                    std::thread::sleep(Duration::from_secs(120));
+                }}
+                "###
+            );
+            std::fs::write(&source, code).unwrap();
+            let output = Command::new("rustc")
+                .args(["--edition=2021"])
+                .arg(&source)
+                .arg("-o")
+                .arg(&executable)
+                .output()
+                .expect("rustc must be available on the Windows CI runner");
+            assert!(
+                output.status.success(),
+                "helper compilation failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            executable
+        }
+
+        fn run_scenario(directory: &Path, autostart: bool) {
+            let old_executable =
+                build_helper(directory, "crm-updater-rollback-fixture", &"c".repeat(40));
+            let source_executable = build_helper(directory, "update", &"b".repeat(40));
+            let original_bytes = std::fs::read(&old_executable).unwrap();
+            let missing_executable = directory.join("missing.exe");
+            let replacement_map = directory.join("replacement-map.json");
+            let script_path = directory.join("apply_update.ps1");
+            let log_path = directory.join("updater.log");
+
+            let config = serde_json::json!({
+                "file_replacements": [{
+                    "source_path": source_executable,
+                    "destination_path": old_executable
+                }],
+                "apps_to_stop": [{
+                    "process_name": "crm-updater-rollback-fixture",
+                    "target_paths": [old_executable]
+                }],
+                "restart_apps": [
+                    {
+                        "destination_path": old_executable,
+                        "working_directory": directory,
+                        "autostart": autostart,
+                        "restart_args": []
+                    },
+                    {
+                        "destination_path": missing_executable,
+                        "working_directory": directory,
+                        "autostart": true,
+                        "restart_args": []
+                    }
+                ]
+            });
+            std::fs::write(&replacement_map, serde_json::to_vec(&config).unwrap()).unwrap();
+            std::fs::write(&script_path, include_str!("scripts/apply_update.ps1")).unwrap();
+
+            let mut original_process: Child = Command::new(&old_executable)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(250));
+
+            let host_metadata = serde_json::json!({
+                "build_commit": "a".repeat(40),
+                "build_time_utc": "2026-12-26T00:00:00Z",
+                "build_profile": "test",
+                "build_target": "x86_64-pc-windows-msvc",
+                "build_dirty": false,
+                "process_id": 2,
+                "session_id": "test"
+            });
+            let result = Command::new("powershell.exe")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                ])
+                .arg(&script_path)
+                .args(["-LogPath"])
+                .arg(&log_path)
+                .args(["-DownloadsDir"])
+                .arg(directory)
+                .args(["-ParentPid", "2147483647", "-ReplacementMapPath"])
+                .arg(&replacement_map)
+                .args(["-HostMetadataJson", &host_metadata.to_string()])
+                .output()
+                .expect("PowerShell must be available on the Windows CI runner");
+
+            let _ = original_process.kill();
+            let _ = original_process.wait();
+            let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+            let restored = std::fs::read(&old_executable).unwrap();
+            assert!(
+                !result.status.success(),
+                "the deliberate restart failure must fail the update"
+            );
+            assert_eq!(
+                restored, original_bytes,
+                "rollback must restore the original executable bytes"
+            );
+            assert!(
+                log.contains("Rollback restarted original executable"),
+                "rollback must restore the app's previous running state; log:\n{log}"
+            );
+            if autostart {
+                assert!(
+                    log.contains("Stopped newly started process"),
+                    "rollback must stop a newly launched updated process before replacing its executable; log:\n{log}"
+                );
+            } else {
+                assert!(
+                    !log.contains("Started '") || log.contains("Autostart is disabled"),
+                    "the normal restart phase must respect autostart=false; log:\n{log}"
+                );
+            }
+
+            // Remove any process restarted by the rollback before the next scenario.
+            let cleanup = "Get-Process -Name crm-updater-rollback-fixture -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue";
+            let _ = Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", cleanup])
+                .status();
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let first = directory.path().join("autostart-enabled");
+        let second = directory.path().join("autostart-disabled");
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        run_scenario(&first, true);
+        run_scenario(&second, false);
     }
 
     #[test]
