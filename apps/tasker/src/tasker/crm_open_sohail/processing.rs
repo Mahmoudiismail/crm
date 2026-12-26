@@ -1,7 +1,7 @@
 use crate::tasker::config::CrmOpenSohailConfig;
 use crate::tasker::email::html::escape_html;
 use anyhow::Result;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use tracing::{error, info, warn};
 
 use super::models::{EnrichedDataset, EnrichedRow, ExtractedSlicerDataset, TeamMappingInfo};
@@ -212,6 +212,8 @@ fn enrich_dataset(
     fallback_oul_text: &str,
 ) -> Vec<EnrichedDataset> {
     let mut final_datasets: Vec<EnrichedDataset> = Vec::new();
+    let mut missing_team_counts = BTreeMap::<String, usize>::new();
+    let mut empty_team_rows = 0usize;
 
     for mut dataset in extracted_data {
         let mut enriched_rows = Vec::new();
@@ -244,10 +246,13 @@ fn enrich_dataset(
                     }
                 }
                 None => {
-                    if row.team.trim().is_empty() {
-                        warn!("Dashboard row has an empty team name; using fallback OUL");
+                    let team_name = row.team.trim();
+                    if team_name.is_empty() {
+                        empty_team_rows += 1;
                     } else {
-                        warn!("Missing team mapping for: {}", row.team.trim());
+                        *missing_team_counts
+                            .entry(team_name.to_string())
+                            .or_default() += 1;
                     }
                     escape_html(fallback_oul_text)
                 }
@@ -276,6 +281,20 @@ fn enrich_dataset(
                 data: enriched_rows,
             });
         }
+    }
+
+    if empty_team_rows > 0 {
+        warn!(
+            "Dashboard OUL enrichment used fallback for {} rows with an empty team.",
+            empty_team_rows
+        );
+    }
+    for (team, count) in missing_team_counts {
+        warn!(
+            "Dashboard OUL enrichment has no mapping for team '{}' ({} rows); fallback OUL was used.",
+            team,
+            count
+        );
     }
 
     final_datasets
