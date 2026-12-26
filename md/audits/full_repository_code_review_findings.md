@@ -279,3 +279,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Reconfigure the per-app semaphore safely when the configured finite limit changes (do not revoke active permits; prevent new permits above the new limit), or explicitly invalidate/recreate the limiter when the Yasweb config changes. Preserve the special meaning of `0` as unlimited.
 - **Regression tests:** Create a limiter with six permits, change the config to two and verify new admissions are capped at two after active permits drain. Test the reverse transition and the zero/unlimited transition.
 
+
+### R-036 — Tasker OPD history merge silently drops existing rows with unrecognized dates or a missing KSA Time column
+- **Classification:** Confirmed historical-data preservation defect.
+- **Severity:** P1 when the generated CUS file is the continuing history source; otherwise P2.
+- **Evidence:** `apps/tasker/src/tasker/opd_task/csv_history.rs:29-78` accepts any existing header without requiring `KSA Time` and stores rows even when their date cannot be parsed. `apps/tasker/src/tasker/opd_task/merging.rs:46-70` uses column index 0 as a fallback when `KSA Time` is missing, then silently skips every row for which `parse_ksa_date()` returns `None`. The merge continues and `opd_task::run()` exports the reduced dataset when new data exists.
+- **Trigger:** The existing CUS history contains a date format outside the three accepted formats (`YYYY-MM-DD`, `MM/DD/YYYY`, `DD/MM/YYYY`), or the required `KSA Time` header is renamed/missing.
+- **Impact:** Existing historical rows can disappear from the newly generated CUS output without an error or warning, resulting in an incomplete historical dataset.
+- **Correction:** Validate the required `KSA Time` column before processing. Parse and validate every existing history row; if a non-empty date is unrecognized, fail with row number and value rather than silently dropping the row. If legacy formats are expected, add them explicitly with tests.
+- **Regression tests:** Use a history file with one valid row and one unsupported date; assert the merge fails and does not replace the output. Test a missing `KSA Time` header separately.
+
