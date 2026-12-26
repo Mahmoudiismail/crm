@@ -343,6 +343,14 @@ try {
             try {
                 if (Get-Process -Id $StartedProcess.Id -ErrorAction SilentlyContinue) {
                     Stop-Process -Id $StartedProcess.Id -Force -ErrorAction Stop
+                    $StopWaitCount = 0
+                    while ((Get-Process -Id $StartedProcess.Id -ErrorAction SilentlyContinue) -and ($StopWaitCount -lt $TimeoutSeconds)) {
+                        Start-Sleep -Seconds 1
+                        $StopWaitCount++
+                    }
+                    if (Get-Process -Id $StartedProcess.Id -ErrorAction SilentlyContinue) {
+                        throw "New process $($StartedProcess.Id) did not terminate before rollback."
+                    }
                     Write-Log "Stopped newly started process $($StartedProcess.Id) before rollback."
                 }
             } catch {
