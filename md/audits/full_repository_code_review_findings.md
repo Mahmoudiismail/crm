@@ -512,3 +512,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Either make formatting validation check-only for all PRs and provide a separate maintainer-approved formatting action, or handle fork PRs with a non-mutating check and report the required formatting changes. Preserve the current auto-format behavior for same-repository PRs only if that is the intended policy.
 - **Regression test:** Open a fork PR with a deliberately unformatted Rust file; assert the workflow reports a clear formatting failure/check without failing on an impossible push attempt.
 
+
+### CI-011 — Validation jobs check out a mutable PR branch name instead of the triggering commit
+- **Classification:** Confirmed CI snapshot-consistency defect.
+- **Severity:** P2.
+- **Evidence:** .github/workflows/test.yml:181-186, 216-221, 247-250, and 269-272 set checkout ref to github.event.pull_request.head.ref (the branch name) for Clippy, Rust tests, JavaScript validation, and PowerShell validation. The branch can move after the workflow event was created, and different jobs can resolve it at different times. These jobs therefore do not necessarily validate the exact commit that triggered the run; they also test the head branch rather than GitHub's synthetic PR merge commit.
+- **Trigger:** A new commit is pushed to the PR branch while a workflow run is queued or while its jobs are starting.
+- **Impact:** Checks can validate a different snapshot from the commit SHA associated with the check run, and separate jobs in one workflow may test different source revisions. Base-branch integration conflicts may also go undetected.
+- **Correction:** Pin all validation jobs to an immutable SHA. Prefer the PR event's merge commit SHA (github.sha) so the workflow validates the merged result against the current base; if the workflow intentionally tests only the head, use head.sha. Keep any auto-format mutation separate and pass its resulting immutable commit SHA explicitly to downstream jobs.
+- **Regression test:** Push a second commit while the first PR workflow is queued; assert every validation job checks out the same immutable commit SHA recorded for that run.
+
