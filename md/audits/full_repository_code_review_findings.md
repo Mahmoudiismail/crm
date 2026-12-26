@@ -623,3 +623,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Clear the form at the start of each open, retain the requested target ID separately, and keep the form hidden/Save disabled unless details for that exact target were loaded successfully. Clear stale operation errors only after a successful load.
 - **Regression test:** Load A successfully, then force B's detail request to fail; assert the modal has no saveable form and that saveWxccUser cannot issue a mutation for A.
 
+
+### R-070 — CRM bulk call workflow loses successful step results when a later step fails
+- **Classification:** Confirmed partial-success reporting defect.
+- **Severity:** P2.
+- **Evidence:** apps/crm/src/crm/gui_fetcher.rs:690-775 performs contact creation/linking first, then event creation. Each API call uses `?`, so if the contact link PATCH succeeds but the later event POST fails, process_bulk_crm_call returns Err and discards the already-established `linked=true` state. bulk_update_crm_calls then counts the call only as failed and does not increment `linked` or report which step succeeded.
+- **Trigger:** The contact lookup/create/link step succeeds, but event creation fails due to a transient CRM API error or validation response.
+- **Impact:** The bulk result falsely implies the entire call operation failed and hides a successful contact link. Operators may retry without knowing which changes already committed, and the summary counters under-report completed work.
+- **Correction:** Return a structured per-call result with independent contact_created/contact_linked/event_created flags and step-specific errors. Preserve successful earlier-step outcomes when a later dependent step fails; make retries explicitly idempotent.
+- **Regression test:** Mock contact link success followed by event POST failure; assert the result reports linked=true and event_created=false with an event-specific error, and the aggregate counts reflect the partial success.
+
