@@ -396,120 +396,274 @@ impl ApiClient {
         }
     }
 
+    async fn list_page(
+        &self,
+        path: &str,
+        page: usize,
+    ) -> Result<(Vec<Value>, Option<usize>, Option<usize>)> {
+        let mut retries = 0usize;
+        loop {
+            let url = self.endpoint(path)?;
+            let started = std::time::Instant::now();
+            let response = match self
+                .client
+                .get(&url)
+                .query(&[("page", page), ("pageSize", PAGE_SIZE)])
+                .bearer_auth(&self.access_token)
+                .header(reqwest::header::ACCEPT, "application/json")
+                .send()
+                .await
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    self.log_exchange(
+                        "GET",
+                        path,
+                        None,
+                        started,
+                        Some(serde_json::json!({"page": page, "pageSize": PAGE_SIZE})),
+                        None,
+                        "transport_error",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error)
+                        .with_context(|| format!("Request failed while listing {path}, page {page}"));
+                }
+            };
+            let status = response.status();
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string);
+            let body = match response.text().await {
+                Ok(body) => body,
+                Err(error) => {
+                    self.log_exchange(
+                        "GET",
+                        path,
+                        Some(status.as_u16()),
+                        started,
+                        Some(serde_json::json!({"page": page, "pageSize": PAGE_SIZE})),
+                        None,
+                        "response_read_error",
+                        Some(error.to_string()),
+                    )
+                    .await;
+                    return Err(error).with_context(|| {
+                        format!("Failed to read Webex list response for {path}, page {page}")
+                    });
+                }
+            };
+            let response_value = serde_json::from_str::<Value>(&body).ok();
+            self.log_exchange(
+                "GET",
+                path,
+                Some(status.as_u16()),
+                started,
+                Some(serde_json::json!({"page": page, "pageSize": PAGE_SIZE})),
+                response_value.clone(),
+                if status.is_success() {
+                    "success"
+                } else if status.as_u16() == 429 {
+                    "rate_limited"
+                } else {
+                    "http_error"
+                },
+                (!status.is_success()).then(|| format!("HTTP {}", status)),
+            )
+            .await;
+
+            if status.as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
+                let delay = rate_limit_retry_delay(retry_after.as_deref(), retries);
+                tracing::warn!(
+                    resource = path,
+                    page,
+                    retry = retries + 1,
+                    max_retries = MAX_RATE_LIMIT_RETRIES,
+                    delay_seconds = delay.as_secs(),
+                    "Webex API rate limit reached; retrying list request"
+                );
+                tokio::time::sleep(delay).await;
+                retries += 1;
+                continue;
+            }
+            if !status.is_success() {
+                bail!("Webex API rejected {path}, page {page} (HTTP {})", status);
+            }
+            let value = response_value
+                .context(format!("Webex API returned invalid JSON for {path}, page {page}"))?;
+            let total_pages = response_total_pages(&value);
+            let total_records = response_total_records(&value);
+            let items = response_items(value).with_context(|| {
+                format!("Unexpected list response shape for {path}, page {page}")
+            })?;
+            return Ok((items, total_pages, total_records));
+        }
+    }
+
     async fn list(&self, path: &str) -> Result<Vec<Value>> {
         if !path.trim_start_matches('/').starts_with("v2/") {
             bail!("Only Webex Contact Center v2 list APIs are allowed (got {path})");
         }
-        let mut all = Vec::new();
-        for page in 0..MAX_PAGES {
-            let mut retries = 0usize;
-            let items = loop {
-                let url = self.endpoint(path)?;
-                let started = std::time::Instant::now();
-                let response = match self
-                    .client
-                    .get(&url)
-                    .query(&[("page", page), ("pageSize", PAGE_SIZE)])
-                    .bearer_auth(&self.access_token)
-                    .header(reqwest::header::ACCEPT, "application/json")
-                    .send()
+
+        let (first_items, first_page_count, first_total) = self.list_page(path, 0).await?;
+        let mut pages = BTreeMap::new();
+        pages.insert(0usize, first_items);
+        let mut page_count = first_page_count
+            .or_else(|| first_total.map(|total| total.div_ceil(PAGE_SIZE)));
+
+        // If the API omits pagination metadata, retain the safe sequential
+        // discovery path. A short page is terminal only when metadata does not
+        // explicitly advertise additional pages.
+        if page_count.is_none() {
+            if pages[&0].len() < PAGE_SIZE {
+                return Ok(pages.remove(&0).unwrap_or_default());
+            }
+            for page in 1..MAX_PAGES {
+                let (items, reported_pages, reported_total) = self.list_page(path, page).await?;
+                if let Some(reported) = reported_pages {
+                    page_count = Some(reported);
+                } else if let Some(total) = reported_total {
+                    page_count = Some(total.div_ceil(PAGE_SIZE));
+                }
+                let short_page = items.len() < PAGE_SIZE;
+                pages.insert(page, items);
+                if let Some(expected_pages) = page_count {
+                    if page + 1 >= expected_pages {
+                        break;
+                    }
+                } else if short_page {
+                    break;
+                }
+            }
+            if page_count.is_none() && pages.len() == MAX_PAGES {
+                bail!("Webex API pagination exceeded {MAX_PAGES} pages for {path}");
+            }
+        } else {
+            let mut next_page = 1usize;
+            let mut tasks = tokio::task::JoinSet::new();
+            while next_page < page_count.unwrap_or(1) || !tasks.is_empty() {
+                while tasks.len() < 8 && next_page < page_count.unwrap_or(1) {
+                    let client = self.clone();
+                    let resource = path.to_string();
+                    let page = next_page;
+                    tasks.spawn(async move {
+                        let result = client.list_page(&resource, page).await;
+                        (page, result)
+                    });
+                    next_page += 1;
+                }
+
+                let joined = tasks
+                    .join_next()
                     .await
-                {
-                    Ok(response) => response,
-                    Err(error) => {
-                        self.log_exchange(
-                            "GET",
-                            path,
-                            None,
-                            started,
-                            Some(serde_json::json!({"page": page, "pageSize": PAGE_SIZE})),
-                            None,
-                            "transport_error",
-                            Some(error.to_string()),
-                        )
-                        .await;
-                        return Err(error).with_context(|| {
-                            format!("Request failed while listing {path}, page {page}")
-                        });
-                    }
-                };
-                let status = response.status();
-                let retry_after = response
-                    .headers()
-                    .get(reqwest::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .map(str::to_string);
-                let body = match response.text().await {
-                    Ok(body) => body,
-                    Err(error) => {
-                        self.log_exchange(
-                            "GET",
-                            path,
-                            Some(status.as_u16()),
-                            started,
-                            Some(serde_json::json!({"page": page, "pageSize": PAGE_SIZE})),
-                            None,
-                            "response_read_error",
-                            Some(error.to_string()),
-                        )
-                        .await;
-                        return Err(error).with_context(|| {
-                            format!("Failed to read Webex list response for {path}, page {page}")
-                        });
-                    }
-                };
-                let response_value = serde_json::from_str::<Value>(&body).ok();
-                self.log_exchange(
-                    "GET",
-                    path,
-                    Some(status.as_u16()),
-                    started,
-                    Some(serde_json::json!({"page": page, "pageSize": PAGE_SIZE})),
-                    response_value.clone(),
-                    if status.is_success() {
-                        "success"
-                    } else if status.as_u16() == 429 {
-                        "rate_limited"
-                    } else {
-                        "http_error"
-                    },
-                    (!status.is_success()).then(|| format!("HTTP {}", status)),
-                )
-                .await;
+                    .context("WxCC pagination worker set ended unexpectedly")?;
+                let (page, result) = joined.context("WxCC pagination worker panicked")?;
+                let (items, reported_pages, reported_total) = result?;
+                pages.insert(page, items);
 
-                if status.as_u16() == 429 && retries < MAX_RATE_LIMIT_RETRIES {
-                    let delay = rate_limit_retry_delay(retry_after.as_deref(), retries);
-                    tracing::warn!(
-                        resource = path,
-                        page,
-                        retry = retries + 1,
-                        max_retries = MAX_RATE_LIMIT_RETRIES,
-                        delay_seconds = delay.as_secs(),
-                        "Webex API rate limit reached; retrying list request"
-                    );
-                    tokio::time::sleep(delay).await;
-                    retries += 1;
-                    continue;
+                if let Some(reported) = reported_pages {
+                    page_count = Some(page_count.unwrap_or(1).max(reported));
                 }
-                if !status.is_success() {
-                    bail!("Webex API rejected {path}, page {page} (HTTP {})", status);
+                if let Some(total) = reported_total {
+                    let reported_pages = total.div_ceil(PAGE_SIZE);
+                    page_count = Some(page_count.unwrap_or(1).max(reported_pages));
                 }
-                let value = response_value.context(format!(
-                    "Webex API returned invalid JSON for {path}, page {page}"
-                ))?;
-                break response_items(value).with_context(|| {
-                    format!("Unexpected list response shape for {path}, page {page}")
-                })?;
-            };
-
-            let count = items.len();
-            all.extend(items);
-            if count < PAGE_SIZE {
-                return Ok(all);
+                let expected = page_count.unwrap_or(1);
+                anyhow::ensure!(
+                    expected <= MAX_PAGES,
+                    "Webex API pagination for {path} requires {expected} pages, exceeding the safety limit {MAX_PAGES}"
+                );
             }
         }
-        bail!("Webex API pagination exceeded {MAX_PAGES} pages for {path}")
+
+        let expected_pages = page_count.unwrap_or(pages.len());
+        anyhow::ensure!(
+            pages.len() == expected_pages
+                && (0..expected_pages).all(|page| pages.contains_key(&page)),
+            "Webex API pagination for {path} is incomplete: fetched {} of {} pages",
+            pages.len(),
+            expected_pages
+        );
+
+        let mut all = Vec::new();
+        let mut seen_ids = HashSet::new();
+        let mut raw_count = 0usize;
+        for page in 0..expected_pages {
+            let items = pages
+                .get(&page)
+                .with_context(|| format!("Webex API pagination for {path} is missing page {page}"))?;
+            raw_count = raw_count.saturating_add(items.len());
+            for item in items {
+                let id = id_at(item);
+                if id.is_empty() || seen_ids.insert(id) {
+                    all.push(item.clone());
+                }
+            }
+        }
+
+        let reported_total = if first_total.is_some() {
+            Some(first_total.unwrap_or_default())
+        } else {
+            None
+        };
+        if let Some(total) = reported_total {
+            anyhow::ensure!(
+                raw_count == total && all.len() == total,
+                "Webex API pagination for {path} fetched {raw_count} raw and {} unique records, but the first page reported {total}",
+                all.len()
+            );
+        }
+        tracing::info!(
+            resource = path,
+            pages = expected_pages,
+            records = all.len(),
+            "Webex API parallel pagination completed"
+        );
+        Ok(all)
     }
+}
+
+fn pagination_usize(value: &Value, paths: &[&str]) -> Option<usize> {
+    paths.iter().find_map(|path| {
+        value.pointer(path).and_then(|value| {
+            value
+                .as_u64()
+                .and_then(|number| usize::try_from(number).ok())
+                .or_else(|| value.as_str().and_then(|text| text.parse::<usize>().ok()))
+        })
+    })
+}
+
+fn response_total_pages(value: &Value) -> Option<usize> {
+    pagination_usize(
+        value,
+        &[
+            "/meta/totalPages",
+            "/metadata/totalPages",
+            "/totalPages",
+            "/total_pages",
+            "/pageCount",
+            "/page_count",
+        ],
+    )
+}
+
+fn response_total_records(value: &Value) -> Option<usize> {
+    pagination_usize(
+        value,
+        &[
+            "/meta/totalRecords",
+            "/metadata/totalRecords",
+            "/totalRecords",
+            "/total_records",
+            "/totalElements",
+            "/total_elements",
+            "/total",
+        ],
+    )
 }
 
 fn response_resource(value: Value) -> Value {
