@@ -259,3 +259,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Write to a unique temporary file in the same directory, flush and sync it, then atomically replace the destination. Preserve the previous file until the new export is complete and validated.
 - **Regression test:** Pre-create a known-good output, inject a writer failure after the first chunk, and assert the original file remains byte-for-byte unchanged. Test successful replacement separately.
 
+
+### R-034 — CRM bulk update reports success when an agent-only action has no Agent Profile to update
+- **Classification:** Confirmed bulk-update false-success defect.
+- **Severity:** P2.
+- **Evidence:** `apps/runner/src/runner/assets/js/crm-manager.js:1551-1561` adds `agent_profile_id` and `agent_profile_update` only when `profile.id` exists. The CRM user filter explicitly allows `no_profile` at `templates.rs:1503`, so such users can be selected. If the selected action is only Agent Status or Sync Email Identity, the generated update item contains only `user_id`. In `apps/crm/src/main.rs:447-502`, the bulk handler performs no mutation when neither `user_update` nor `agent_profile_update` is present, but treats an empty error list as success and increments `updated`.
+- **Trigger:** Select a CRM user with no Agent Profile, choose only “Agent active” or “Sync email identity” in Bulk Update CRM, and apply.
+- **Impact:** The UI reports that the user was updated although the requested Agent Profile change was not attempted.
+- **Correction:** Reject or explicitly mark unsupported per-user actions when no profile exists; optionally create the profile if that is the intended workflow. The backend must reject an update item with no mutation fields instead of counting it as success.
+- **Regression tests:** For a user without a profile, an agent-only bulk update must return a per-user failure or perform an explicitly requested profile creation. It must never count a no-op item as updated.
+
