@@ -339,3 +339,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Validate that the custom template is non-empty and contains exactly the required {sections} placeholder; otherwise fail before sending or deliberately fall back to the built-in template. Include the path in the validation error.
 - **Regression test:** Empty template and missing-placeholder template must not produce a successful blank report; valid template must include all generated sections.
 
+
+### R-042 — Webex license assignment validates selected IDs against only the first license-catalog page
+- **Classification:** Confirmed pagination correctness defect for organizations whose license catalog spans multiple pages.
+- **Severity:** P2.
+- **Evidence:** apps/wxcc_handler/src/wxcc/data.rs:1985-2024 performs a single GET to https://webexapis.com/v1/licenses, reads only the response's items array, and rejects any selected license ID not found in that one response. It does not follow the Link header or use the existing paginated Webex catalog collection path used to populate the UI.
+- **Trigger:** The organization's Webex license catalog has more than one page and the user selects a valid license present on a later page.
+- **Impact:** The UI can display a valid license from the fully paginated catalog, but the assignment endpoint rejects it as not present in the current catalog.
+- **Correction:** Reuse the shared Webex API pagination helper to fetch the complete license catalog before validating selected IDs, or validate selected IDs directly against a single authoritative endpoint that supports lookup.
+- **Regression test:** Mock a two-page license catalog with the selected ID on page two; assert assignment validation accepts the ID and follows the next link.
+
