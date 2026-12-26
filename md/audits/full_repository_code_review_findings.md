@@ -563,3 +563,12 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Build DOM nodes with textContent/setAttribute rather than HTML concatenation for manifest and preview values, or apply context-appropriate escaping to every dynamic text and attribute value. Do not treat URL/attribute escaping as interchangeable with text escaping.
 - **Regression test:** Supply manifest fields and preview error/period values containing quotes, ampersands, angle brackets, and script-like text; assert they render literally and do not create additional elements/attributes or execute script.
 
+
+### R-064 — Updater rollback tests inspect PowerShell source text instead of executing the update lifecycle
+- **Classification:** Confirmed test-coverage gap, not a demonstrated runtime defect.
+- **Severity:** P2 verification gap.
+- **Evidence:** The tests in apps/crm_updater/src/crm_updater/update.rs named update_script_preflights_replacements_before_stopping_apps and update_script_stages_verifies_and_rolls_back_partial_replacements assert script substrings/order and textual presence of rollback commands. They do not execute apply_update.ps1 or assert actual file contents, process states, restart outcomes, or rollback behavior after a controlled failure.
+- **Impact:** The tests can pass while PowerShell runtime behavior is broken by syntax, quoting, filesystem semantics, process timing, or a failure path that is textually present but not actually reached.
+- **Correction:** Add Windows integration tests that run the script against temporary directories and controlled dummy executables/processes. Assert file hashes, backup restoration, process stop/restart state, and behavior when a later replacement or restart fails. Keep source-contract tests as fast supplemental checks, not the only rollback verification.
+- **Regression test:** Execute the update script in a disposable test environment, force failure after the first replacement and during restart, and verify the exact on-disk binaries and process state.
+
