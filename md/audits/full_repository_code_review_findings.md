@@ -1,0 +1,167 @@
+# Full Repository Code Review — Findings
+
+## Review status
+- **Status:** In progress; this is an evidence-based interim findings register, not a claim that every source file has been fully reviewed.
+- **Baseline:** `main` at `95a12932a2ef65e1cc3b92ec9ee075570fa3f31a`.
+- **Repository inventory:** 360 tracked files; 181 Rust/JavaScript/PowerShell source files; 45 test-related paths; six application packages plus the shared `crm_tool` package.
+- **Review method:** current-source inspection, repository-wide file inventory, targeted searches for process/async/filesystem/error/security patterns, review of current workflows and historical audit records. Historical findings are revalidated rather than copied forward.
+- **Open PR overlap:** PR #555 is open and contains proposed fixes for shared diagnostics redaction/locking, pagination, and updater rollback. Its proposed changes are not part of the baseline `main` reviewed here. Avoid duplicating those changes; verify its final diff and CI before disposition.
+
+Severity:
+- **P0:** critical security exposure, material data loss/corruption, or critical false-success.
+- **P1:** high-impact security, correctness, or reliability defect.
+- **P2:** meaningful reliability, resource, maintainability, or verification gap.
+- **P3:** low-risk hardening or cleanup.
+
+## Confirmed findings on the reviewed main baseline
+
+### R-001 — WXCC OAuth credentials and tokens are persisted as plaintext
+- **Severity:** P1
+- **Evidence:** `apps/wxcc_handler/src/wxcc/config.rs:5-22` serializes `client_secret`, `access_token`, and `refresh_token` as ordinary fields. `load()` uses `load_or_create_config` and `save()` serializes the entire struct to JSON before calling `atomic_write` (approximately lines 78-82 and 130-139).
+- **Scenario:** Anyone able to read the WXCC config file or a backup can recover the OAuth client secret and long-lived refresh token.
+- **Impact:** Credential compromise and persistent API access. Custom Debug redaction does not protect serialized config at rest.
+- **Recommended fix:** Store secrets/tokens in Windows DPAPI (following the existing CRM token-store pattern); keep non-secret settings in JSON. Preserve migration compatibility and avoid deleting old credentials until successful DPAPI migration.
+- **Required tests:** Windows behavioral round-trip using DPAPI; confirm plaintext JSON omits secret/token values; migration and corrupted-cache behavior; verify Debug and error logs remain redacted.
+
+### R-002 — YASWEB password is serialized into its JSON configuration
+- **Severity:** P1
+- **Evidence:** `apps/yasweb/src/yasweb/config.rs:260-271` derives Serialize/Deserialize and includes `password: Option<String>`; it is not skipped or encrypted when populated.
+- **Scenario:** A configured YASWEB password is written to the normal configuration JSON and can be read by any principal with access to that file or its backups.
+- **Impact:** Exposure of a portal account credential at rest. Debug redaction, if present, does not change serialized storage.
+- **Recommended fix:** Move the password into DPAPI-backed secret storage, retaining the current JSON field only as a migration input and removing it after a successful migration.
+- **Required tests:** Windows migration/round-trip and proof that the persisted JSON contains no plaintext password.
+
+### R-003 — Authenticated YASWEB HTML/iframe snapshots are enabled by default and have no evident retention policy
+- **Severity:** P1
+- **Evidence:** `apps/yasweb/src/yasweb/config.rs:276-281,304-306,329-335` defaults `save_html_diagnostics` to true. `apps/yasweb/src/main.rs:832-838` enables persistence unless explicitly disabled (or diagnostics mode is requested). `apps/yasweb/src/yasweb/browser/debug.rs:44-68` writes authenticated page and frame HTML; `persist_html` creates `debug_html` under the executable directory and writes snapshots (approximately lines 71-149 and 334-370).
+- **Scenario:** A normal run using a new or legacy config stores full authenticated page and cross-origin iframe HTML, which may include patient/customer data and session material.
+- **Impact:** Sensitive data accumulates locally outside the structured redaction pipeline. No bounded retention/cleanup mechanism was found in the reviewed YASWEB runtime path.
+- **Recommended fix:** Default this option to false; make diagnostic capture explicit and time-bounded, document the data sensitivity, and provide cleanup/retention controls. Keep an explicit opt-in for troubleshooting.
+- **Required tests:** Default/legacy config behavior, explicit opt-in, cleanup/retention behavior, and runtime test proving no HTML files are created when disabled.
+
+### R-004 — YASWEB TRACE payload logging does not redact patient/business PII
+- **Severity:** P1
+- **Evidence:** `apps/yasweb/src/yasweb/diagnostics.rs:16-37` redacts credential-like keys but not names, email, phone, MRN/MRNO, medical-record IDs, or other patient identifiers. `apps/yasweb/src/yasweb/api.rs:350-370` writes a redacted request payload to TRACE using this helper; the request body formatter also uses the same limited redaction path. Repository logging defaults file output to TRACE (documented in `AGENTS.md`).
+- **Scenario:** API payloads containing patient or customer identifiers in ordinary fields are written to routine YASWEB application logs even though credentials are hidden.
+- **Impact:** Sensitive personal/business data disclosure in log files and diagnostic bundles.
+- **Recommended fix:** Apply a shared, centrally tested PII redaction policy to every YASWEB diagnostic path, including nested JSON and free-text fields. Avoid duplicating divergent redaction implementations.
+- **Required tests:** Nested MRN/MRNO, medical-record ID, DOB/birth-year, names, email/phone, free-text payloads, and credential redaction; assert actual persisted log content, not only helper output.
+- **PR overlap:** PR #555 states that it adds patient-identifier/free-text redaction to shared HTTP and YASWEB diagnostics. Verify that its final implementation covers the direct TRACE events above before closing this finding.
+
+### R-005 — Failed ZIP validation can leave staged executables that are applied on a later updater run
+- **Severity:** P1
+- **Evidence:** `apps/crm_updater/src/crm_updater/update.rs:53-65` extracts a draft ZIP directly into the persistent downloads directory. `extract_zip` writes every enclosed file there (approximately lines 159-190). Only after extraction does `select_replacements` reject unconfigured or duplicate files (approximately lines 193-240). The ZIP itself has a `FileCleanupGuard`, but extracted files do not have a staging-directory cleanup guard. If no new draft exists on the next run, lines 67-80 collect any already-present configured source binaries and feed them back into `select_replacements`.
+- **Scenario:** A ZIP contains one or more configured executable names plus an extra unconfigured file (or duplicate entries). The first run rejects the package after extraction but leaves the configured executable(s) in downloads. A later run finds no draft and treats those leftovers as already-staged binaries, bypassing the original package-level rejection.
+- **Impact:** A package rejected by validation can be applied on a subsequent run; stale/partial extracted content can also be mistaken for a fresh update.
+- **Recommended fix:** Extract into a unique invocation-owned staging directory. Validate the entire archive, expected file set, sizes, and authenticity before promoting selected binaries to the updater's trusted staging area. Always clean the staging directory on every failure path. Never treat files left by a failed package as a trusted pre-staged update.
+- **Required tests:** Behavioral tests for extra entries, duplicate entries, corrupt archive midway through extraction, failure after extraction, and a second invocation proving rejected binaries cannot be applied.
+
+### R-006 — Outlook update draft is deleted before the update package is validated
+- **Severity:** P1
+- **Evidence:** `apps/crm_updater/src/crm_updater/scripts/scan_update_drafts.ps1:33-37` saves the matching attachment and immediately calls `$TargetItem.Delete()`. ZIP decryption, extraction, package mapping validation, and replacement preflight happen later in Rust/PowerShell.
+- **Scenario:** The downloaded attachment is corrupt, has the wrong password, contains unexpected files, or fails validation after Outlook deletes the draft.
+- **Impact:** The only source copy of the update may be lost before the updater knows it can use the package.
+- **Recommended fix:** Do not consume/delete the draft during discovery. Retain it until package validation and safe staging succeed; preferably move it to a processed/archive folder only after a defined successful commit point.
+- **Required tests:** Simulate invalid archive and replacement failure; verify the draft remains recoverable and is not silently consumed.
+
+### R-007 — Update ZIP extraction has no explicit archive resource limits
+- **Severity:** P2
+- **Evidence:** `apps/crm_updater/src/crm_updater/update.rs:159-188` iterates all ZIP entries and copies each decompressed stream to disk with `std::io::copy`; there is no configured cap for entry count, per-entry uncompressed size, total expanded size, or compression ratio.
+- **Scenario:** A malformed or hostile update draft contains excessive entries or highly compressed data.
+- **Impact:** Disk exhaustion, long-running extraction, and resource exhaustion before package validation.
+- **Recommended fix:** Enforce limits on entry count, per-file and total uncompressed bytes, reject unsupported entry types, and extract into a quota-bounded temporary staging directory.
+- **Required tests:** Oversized entry, aggregate size overflow, too many entries, and cleanup after limit rejection.
+
+### R-008 — PR format job has write permissions and persists checkout credentials
+- **Severity:** P1
+- **Evidence:** `.github/workflows/test.yml:124-135` gives the format job `contents: write` and checks out the PR head without disabling credential persistence. Lines 155-167 run formatting, commit, and push changes back to the PR branch.
+- **Scenario:** PR-controlled workflow/build content executes in a job that has a write-capable token available in the checkout context; same-repository PRs can receive write permissions.
+- **Impact:** An untrusted or compromised PR workflow can potentially exfiltrate a write token or modify repository content. Automatic mutation also makes the tested commit differ from the original PR event.
+- **Recommended fix:** Make PR validation read-only, use `persist-credentials: false`, and make formatting a check-only step. Provide a separate explicit maintainer-invoked formatting action if auto-fix is still desired, with an approval gate and narrowly scoped permissions.
+- **Required tests:** Workflow static validation and a PR run confirming no token write permission or branch mutation is required.
+
+### R-009 — Shared HTTP diagnostics locks do not coordinate separate processes
+- **Severity:** P2
+- **Evidence:** `src/http_diagnostics.rs:10-12` defines process-local `std::sync::Mutex` locks. Schema read-modify-write occurs under `SCHEMA_LOCK` (approximately lines 61-74); append writes occur under `LOG_LOCK` (approximately lines 133-149). These locks do not synchronize separate CRM/Runner/Tasker/WxCC processes.
+- **Scenario:** Two instances of the same application write the same API log or response-schema file concurrently.
+- **Impact:** Interleaved JSONL records, lost schema variants, or corrupted schema JSON.
+- **Recommended fix:** Use an OS-level file lock for cross-process serialization and atomic replacement for schema metadata.
+- **PR overlap:** PR #555 states that it adds OS-level locking and atomic schema persistence. Verify its implementation and concurrent-process tests before treating this finding as resolved.
+
+### R-010 — Webex OAuth exchange and refresh requests have no explicit timeout
+- **Severity:** P2
+- **Evidence:** `apps/wxcc_handler/src/wxcc/auth.rs` uses `reqwest::Client::new()` for both authorization-code exchange (approximately lines 378-400) and refresh-token exchange (approximately lines 433-455), without a request timeout.
+- **Scenario:** DNS, network, TLS, or upstream service stalls during OAuth.
+- **Impact:** The command can remain pending indefinitely rather than returning a bounded error.
+- **Recommended fix:** Reuse a configured client with explicit connect and total request timeouts; bound response-body size as well.
+- **Required tests:** Local mock server that stalls connection/body and proves timeout/error propagation.
+
+### R-011 — Configured email-template read failure can continue with an empty email body
+- **Severity:** P2
+- **Evidence:** `apps/tasker/src/tasker/email/client.rs:461-470` converts a template read error into an empty string after logging the error. The flow continues to render and send the email (approximately lines 560-650).
+- **Scenario:** Email sending is enabled and a configured template exists but is unreadable due to permissions, transient I/O, or corruption.
+- **Impact:** Tasker can send an empty or malformed email while reporting the bucket as processed.
+- **Recommended fix:** Propagate the read error or deliberately fall back to the known built-in default template; do not continue with an empty body.
+- **Required tests:** Unreadable configured template with sending enabled must either fail before sending or use the documented fallback.
+
+### R-012 — Updater rollback tests primarily inspect source text rather than runtime behavior
+- **Severity:** P2
+- **Evidence:** `apps/crm_updater/src/crm_updater/update.rs` tests such as `update_script_preflights_replacements_before_stopping_apps` and `update_script_stages_verifies_and_rolls_back_partial_replacements` inspect strings/order in `apply_update.ps1`; they do not execute the script against controlled processes/files and prove rollback state.
+- **Scenario:** Script text contains the expected marker but runtime behavior differs due to PowerShell semantics, process locks, path resolution, or timing.
+- **Impact:** CI can pass without proving the updater's critical replacement/rollback invariant.
+- **Recommended fix:** Add Windows behavioral integration tests using temporary executable fixtures and controlled child processes; assert file hashes and original process run state after injected failures.
+- **Required tests:** Partial replacement failure, restart failure, process-stop timeout, rollback failure reporting, and successful restart commit point.
+
+## CI/CD and repository quality findings
+
+### CI-001 — No stable aggregate PR gate
+- **Severity:** P1 (for the stated every-PR merge requirement)
+- **Evidence:** `.github/workflows/test.yml` has separate conditional jobs for detection, format, Clippy, tests, JS, PowerShell, and dependency audit, but no final job that aggregates all required outcomes.
+- **Impact:** There is no single deterministic check name that can be configured as the required merge status for all PR types.
+
+### CI-002 — PR workflow path filters skip some PRs entirely
+- **Severity:** P1 relative to the user's request for every PR; otherwise P2
+- **Evidence:** `.github/workflows/test.yml:8-28` uses a path allowlist that excludes Markdown-only changes and several repository configuration files. GitHub does not start this workflow when a PR changes only excluded paths.
+- **Impact:** Those PRs receive no quality-gate run from this workflow.
+- **Conflict requiring decision:** Root `AGENTS.md` contains an existing repository memory saying this workflow should trigger only for Rust files, `Cargo.toml`, and `Cargo.lock`. The user's current request asks for review before every PR is merged. Resolve this scope conflict before changing triggers.
+
+### CI-003 — Format job mutates PR branches and later jobs check out a mutable branch name
+- **Severity:** P2
+- **Evidence:** Format job runs `cargo fmt` and pushes a new commit (lines 152-167); later Clippy/test jobs check out `pull_request.head.ref` (lines 186-191 and 221-225), not the immutable PR head SHA or synthetic merge commit.
+- **Impact:** CI may test a different commit than the triggering PR event, and does not reliably validate the merge result against the current base branch.
+- **Recommended fix:** Check out the event's merge commit for PR validation (or default PR checkout behavior), make formatting check-only, and ensure all jobs validate the same immutable commit.
+
+### CI-004 — Dependency audit does not enforce configured license and ban policies
+- **Severity:** P2
+- **Evidence:** `.github/workflows/test.yml:294-320` runs `cargo audit` and `cargo deny check advisories` only. Root `deny.toml` contains `[licenses]` and `[bans]` policy, but those sections are not evaluated by this command.
+- **Impact:** License allowlist and duplicate-version policy are not enforced in CI.
+- **Recommended fix:** Run the complete configured `cargo deny check` (or explicit advisories/licenses/bans checks) and document any justified exceptions with rationale and review/expiry criteria.
+
+### CI-005 — Cache sharing across independent matrix jobs is not equivalent to one sequential build cache
+- **Severity:** P2
+- **Evidence:** Clippy and test use separate Windows runners per package matrix while sharing the same `rust-repo-windows` cache key. Jobs restore independent cache snapshots and can race to save the same immutable cache key.
+- **Impact:** Repeated compilation and nondeterministic cache contents reduce cache effectiveness; each package's clippy/test/build is not reusing one live target directory.
+- **Recommended fix:** Prefer the requested single sequential Windows job: format check, language validation, affected-package Clippy, tests/builds, and dependency checks with one cache/target directory. Keep package detection deterministic and fail closed.
+
+### CI-006 — Required branch-protection status settings could not be verified
+- **Status:** Unknown, not a confirmed defect.
+- **Evidence:** Rulesets endpoint returned an empty list; branch-protection endpoint returned 403 due the connected GitHub integration lacking administration permission.
+- **Action:** After workflow implementation, a repository administrator must configure the final stable gate as a required status check and verify direct pushes are restricted. Do not claim branch protection is absent.
+
+## Additional observations (not yet classified as defects)
+- The workspace/package separation is explicit and generally appropriate for the six independent executables.
+- Runner process execution has bounded stdout/stderr capture and timeout/process-tree cleanup paths; do not re-report old unbounded-output or unbounded-queue claims without fresh evidence.
+- The local Runner GUI parser has explicit request/header/body bounds and rejects chunked transfer encoding; the old unbounded-request claim in historical audits is stale.
+- CRM's shared token store uses Windows DPAPI, while WXCC and YASWEB configuration storage currently do not use the same protection.
+- ZIP path traversal is partially mitigated by `ZipFile::enclosed_name()`; the remaining updater concern is staging/cleanup, authenticity, and archive resource limits.
+- Many `unwrap`/ `expect` occurrences are in tests or guarded by immediately preceding invariants. Do not mechanically remove them without tracing reachability.
+- The root crate has `#![forbid(unsafe_code)]`; each independent app crate should be checked for its own crate-level lint policy. No confirmed production unsafe block was established by the initial targeted search.
+- Large files (Runner GUI templates/handlers, CRM GUI fetcher, YASWEB API, WxCC data) are maintenance hotspots, not automatic SRP defects. Refactor only where concrete coupling or change risk is demonstrated.
+
+## Next audit work
+1. Complete module-by-module review for Runner, CRM, Tasker, YASWEB, WxCC Handler, CRM Updater, and shared utilities.
+2. Reconcile every historical audit finding against current source and mark fixed/stale/open with evidence.
+3. Review JavaScript/PowerShell assets and test behavior, not only Rust.
+4. Finalize severity and report only confirmed findings.
+5. Resolve the PR trigger-scope conflict with the user.
+6. Implement the approved PR quality gate and documentation on this branch; keep a single open PR and do not merge automatically.
