@@ -113,6 +113,7 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - PR #555's proposed shared HTTP diagnostics redaction and cross-process locking changes; verify actual diff and tests after its final state.
 - Whether YASWEB TRACE and shared HTTP diagnostics redact every relevant field in actual CRM/WxCC/YASWEB payload schemas. Do not classify unverified schema assumptions as findings.
 - Whether the Webex `GET /v1/licenses` endpoint can paginate for large organizations. `collect_webex_licenses()` currently reads only the first `items` array and does not inspect a `Link` header; verify the endpoint's actual pagination contract/response before classifying this as a truncation defect.
+- Confirm the CRM call-log API's representation for an unlinked call's `first_name`/`last_name`. `process_bulk_crm_call()` treats a call as unlinked only when both fields are explicitly JSON null; empty strings or omitted fields bypass contact lookup/creation. Verify actual API samples before classifying this as a defect.
 - Runner process-tree cancellation behavior and other historical audit claims not yet reproduced.
 - Full review of remaining Runner, CRM, Tasker, YASWEB, WxCC Handler, CRM Updater, shared utilities, PowerShell scripts, JavaScript assets, and integration tests.
 - Reconcile older audit documents against current code and mark each historical item fixed, stale, accepted, or still open.
