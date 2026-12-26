@@ -764,7 +764,8 @@ mod tests {
         }
 
         fn run_scenario(directory: &Path, autostart: bool) {
-            let old_executable = build_helper(directory, "crm-updater-rollback-fixture", &"c".repeat(40));
+            let old_executable =
+                build_helper(directory, "crm-updater-rollback-fixture", &"c".repeat(40));
             let source_executable = build_helper(directory, "update", &"b".repeat(40));
             let original_bytes = std::fs::read(&old_executable).unwrap();
             let missing_executable = directory.join("missing.exe");
