@@ -47,6 +47,16 @@ fn is_sensitive_key(key: &str) -> bool {
         "patientbirthdate",
         "patientid",
         "uhid",
+        "patientname",
+        "firstname",
+        "lastname",
+        "fullname",
+        "displayname",
+        "email",
+        "phone",
+        "mobile",
+        "address",
+        "contactnumber",
     ]
     .iter()
     .any(|needle| normalized.contains(needle))
@@ -81,6 +91,14 @@ fn redact_text(text: &str) -> String {
         "dateofbirth",
         "date_of_birth",
         "dob",
+        "patientname",
+        "firstname",
+        "lastname",
+        "email",
+        "phone",
+        "mobile",
+        "address",
+        "uhid",
     ];
     if credential_markers
         .iter()
@@ -242,6 +260,9 @@ mod tests {
             "MRNO": "MR-123",
             "medical_record_number": "MR-456",
             "patient": {
+                "patientName": "Private Patient",
+                "phone": "+966500000000",
+                "email": "patient@example.invalid",
                 "DOB": "1985-04-03",
                 "birth_year": 1985,
                 "items": [{"MRN": "MR-789", "status": "open"}]
@@ -251,6 +272,9 @@ mod tests {
         let actual = redact_json(&input);
         assert_eq!(actual["MRNO"], "[REDACTED]");
         assert_eq!(actual["medical_record_number"], "[REDACTED]");
+        assert_eq!(actual["patient"]["patientName"], "[REDACTED]");
+        assert_eq!(actual["patient"]["phone"], "[REDACTED]");
+        assert_eq!(actual["patient"]["email"], "[REDACTED]");
         assert_eq!(actual["patient"]["DOB"], "[REDACTED]");
         assert_eq!(actual["patient"]["birth_year"], "[REDACTED]");
         assert_eq!(actual["patient"]["items"][0]["MRN"], "[REDACTED]");
