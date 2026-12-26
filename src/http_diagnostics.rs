@@ -421,9 +421,39 @@ fn sanitize_endpoint(endpoint: &str) -> String {
     segments.join("/")
 }
 
+fn patient_context_key(key: &str) -> bool {
+    let normalized = key
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .map(|character| character.to_ascii_lowercase())
+        .collect::<String>();
+    [
+        "mrn",
+        "mrno",
+        "medicalrecordno",
+        "medicalrecordnumber",
+        "medicalrecordid",
+        "patientid",
+        "uhid",
+        "patientname",
+        "patientdob",
+        "dateofbirth",
+        "birthdate",
+        "dob",
+    ]
+    .iter()
+    .any(|needle| normalized.contains(needle))
+}
+
 fn redact_value(value: &mut Value) {
+    redact_value_in_context(value, false);
+}
+
+fn redact_value_in_context(value: &mut Value, inherited_patient_context: bool) {
     match value {
         Value::Object(object) => {
+            let patient_context = inherited_patient_context
+                || object.keys().any(|key| patient_context_key(key));
             let user_like = object.keys().any(|key| {
                 let normalized = key
                     .chars()
@@ -443,18 +473,20 @@ fn redact_value(value: &mut Value) {
                 .any(|needle| normalized.contains(needle))
             });
             for (key, child) in object.iter_mut() {
-                if sensitive_key(key) || (user_like && key.eq_ignore_ascii_case("id")) {
+                let generic_patient_field = patient_context
+                    && (key.eq_ignore_ascii_case("name") || key.eq_ignore_ascii_case("id"));
+                if sensitive_key(key) || generic_patient_field || (user_like && key.eq_ignore_ascii_case("id")) {
                     if !child.is_null() {
                         *child = Value::String("[REDACTED]".to_string());
                     }
                 } else {
-                    redact_value(child);
+                    redact_value_in_context(child, patient_context);
                 }
             }
         }
         Value::Array(items) => {
             for item in items {
-                redact_value(item);
+                redact_value_in_context(item, inherited_patient_context);
             }
         }
         _ => {}
@@ -554,6 +586,28 @@ mod tests {
         assert_eq!(event["request_body"]["authorization"], "[REDACTED]");
         assert_eq!(event["request_body"]["enabled"], false);
         assert_eq!(event["response_body"]["id"], "user-123");
+    }
+
+    #[test]
+    fn redacts_generic_name_and_id_inside_patient_context_only() {
+        let mut event = serde_json::json!({
+            "response_body": {
+                "patient": {
+                    "MRN": "MR-123",
+                    "name": "Private Patient",
+                    "id": "patient-123",
+                    "related": [{"name": "Private Related Name", "id": "related-123"}]
+                },
+                "team": {"name": "Support Team", "id": "team-123"}
+            }
+        });
+        redact_event(&mut event);
+        assert_eq!(event["response_body"]["patient"]["name"], "[REDACTED]");
+        assert_eq!(event["response_body"]["patient"]["id"], "[REDACTED]");
+        assert_eq!(event["response_body"]["patient"]["related"][0]["name"], "[REDACTED]");
+        assert_eq!(event["response_body"]["patient"]["related"][0]["id"], "[REDACTED]");
+        assert_eq!(event["response_body"]["team"]["name"], "Support Team");
+        assert_eq!(event["response_body"]["team"]["id"], "team-123");
     }
 
     #[test]
