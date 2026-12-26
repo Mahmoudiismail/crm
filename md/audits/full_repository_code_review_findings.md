@@ -9,6 +9,17 @@
 - **Open PR overlap:** PR #555 is open. Its proposed changes are not part of the reviewed main baseline. It touches shared diagnostics redaction/locking, pagination, and updater rollback; those changes must be reviewed after its final diff is available and must not be duplicated.
 - **No source-code fixes have been made on this branch.** Changes so far are limited to the PR workflow and audit/plan documentation.
 
+### Application areas inspected in this pass (not yet exhaustive)
+- **Runner:** local GUI HTTP parser/origin checks, route dispatch, CRM Manager frontend flows, working-hours handlers/templates, process execution/cancellation, scheduler/dispatcher, configuration validation.
+- **CRM:** configuration/token-store flow, Cognito SRP/refresh, report fetch/download path, GUI pagination/filter/bulk-operation endpoints, CRM Manager backend operations.
+- **Tasker:** CSV reader/normalization/filtering/writer, user export, email template and attachment generation, CRM Open Sohail JSON extraction, OPD/Sat Figures/dashboard/department-split modules.
+- **YASWEB:** API client/request flow, configuration, browser login/navigation/download/debug modules, API CSV/XLSX export and top-level report orchestration.
+- **WxCC Handler:** OAuth authorization/callback/refresh, API client, pagination/rate-limit handling, inventory collection, CSV generation and process protocol.
+- **CRM Updater:** update pipeline, ZIP selection/extraction, detached PowerShell orchestration, replacement/rollback/restart script, log archive collection.
+- **Shared code and CI:** process protocol, script manager, HTTP diagnostics, affected-package detector/tests, PR workflow and path filters.
+
+This is a targeted module review, not a claim that every function and every test in those applications has been read or executed. Remaining work includes the rest of each module/test suite, runtime regression tests for the confirmed findings, a final comparison against PR #555, and a real Actions run.
+
 ## User-directed classification
 
 The user explicitly rejected treating the following as risks merely because the implementation exists: credential/token persistence in the current configuration model, YASWEB HTML diagnostic snapshots, updater staging/authenticity design, and the formatter job's write permission. They are **not findings in this review** and are omitted from the confirmed findings below. They may only be reconsidered if a concrete functional failure or violation of an agreed requirement is demonstrated.
@@ -190,7 +201,7 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Regression tests:** Stub the API and submit each invalid combination; assert that no create, license, or provisioning request is sent. Test the valid create-only, create-plus-license, and create-plus-WxCC paths separately.
 
 
-### R-028 — CRM Manager Refresh selects the wrong tab when Calls is active
+### R-028 — Global CRM Manager Refresh ignores the selected section outside Tickets and Leads
 - **Classification:** Confirmed UI functional defect.
 - **Severity:** P2.
 - **Evidence:** `apps/runner/src/runner/assets/js/crm-manager.js:1021-1024` selects `mainTab` for refresh only when it is `tickets` or `leads`; otherwise it refreshes `activeTab`. The Calls tab is selected explicitly by `selectManagerTab("calls")` at approximately lines 1034-1040, but it is omitted from the refresh condition.
