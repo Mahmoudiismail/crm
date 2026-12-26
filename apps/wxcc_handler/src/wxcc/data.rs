@@ -3471,6 +3471,7 @@ mod pagination_http_integration_tests {
                         429 => "Too Many Requests",
                         _ => "Internal Server Error",
                     };
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
                     let response = format!(
                         "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nRetry-After: 0\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                         body.len(),
