@@ -677,6 +677,7 @@ mod tests {
         assert!(script.contains("if (-not $ReplacementPhaseComplete)"));
         assert!(script.contains("Stopped newly started process"));
         assert!(script.contains("Rollback restarted original executable"));
+        // Rollback restores the previous runtime state, independent of autostart policy.
         assert!(script.contains(
             "if ($WasRunning -and (Test-Path -LiteralPath $App.destination_path -PathType Leaf))"
         ));
