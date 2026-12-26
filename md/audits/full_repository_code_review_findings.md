@@ -126,3 +126,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Keep the explicit empty-file behavior if intended, but propagate malformed-header errors with the file path. Consider making the distinction explicit: zero-byte/empty CSV may return `None`; parse/encoding errors must return `Err`.
 - **Regression test:** Supply one valid CSV and one malformed-header CSV; assert `process_files` fails and does not produce a success report. Keep a separate test proving a genuinely empty file is handled according to the intended policy.
 
+
+### R-023 — CSV exports do not neutralize spreadsheet formula-leading cell values
+- **Classification:** Confirmed CSV export hardening defect; exploitability depends on untrusted text being present in exported fields and the recipient opening the CSV in a spreadsheet application.
+- **Severity:** P2.
+- **Evidence:** Yasweb API CSV export returns string values unchanged in `apps/yasweb/src/yasweb/api.rs:1801-1809`; CRM Manager ticket/lead/user CSV generation writes supplied field strings unchanged through `csv_data` in `apps/crm/src/crm/gui_fetcher.rs:2763-2778`; Tasker writes processed ticket field values directly through `csv::Writer` in `apps/tasker/src/tasker/csv_task/writer.rs:291-327`. CSV quoting protects delimiters and line breaks, but does not prevent Excel from interpreting a cell beginning with formula characters (for example `=`, `+`, `-`, or `@`) as a formula.
+- **Trigger:** A user-controlled or externally sourced CRM/MIS field (such as a name, description, remark, or other text field) begins with a spreadsheet formula marker and the CSV is opened in Excel or another spreadsheet application.
+- **Impact:** Spreadsheet formula injection can execute a formula or external-link behavior in the recipient's spreadsheet session. The XLSX path in Yasweb uses explicit string-cell writes and is not covered by this CSV-specific finding.
+- **Correction:** Add one shared CSV-safe text-cell encoder that neutralizes formula-leading values (including leading whitespace/control characters before formula markers) while preserving the original business value as much as possible. Apply it to all user-controlled text fields in CSV exports; do not alter numeric cells or identifiers that are intentionally numeric.
+- **Regression tests:** Export cells beginning with `=`, `+`, `-`, `@`, tab, carriage return, and leading spaces before formula markers; verify the resulting CSV opens as literal text in Excel-compatible parsers and retains ordinary values unchanged.
+
