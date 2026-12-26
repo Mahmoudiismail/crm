@@ -664,3 +664,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Confirm the column contract. If it is CRM user Updated, use record.updated_at. If it is intended to show the latest change across both records, compare both timestamps and use the maximum; otherwise expose separate CRM User Updated and Agent Profile Updated fields.
 - **Regression test:** Provide a user record updated yesterday and an agent profile updated last month; assert the chosen documented semantics are reflected consistently in display, sorting, and date filters.
 
+
+### R-074 — CRM Users Updated From date is parsed as UTC while Updated To is parsed as local time
+- **Classification:** Confirmed timezone-boundary filter defect.
+- **Severity:** P2.
+- **Evidence:** apps/runner/src/runner/assets/js/crm-manager.js:345-347 compares `updated` against `Date.parse(this.userUpdatedFrom)` for the start date, but uses `Date.parse(this.userUpdatedTo + "T23:59:59")` for the end date. JavaScript parses a date-only ISO string (`YYYY-MM-DD`) as UTC, while a date-time string without an offset is interpreted in the browser's local timezone.
+- **Trigger:** A CRM user is updated during the first local hours of the selected Updated From date in a non-UTC timezone.
+- **Impact:** The start boundary is shifted relative to the local end boundary, so records updated near local midnight can be incorrectly excluded or included in the selected date range.
+- **Correction:** Parse both boundaries using one explicit timezone policy. For browser-local filters, construct both local midnight and local end-of-day dates from numeric components; alternatively compare normalized date strings in the intended timezone.
+- **Regression test:** In a non-UTC test timezone, include records just after local midnight and just before local end-of-day; assert both boundaries include the intended local calendar date.
+
