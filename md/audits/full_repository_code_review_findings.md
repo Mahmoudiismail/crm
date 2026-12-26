@@ -299,3 +299,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Normalize each header before classifying it as a time column, and compare normalized hour values rather than raw strings.
 - **Regression test:** Merge a history with headers `8:00` and `09:00`; assert the output contains only `08:00` and `09:00` once each and that values are preserved.
 
+
+### R-038 — Tasker OPD analysis silently omits unreadable or structurally incomplete source workbooks
+- **Classification:** Confirmed report data-completeness defect.
+- **Severity:** P1 when the report is used for operational decisions; otherwise P2.
+- **Evidence:** `apps/tasker/src/tasker/opd_task/data_extraction.rs:103-116` catches a workbook processing error, logs a warning, and continues to the next file instead of propagating the failure. The caller `opd_task::run()` receives only the partial `HashMap` and exports/emails it whenever at least one file contributed data. In addition, `filtered_rows_from_workbook()` only requires `Slots Booked` when `require_slots_booked` is true; OPD Analysis calls it with `false`, so missing `Total Slot`/ `Total Patient Seen` columns can be interpreted as zeros and silently exclude rows or generate zero counts.
+- **Trigger:** One discovered workbook is corrupt, lacks the `MIS_Report` sheet, has an unreadable range, or is missing a required data column while another workbook is valid.
+- **Impact:** The final OPD report can be generated and emailed with only a subset of the source workbooks or with silently zeroed counts, without a clear failure status.
+- **Correction:** Make `extract_new_data` return `Result`; propagate failures with the workbook path and validate the required columns for each caller. If skipping bad workbooks is an intentional business rule, make it explicit in the result and prevent a “complete/success” status when any input was skipped.
+- **Regression tests:** Provide two source workbooks where one is valid and one has a malformed/missing required column; assert the task fails or explicitly reports a partial result and does not send the normal success email. Test missing `Total Slot` and `Total Patient Seen` separately.
+
