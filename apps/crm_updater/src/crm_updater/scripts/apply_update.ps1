@@ -188,7 +188,7 @@ try {
                             Write-Log "FAILURE: Process '$ProcessName' (PID: $($Proc.Id)) failed to terminate after $TimeoutSeconds seconds."
                             throw "Process termination timeout"
                         } else {
-                            $StoppedTargetPaths.Add($ProcPath)
+                            [void]$StoppedTargetPaths.Add($ProcPath)
                         Write-Log "Process '$ProcessName' (PID: $($Proc.Id)) terminated successfully."
                         }
                     } else {
@@ -291,7 +291,7 @@ try {
                     if (-not $StartedProcess -or $StartedProcess.Id -le 0) {
                         throw "Start-Process did not return a valid process for '$DstPath'."
                     }
-                    $StartedProcesses.Add($StartedProcess)
+                    [void]$StartedProcesses.Add($StartedProcess)
                     Write-Log "Started '$DstPath' successfully; process_id=$($StartedProcess.Id)."
                 } else {
                     throw "Updated executable is missing and cannot be restarted: '$DstPath'."
@@ -353,8 +353,9 @@ try {
     }
 
     # Restore every previously replaced file in reverse order.
-    if (-not $ReplacementPhaseComplete -and $AppliedReplacements) {
-        for ($Index = $AppliedReplacements.Count - 1; $Index -ge 0; $Index--) {
+    if (-not $ReplacementPhaseComplete) {
+        if ($AppliedReplacements) {
+            for ($Index = $AppliedReplacements.Count - 1; $Index -ge 0; $Index--) {
             $Applied = $AppliedReplacements[$Index]
             try {
                 if ($Applied.HadOriginal -and (Test-Path -LiteralPath $Applied.Backup -PathType Leaf)) {
@@ -371,6 +372,7 @@ try {
                 Write-Log "ROLLBACK FAILURE for '$($Applied.Destination)': $_"
                 $RollbackFailed = $true
             }
+        }
         }
         # Restore the original run state for applications that were running
         # before the update. Apps configured with autostart=false stay stopped.
