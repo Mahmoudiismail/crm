@@ -522,3 +522,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Pin all validation jobs to an immutable SHA. Prefer the PR event's merge commit SHA (github.sha) so the workflow validates the merged result against the current base; if the workflow intentionally tests only the head, use head.sha. Keep any auto-format mutation separate and pass its resulting immutable commit SHA explicitly to downstream jobs.
 - **Regression test:** Push a second commit while the first PR workflow is queued; assert every validation job checks out the same immutable commit SHA recorded for that run.
 
+
+### R-060 — Updater diagnostic ZIP verification loads each full source and archived file into memory
+- **Classification:** Confirmed resource-exhaustion/reliability defect for large log files.
+- **Severity:** P2.
+- **Evidence:** apps/crm_updater/src/crm_updater/logs.rs:104-119 verifies every archive entry by reading the complete ZIP entry into archived_bytes with read_to_end(), then reads the complete source file into source_bytes with fs::read(), and compares the two Vec values. The collection includes recursive application .log files and debug HTML/JSON snapshots, with no per-file or total size cap. apps/crm_updater/src/main.rs invokes this collection before the update pipeline in the default run_all path and aborts when collection returns an error.
+- **Trigger:** One or more application logs/diagnostic snapshots are large enough that holding both copies of the largest file (plus archive/runtime buffers) exceeds available memory.
+- **Impact:** CRM Updater can exhaust memory or terminate during diagnostic collection, preventing the subsequent update pipeline from running.
+- **Correction:** Verify archive entries using streaming hashes or chunk-by-chunk comparison instead of two full Vec allocations. Consider a bounded total archive size and report an explicit skip/failure for oversized diagnostic files.
+- **Regression test:** Verify a large synthetic log file with bounded memory usage; assert the archive is still byte-identical and the update pipeline is not blocked by a memory spike.
+
