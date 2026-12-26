@@ -189,3 +189,13 @@ The gate is deterministic CI validation; it does not replace human semantic code
 - **Correction:** Validate every conditionally required field before the first network mutation. If provisioning requires a Contact Center license, validate that a suitable license is selected before creating the identity. Keep post-mutation errors for genuine remote failures and display completed steps distinctly.
 - **Regression tests:** Stub the API and submit each invalid combination; assert that no create, license, or provisioning request is sent. Test the valid create-only, create-plus-license, and create-plus-WxCC paths separately.
 
+
+### R-028 — CRM Manager Refresh selects the wrong tab when Calls is active
+- **Classification:** Confirmed UI functional defect.
+- **Severity:** P2.
+- **Evidence:** `apps/runner/src/runner/assets/js/crm-manager.js:1021-1024` selects `mainTab` for refresh only when it is `tickets` or `leads`; otherwise it refreshes `activeTab`. The Calls tab is selected explicitly by `selectManagerTab("calls")` at approximately lines 1034-1040, but it is omitted from the refresh condition.
+- **Trigger:** The user opens the Calls tab and presses its Refresh action (or a workflow invokes `refresh()` while Calls is active).
+- **Impact:** The page reloads the active Users tab instead of fetching Calls again, leaving the Calls table stale and issuing an unrelated request.
+- **Correction:** Include `calls` in the record-tab branch (or use a shared `RECORD_TABS` set for tickets, leads, and calls).
+- **Regression test:** Set `mainTab = "calls"` and `activeTab = "crm"`; invoke `refresh()` and assert that `loadTab("calls", true)` is called and `loadTab("crm", true)` is not.
+
