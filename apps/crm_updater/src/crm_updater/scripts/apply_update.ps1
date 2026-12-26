@@ -10,6 +10,22 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+function Get-Sha256Hash {
+    param([string]$LiteralPath)
+
+    $Algorithm = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $Stream = [System.IO.File]::OpenRead($LiteralPath)
+        try {
+            return [BitConverter]::ToString($Algorithm.ComputeHash($Stream)).Replace('-', '')
+        } finally {
+            $Stream.Dispose()
+        }
+    } finally {
+        $Algorithm.Dispose()
+    }
+}
+
 function Write-Log {
     param([string]$Message)
     $Timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
@@ -218,8 +234,8 @@ try {
             try {
                 Write-Log "Staging '$SrcPath' for '$DstPath'..."
                 Copy-Item -LiteralPath $SrcPath -Destination $StagedPath -ErrorAction Stop
-                $SrcHash = (Get-FileHash -LiteralPath $SrcPath -Algorithm SHA256).Hash
-                $StagedHash = (Get-FileHash -LiteralPath $StagedPath -Algorithm SHA256).Hash
+                $SrcHash = (Get-Sha256Hash -LiteralPath $SrcPath)
+                $StagedHash = (Get-Sha256Hash -LiteralPath $StagedPath)
                 if ($SrcHash -ne $StagedHash) {
                     throw "Staged file verification failed for '$DstPath'"
                 }
@@ -237,7 +253,7 @@ try {
                 })
 
                 Move-Item -LiteralPath $StagedPath -Destination $DstPath -ErrorAction Stop
-                $DestinationHash = (Get-FileHash -LiteralPath $DstPath -Algorithm SHA256).Hash
+                $DestinationHash = (Get-Sha256Hash -LiteralPath $DstPath)
                 if ($SrcHash -ne $DestinationHash) {
                     throw "Destination verification failed for '$DstPath'"
                 }
