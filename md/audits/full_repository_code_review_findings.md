@@ -1,3 +1,21 @@
+## Classification correction — user direction
+
+The user reviewed the initial observations and explicitly rejected treating the following design choices as risks/findings merely because they exist: plaintext configuration persistence for selected credentials, HTML diagnostic snapshots, updater staging/authenticity design, and the formatter job's write permission. These entries are withdrawn as confirmed findings pending evidence of a concrete defect or a violated project requirement. They must not appear in the final confirmed-findings list solely on the basis of the earlier observations.
+
+In particular:
+- YASWEB HTML diagnostics are an existing documented operational option; `md/PRODUCTION_READINESS.md` already explains that snapshots can contain sensitive business/personal data and documents how to disable them. This is not, by itself, a code defect.
+- CRM's `remember_secrets` compatibility behavior is documented. Existing explicit configuration is preserved; newly generated/missing settings default to opt-out. Do not classify this as a defect without a demonstrated violation of the agreed deployment policy.
+- WXCC/YASWEB configuration persistence must be assessed against intended product behavior and actual access boundaries, not automatically labelled a vulnerability.
+- Updater package authenticity is an existing documented production-readiness decision. It is not to be re-labelled as a newly discovered code defect unless the user asks for a release-security assessment or evidence shows a concrete breach of an accepted requirement.
+- Updater staging observations require a reproducible functional failure before they can be retained as a defect.
+- Formatter write permissions are an intentional workflow capability unless a concrete exploit path or unwanted branch mutation is demonstrated. No finding is retained solely because the permission is present.
+
+The final audit will distinguish confirmed functional defects, accepted design decisions, documented operational constraints, optional improvements, and unverified hypotheses. Severity labels will only be assigned to confirmed findings.
+
+## PR Quality Gate scope decision
+
+The user confirmed that the PR Quality Gate must run on every PR targeting `main`, including documentation-only changes. See `md/plans/pr_quality_gate_every_pr_scope.md` for the implementation decision and verification matrix.
+
 # Full Repository Code Review — Findings
 
 ## Review status
